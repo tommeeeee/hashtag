@@ -1,0 +1,11 @@
+**/node_modules
+**/target
+**/.expo
+**/dist
+**/*.db
+**/*.db-shm
+**/*.db-wal
+.git
+.env
+playwright-report
+test-results

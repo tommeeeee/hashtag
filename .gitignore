@@ -1,0 +1,21 @@
+node_modules/
+target/
+dist/
+.expo/
+.env
+*.db
+*.db-shm
+*.db-wal
+playwright-report/
+test-results/
+
+# Sensitive AI & Local Secrets
+.env
+.env.*
+!.env.example
+secrets/
+*.key
+
+# Generated browser reports
+playwright-*-report/
+e2e/artifacts/

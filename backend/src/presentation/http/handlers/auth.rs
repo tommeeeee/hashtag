@@ -1,0 +1,358 @@
+//! Auth/OTP HTTP handlers.
+
+use super::super::{token, ApiResult, AppState, HttpError};
+use crate::application::usecases::auth::{
+    login as login_usecase, register_with_token, Credentials,
+};
+use crate::domain::error::{AppError, DomainError, ErrorKind};
+use axum::{extract::State, http::HeaderMap, Json};
+use chrono::Utc;
+use serde::Deserialize;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+pub(crate) async fn register(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<Credentials>,
+) -> ApiResult {
+    Ok(Json(
+        register_with_token(&service, token(&headers), input).await?,
+    ))
+}
+
+pub(crate) async fn login(
+    State(service): State<AppState>,
+    Json(input): Json<Credentials>,
+) -> ApiResult {
+    Ok(Json(login_usecase(&service, input).await?))
+}
+
+#[derive(Deserialize)]
+pub struct OtpRequestInput {
+    pub phone: String,
+}
+
+pub(crate) async fn otp_request(
+    State(service): State<AppState>,
+    Json(input): Json<OtpRequestInput>,
+) -> ApiResult {
+    let phone = validate_and_normalize_phone(&input.phone)?;
+    let cooldown_sec: u64 = 60;
+    let ttl_sec: u64 = 300;
+    let now = Utc::now().timestamp();
+    let demo = std::env::var("DEMO_MODE").as_deref() == Ok("true");
+
+    // Shared atomic OTP port (Redis Lua when configured, in-memory otherwise).
+    if let Some(otp) = &service.otp {
+        let cooldown = otp.request_otp(&phone).await.map_err(|error| match error {
+            DomainError::OtpRateLimited => HttpError::App(AppError(
+                ErrorKind::Conflict,
+                "Please wait before requesting another OTP code".into(),
+            )),
+            other => HttpError::App(AppError::from(other)),
+        })?;
+        let body = if demo {
+            json!({
+                "status": "sent",
+                "cooldown_sec": cooldown,
+                "demo_code": otp.last_mock_code(&phone).await
+            })
+        } else {
+            json!({
+                "status": "sent",
+                "cooldown_sec": cooldown
+            })
+        };
+        return Ok(Json(body));
+    }
+
+    // Store-backed fallback when no OTP port is wired (offline tests).
+    let issued_code = {
+        let store = service.repository.as_ref();
+        if let Some(existing) = store.get("otp_cooldown", &phone).await? {
+            let expires_at = existing["expires_at"].as_i64().unwrap_or(0);
+            if expires_at > now {
+                return Err(AppError(
+                    ErrorKind::Conflict,
+                    "Please wait before requesting another OTP code".into(),
+                )
+                .into());
+            }
+        }
+
+        let mut hourly_requests = 1;
+        if let Some(existing_hour) = store.get("otp_hourly", &phone).await? {
+            let reset_at = existing_hour["reset_at"].as_i64().unwrap_or(0);
+            if reset_at > now {
+                hourly_requests = existing_hour["count"].as_i64().unwrap_or(0) + 1;
+                if hourly_requests > 5 {
+                    return Err(AppError(
+                        ErrorKind::Forbidden,
+                        "Too many OTP requests this hour. Please try again later.".into(),
+                    )
+                    .into());
+                }
+            }
+        }
+        store
+            .put(
+                "otp_hourly",
+                &phone,
+                &phone,
+                "",
+                json!({
+                    "count": hourly_requests,
+                    "reset_at": now + 3600
+                }),
+            )
+            .await?;
+
+        store
+            .put(
+                "otp_cooldown",
+                &phone,
+                &phone,
+                "",
+                json!({
+                    "expires_at": now + (cooldown_sec as i64)
+                }),
+            )
+            .await?;
+
+        let code = generate_otp_code();
+        let issued_code = code.clone();
+        tracing::info!("[OTP MOCK] Sent OTP {} to {}", code, phone);
+        eprintln!("[OTP MOCK] Sent OTP {} to {}", code, phone);
+
+        store
+            .put(
+                "otp",
+                &phone,
+                &phone,
+                "",
+                json!({
+                    "code": code,
+                    "attempts": 0,
+                    "expires_at": now + (ttl_sec as i64)
+                }),
+            )
+            .await?;
+        issued_code
+    };
+
+    if demo {
+        Ok(Json(json!({
+            "status": "sent",
+            "cooldown_sec": cooldown_sec,
+            "demo_code": issued_code
+        })))
+    } else {
+        Ok(Json(json!({
+            "status": "sent",
+            "cooldown_sec": cooldown_sec
+        })))
+    }
+}
+
+#[derive(Deserialize)]
+pub struct OtpVerifyInput {
+    pub phone: String,
+    pub code: String,
+}
+
+pub(crate) async fn otp_verify(
+    State(service): State<AppState>,
+    Json(input): Json<OtpVerifyInput>,
+) -> ApiResult {
+    let phone = validate_and_normalize_phone(&input.phone)?;
+    let code = input.code.trim();
+    if code.len() != 6 || !code.chars().all(|c| c.is_ascii_digit()) {
+        return Err(HttpError::App(AppError(
+            ErrorKind::Invalid,
+            "Enter the 6-digit OTP code".into(),
+        )));
+    }
+
+    // Shared atomic OTP port (single-use, attempt-limited Lua when Redis is configured).
+    let matched = if let Some(otp) = &service.otp {
+        match otp.verify_otp(&phone, code).await {
+            Ok(verified) => verified,
+            Err(DomainError::OtpExpired) => {
+                return Err(HttpError::App(AppError(
+                    ErrorKind::Unauthorized,
+                    "OTP has expired. Request a new code.".into(),
+                )))
+            }
+            Err(DomainError::OtpInvalid) => false,
+            Err(DomainError::OtpRateLimited) => return Err(HttpError::App(AppError(
+                ErrorKind::Forbidden,
+                "Too many failed OTP verification attempts. Lockout triggered. Request a new OTP."
+                    .into(),
+            ))),
+            Err(other) => return Err(HttpError::App(AppError::from(other))),
+        }
+    } else {
+        // Store-backed fallback when no OTP port is wired (offline tests).
+        let store = service.repository.as_ref();
+        let record = store.get("otp", &phone).await?.ok_or_else(|| {
+            AppError(
+                ErrorKind::Unauthorized,
+                "OTP is incorrect, expired or already used. Request a new code if necessary."
+                    .into(),
+            )
+        })?;
+        let now = Utc::now().timestamp();
+        let expires_at = record["expires_at"].as_i64().unwrap_or(0);
+        if expires_at < now {
+            store
+                .put(
+                    "otp",
+                    &phone,
+                    &phone,
+                    "",
+                    json!({"expired": true, "expires_at": 0}),
+                )
+                .await?;
+            return Err(HttpError::App(AppError(
+                ErrorKind::Unauthorized,
+                "OTP has expired. Request a new code.".into(),
+            )));
+        }
+
+        let attempts = record["attempts"].as_i64().unwrap_or(0);
+        if attempts >= 5 {
+            store
+                .put(
+                    "otp",
+                    &phone,
+                    &phone,
+                    "",
+                    json!({"locked": true, "expires_at": 0}),
+                )
+                .await?;
+            return Err(HttpError::App(AppError(
+                ErrorKind::Forbidden,
+                "Too many failed OTP verification attempts. Lockout triggered. Request a new OTP."
+                    .into(),
+            )));
+        }
+
+        let stored_code = record["code"].as_str().unwrap_or("");
+        if stored_code == code {
+            store
+                .put(
+                    "otp",
+                    &phone,
+                    &phone,
+                    "",
+                    json!({"consumed": true, "expires_at": 0}),
+                )
+                .await?;
+            true
+        } else {
+            let mut updated = record.clone();
+            updated["attempts"] = json!(attempts + 1);
+            store.put("otp", &phone, &phone, "", updated).await?;
+            false
+        }
+    };
+
+    if !matched {
+        return Err(HttpError::App(AppError(
+            ErrorKind::Unauthorized,
+            "OTP is incorrect, expired or already used. Request a new code if necessary.".into(),
+        )));
+    }
+
+    let store = service.repository.as_ref();
+    let user_id = match store.get("phone_account", &phone).await? {
+        Some(acc) => acc["id"].as_str().unwrap_or("").to_string(),
+        None => {
+            let new_id = Uuid::new_v4().to_string();
+            let created = store
+                .create(
+                    "phone_account",
+                    &phone,
+                    &new_id,
+                    "",
+                    json!({ "id": new_id, "phone": phone }),
+                )
+                .await?;
+            if !created {
+                store
+                    .get("phone_account", &phone)
+                    .await?
+                    .and_then(|a| a["id"].as_str().map(str::to_owned))
+                    .unwrap_or(new_id)
+            } else {
+                new_id
+            }
+        }
+    };
+    if let Ok(uid_uuid) = Uuid::parse_str(&user_id) {
+        let _ = store
+            .create_phone_user(&crate::domain::entities::User::with_id(uid_uuid, &phone))
+            .await;
+    }
+
+    let token = format!("{}{}", Uuid::new_v4(), Uuid::new_v4());
+    let token_hash = format!("{:x}", Sha256::digest(token.as_bytes()));
+    store
+        .put(
+            "session",
+            &token_hash,
+            &user_id,
+            "",
+            json!({
+                "user_id": user_id,
+                "expires_at": Utc::now().timestamp() + 604800
+            }),
+        )
+        .await?;
+
+    Ok(Json(json!({
+        "token": token,
+        "user": {
+            "id": user_id,
+            "phone": phone
+        }
+    })))
+}
+
+fn validate_and_normalize_phone(phone: &str) -> Result<String, AppError> {
+    let clean: String = phone
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '-' | '(' | ')' | '.'))
+        .collect();
+    if clean.is_empty() || clean.len() > 32 {
+        return Err(AppError(
+            ErrorKind::Invalid,
+            "Phone number is required".into(),
+        ));
+    }
+    let normalized =
+        if clean.len() == 10 && clean.starts_with('0') && clean.chars().all(|c| c.is_ascii_digit())
+        {
+            format!("+66{}", &clean[1..])
+        } else if !clean.starts_with('+') {
+            format!("+{}", clean)
+        } else {
+            clean
+        };
+    let digits = normalized.strip_prefix('+').unwrap_or(&normalized);
+    if digits.len() < 7 || digits.len() > 15 || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return Err(AppError(
+            ErrorKind::Invalid,
+            "Valid international phone number required".into(),
+        ));
+    }
+    Ok(normalized)
+}
+
+fn generate_otp_code() -> String {
+    let random = Uuid::new_v4().as_u128() as u32;
+    format!("{:06}", random % 1_000_000)
+}

@@ -1,0 +1,24 @@
+{
+  "date": "2026-11-06T10:40:36.022Z",
+  "models": {
+    "agent": "gemini-3.1-flash-lite",
+    "embedding": "gemini-embedding-001"
+  },
+  "mode": "provider",
+  "database": "PostgreSQL 17 + pgvector real-model integration",
+  "checks": [],
+  "limitations": [
+    "Synthetic session fixtures bypass SMS delivery",
+    "Small synthetic dataset does not validate production capacity or ANN recall"
+  ],
+  "artifacts": {},
+  "passed": false,
+  "error": "/v2/persona/extract: 502 {\"error\":\"Extracted persona failed validation: Trait requires bounded confidence and evidence owned by the self narrative\"}\n\n502 !== 200\n",
+  "provider_calls": [
+    {
+      "kind": "extraction",
+      "status": 200,
+      "model": "gemini-3.1-flash-lite"
+    }
+  ]
+}

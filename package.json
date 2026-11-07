@@ -1,0 +1,30 @@
+{
+  "name": "hastag",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "containers:up": "docker compose -f infra/compose.yaml up -d --build --wait",
+    "containers:down": "docker compose -f infra/compose.yaml down -v",
+    "containers:ps": "docker compose -f infra/compose.yaml ps",
+    "test:containers": "bash scripts/test-containers.sh",
+    "seed": "SEED_COUNT=1000 node scripts/seed.mjs",
+    "seed:1000": "SEED_COUNT=1000 node scripts/seed.mjs",
+    "seed:personas": "node scripts/persona-1000.mjs",
+    "verify:personas": "node scripts/verify-personas.mjs",
+    "test:e2e:personas": "PERSONA_1000=1 playwright test -c playwright.persona-1000.config.ts",
+    "test:e2e:match-history": "playwright test -c playwright.match-history.config.ts",
+    "test:agents": "node scripts/agent-tester.mjs",
+    "test:e2e": "USE_CONTAINERS=true playwright test",
+    "test:e2e:local": "USE_CONTAINERS=false playwright test",
+    "qa:generate": "node scripts/playwright-agent-generator.mjs",
+    "qa:verify": "node scripts/playwright-agent-verifier.mjs",
+    "qa:full": "node scripts/playwright-agent-generator.mjs && node scripts/playwright-agent-verifier.mjs",
+    "typecheck": "npm --prefix mobile run typecheck",
+    "web": "npm --prefix mobile run web",
+    "api": "cargo run --manifest-path backend/Cargo.toml",
+    "test:e2e:real": "playwright test -c playwright.real-model.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1"
+  }
+}

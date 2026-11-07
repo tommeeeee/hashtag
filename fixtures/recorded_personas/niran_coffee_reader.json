@@ -1,0 +1,199 @@
+{
+  "schema_version": 3,
+  "self_profile": {
+    "display_name": "Niran",
+    "age": 31,
+    "gender": "male",
+    "country": "ประเทศไทย",
+    "traits": [
+      {
+        "attribute": "cat_affinity",
+        "value": "cat",
+        "evidence": "ชอบแมว",
+        "confidence": 0.99,
+        "ontology_path": ["lifestyle", "pets", "cats"],
+        "durability": "PERSISTENT",
+        "inference_type": "EXPLICIT"
+      },
+      {
+        "attribute": "beverage",
+        "value": "coffee",
+        "evidence": "กาแฟ",
+        "confidence": 0.95,
+        "ontology_path": ["lifestyle", "food_and_dining", "social_beverages", "coffee"],
+        "durability": "PERSISTENT",
+        "inference_type": "EXPLICIT"
+      }
+    ],
+    "discovered_attributes": [
+      {
+        "dimension": "demographics",
+        "label": "ชื่อที่ใช้",
+        "value": "Niran",
+        "evidence": "Niran",
+        "confidence": 1.0,
+        "filter_type": "flexible",
+        "ontology_path": "",
+        "vibe_vector": [0.5, 0.5, 0.5, 0.5],
+        "research_tag": "identity"
+      },
+      {
+        "dimension": "demographics",
+        "label": "อายุ",
+        "value": "31",
+        "evidence": "อายุ31",
+        "confidence": 1.0,
+        "filter_type": "flexible",
+        "ontology_path": "",
+        "vibe_vector": [0.5, 0.5, 0.5, 0.5],
+        "research_tag": "demographics"
+      },
+      {
+        "dimension": "demographics",
+        "label": "เพศ",
+        "value": "male",
+        "evidence": "ผู้ชาย",
+        "confidence": 1.0,
+        "filter_type": "flexible",
+        "ontology_path": "",
+        "vibe_vector": [0.5, 0.5, 0.5, 0.5],
+        "research_tag": "demographics"
+      },
+      {
+        "dimension": "demographics",
+        "label": "ประเทศ",
+        "value": "ประเทศไทย",
+        "evidence": "ประเทศไทย",
+        "confidence": 1.0,
+        "filter_type": "flexible",
+        "ontology_path": "",
+        "vibe_vector": [0.5, 0.5, 0.5, 0.5],
+        "research_tag": "location"
+      },
+      {
+        "dimension": "pet",
+        "label": "สัตว์เลี้ยง",
+        "value": "ชอบแมว",
+        "evidence": "ชอบแมว",
+        "confidence": 0.99,
+        "filter_type": "flexible",
+        "ontology_path": "lifestyle/pets/cats",
+        "vibe_vector": [0.7, 0.4, 0.2, 0.8],
+        "research_tag": "GUMO:hasHabit"
+      },
+      {
+        "dimension": "lifestyle",
+        "label": "เครื่องดื่ม",
+        "value": "ชอบกาแฟ",
+        "evidence": "กาแฟ",
+        "confidence": 0.95,
+        "filter_type": "flexible",
+        "ontology_path": "lifestyle/food_beverage/coffee",
+        "vibe_vector": [0.7, 0.4, 0.3, 0.7],
+        "research_tag": "AIO:interest:food"
+      }
+    ]
+  },
+  "partner_preferences": {
+    "criteria": [
+      {
+        "attribute": "gender",
+        "value": "female",
+        "kind": "hard",
+        "weight": 1.0,
+        "evidence": "ผู้หญิง"
+      },
+      {
+        "attribute": "cat_affinity",
+        "value": "cat",
+        "kind": "soft",
+        "weight": 0.8,
+        "evidence": "ชอบแมว"
+      },
+      {
+        "attribute": "beverage",
+        "value": "coffee",
+        "kind": "soft",
+        "weight": 0.7,
+        "evidence": "กาแฟ"
+      },
+      {
+        "attribute": "hobby",
+        "value": "reading",
+        "kind": "soft",
+        "weight": 0.6,
+        "evidence": "อ่านหนังสือ"
+      },
+      {
+        "attribute": "food",
+        "value": "cooking",
+        "kind": "soft",
+        "weight": 0.6,
+        "evidence": "ทำอาหาร"
+      }
+    ],
+    "discovered_attributes": [
+      {
+        "dimension": "demographics",
+        "label": "เพศที่มองหา",
+        "value": "ผู้หญิง",
+        "evidence": "ผู้หญิง",
+        "confidence": 1.0,
+        "filter_type": "dealmaker",
+        "ontology_path": "",
+        "vibe_vector": [0.5, 0.5, 0.5, 0.5],
+        "research_tag": "ISM:demographics"
+      },
+      {
+        "dimension": "pet",
+        "label": "ทัศนคติต่อสัตว์เลี้ยง",
+        "value": "ชอบแมว",
+        "evidence": "ชอบแมว",
+        "confidence": 0.95,
+        "filter_type": "soft_preference",
+        "ontology_path": "lifestyle/pets/cats",
+        "vibe_vector": [0.7, 0.4, 0.2, 0.8],
+        "research_tag": "ISM:warmth_trust"
+      },
+      {
+        "dimension": "lifestyle",
+        "label": "ความสนใจกาแฟ",
+        "value": "ชอบกาแฟ",
+        "evidence": "กาแฟ",
+        "confidence": 0.9,
+        "filter_type": "soft_preference",
+        "ontology_path": "lifestyle/food_beverage/coffee",
+        "vibe_vector": [0.7, 0.4, 0.3, 0.7],
+        "research_tag": "AIO:interest:food"
+      },
+      {
+        "dimension": "hobby",
+        "label": "งานอดิเรก",
+        "value": "อ่านหนังสือ",
+        "evidence": "อ่านหนังสือ",
+        "confidence": 0.85,
+        "filter_type": "soft_preference",
+        "ontology_path": "lifestyle/hobbies/reading",
+        "vibe_vector": [0.8, 0.2, 0.3, 0.8],
+        "research_tag": "AIO:interest:reading"
+      },
+      {
+        "dimension": "lifestyle",
+        "label": "การทำอาหาร",
+        "value": "ทำอาหาร",
+        "evidence": "ทำอาหาร",
+        "confidence": 0.85,
+        "filter_type": "soft_preference",
+        "ontology_path": "lifestyle/food_dining/cooking",
+        "vibe_vector": [0.7, 0.3, 0.3, 0.8],
+        "research_tag": "AIO:activity:cooking"
+      }
+    ]
+  },
+  "follow_up_questions": [
+    "ชอบอ่านหนังสือประเภทไหนเป็นพิเศษครับ?",
+    "ชอบทำอาหารเมนูไหนที่สุดครับ?"
+  ],
+  "lifestyle_aspect_preview": "ผู้ชายอายุ 31 ปี รักสงบ ชอบอ่านหนังสือ ดื่มกาแฟ และเลี้ยงแมว",
+  "personality_aspect_preview": "สุขุม รอบคอบ อ่อนโยน มีโลกส่วนตัว และรักสัตว์"
+}

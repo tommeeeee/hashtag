@@ -1,0 +1,692 @@
+{
+  "version": "1.0.0",
+  "project": "hastag#",
+  "generated_by": "Agent 02: Autonomous Test Generator Engine",
+  "frontend_url": "http://127.0.0.1:8081",
+  "backend_url": "http://127.0.0.1:8080",
+  "screens": [
+    {
+      "id": "App",
+      "component": "App",
+      "file": "mobile/App.tsx",
+      "description": "Root shell managing Phone OTP authentication, session restoration, top bar, and 3-tab segmented navigation (Discover, Connections, Profile)."
+    },
+    {
+      "id": "ProfileScreen",
+      "component": "ProfileScreen",
+      "file": "mobile/src/screens/ProfileScreen.tsx",
+      "description": "Onboarding & profile editor with Account Overview, 9 required fields, YYYY-MM-DD validation, optional birth chart & AI Vision natal chart interpretation."
+    },
+    {
+      "id": "DiscoverScreen",
+      "component": "DiscoverScreen",
+      "file": "mobile/src/screens/DiscoverScreen.tsx",
+      "description": "Matchmaking discovery screen with natural language prompt, RAG Multi-Aspect Facets (25 chips across 5 tabs), live 2-way query planner, strict criteria/exclusions/mutual constraints, and enriched candidate cards."
+    },
+    {
+      "id": "SocialScreen",
+      "component": "SocialScreen",
+      "file": "mobile/src/screens/SocialScreen.tsx",
+      "description": "Connections hub with Realtime WebSocket status, Notification Drawer (All/Unread filters, Mark read), incoming/outgoing interest management, mutual chat, and user blocking."
+    },
+    {
+      "id": "MatchAspectCard",
+      "component": "MatchAspectCard",
+      "file": "mobile/src/components/MatchAspectCard.tsx",
+      "description": "Two-way mutual compatibility progress bars (Forward & Reverse fit), dealbreaker status badge, and collapsible 4-aspect breakdown accordion."
+    }
+  ],
+  "ui_inventory": {
+    "testIDs": [
+      { "id": "tab-logout", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "id": "phone-input", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "id": "request-otp", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "id": "otp-input", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "id": "verify-otp", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "id": "resend-otp", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "id": "change-phone", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "id": "tab-${p.toLowerCase()}", "resolved": ["tab-discover", "tab-connections", "tab-profile"], "file": "mobile/App.tsx", "dynamic": true, "domain": "responsive_a11y" },
+      { "id": "profile-phone", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      { "id": "profile-status", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      { "id": "logout-button", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "auth_session" },
+      { "id": "upload-natal-chart-image", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      { "id": "sample-natal-chart-image", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      { "id": "natal-chart-reading-card", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      {
+        "id": "profile-${field.key}",
+        "resolved": [
+          "profile-display_name",
+          "profile-country",
+          "profile-birth_date",
+          "profile-gender",
+          "profile-status",
+          "profile-education",
+          "profile-occupation",
+          "profile-hobbies",
+          "profile-preferences",
+          "profile-birth_chart"
+        ],
+        "file": "mobile/src/screens/ProfileScreen.tsx",
+        "dynamic": true,
+        "domain": "profile_onboarding"
+      },
+      { "id": "save-profile", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      { "id": "matching-prompt", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "rag_query_planner" },
+      { "id": "find-matches", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "id": "candidate-${profile.id}", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": true, "domain": "discover_criteria_cards" },
+      { "id": "interest-${profile.id}", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": true, "domain": "social_interest_chat" },
+      { "id": "conversation", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": false, "domain": "social_interest_chat" },
+      { "id": "accept-${i.id}", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": true, "domain": "social_interest_chat" }
+    ],
+    "accessibilityLabels": [
+      { "label": "Log out", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "label": "Phone number", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "label": "Request OTP", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "label": "6-digit OTP", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "label": "Verify OTP", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "label": "Resend OTP", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "label": "Change phone number", "file": "mobile/App.tsx", "dynamic": false, "domain": "auth_session" },
+      { "label": "${p}", "resolved": ["Discover", "Connections", "Profile"], "file": "mobile/App.tsx", "dynamic": true, "domain": "responsive_a11y" },
+      { "label": "Phone number", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      { "label": "Profile status", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      { "label": "Log out", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "auth_session" },
+      { "label": "Upload Natal Chart Image", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      { "label": "Use Sample Natal Chart Image", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      {
+        "label": "${field.label}",
+        "resolved": [
+          "Display name",
+          "Country",
+          "Birth date",
+          "Gender",
+          "Status",
+          "Education",
+          "Occupation",
+          "Hobbies",
+          "Preferences",
+          "Birth chart (optional)"
+        ],
+        "file": "mobile/src/screens/ProfileScreen.tsx",
+        "dynamic": true,
+        "domain": "profile_onboarding"
+      },
+      { "label": "Retry loading profile", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      { "label": "Save profile", "file": "mobile/src/screens/ProfileScreen.tsx", "dynamic": false, "domain": "profile_onboarding" },
+      { "label": "Matching prompt", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "rag_query_planner" },
+      { "label": "Try ${idea}", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": true, "domain": "rag_query_planner" },
+      { "label": "Find matches", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "label": "Toggle prompt criteria controls", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "label": "Clear all selected aspect chips", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "rag_query_planner" },
+      { "label": "Filter by ${cat} category", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": true, "domain": "rag_query_planner" },
+      { "label": "Toggle aspect ${chip.label}", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": true, "domain": "rag_query_planner" },
+      { "label": "Toggle formatted prompt preview", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "rag_query_planner" },
+      { "label": "Toggle tag ${tag}", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": true, "domain": "discover_criteria_cards" },
+      { "label": "Custom tag input", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "label": "Add custom tag", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "label": "Select intent ${intent}", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": true, "domain": "discover_criteria_cards" },
+      { "label": "Toggle exclusion ${ex}", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": true, "domain": "discover_criteria_cards" },
+      { "label": "Custom exclusion input", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "label": "Add custom exclusion", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "label": "Toggle mutual intent requirement", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "label": "Toggle shared hobby requirement", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "label": "Toggle same country requirement", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "label": "Toggle verified profile requirement", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": false, "domain": "discover_criteria_cards" },
+      { "label": "Interested in ${profile.display_name}", "file": "mobile/src/screens/DiscoverScreen.tsx", "dynamic": true, "domain": "social_interest_chat" },
+      { "label": "Notifications drawer with ${unreadCount} unread", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": true, "domain": "notifications_drawer" },
+      { "label": "Refresh", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": false, "domain": "social_interest_chat" },
+      { "label": "Mark all notifications as read", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": false, "domain": "notifications_drawer" },
+      { "label": "Close notification drawer", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": false, "domain": "notifications_drawer" },
+      { "label": "Show all notifications", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": false, "domain": "notifications_drawer" },
+      { "label": "Show unread notifications only", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": false, "domain": "notifications_drawer" },
+      { "label": "Notification: ${n.body || n.kind}. Tap to mark as read.", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": true, "domain": "notifications_drawer" },
+      { "label": "Loading connections", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": false, "domain": "social_interest_chat" },
+      { "label": "Block ${selected.other_name}", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": true, "domain": "social_interest_chat" },
+      { "label": "Message", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": false, "domain": "social_interest_chat" },
+      { "label": "Send message", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": false, "domain": "social_interest_chat" },
+      { "label": "Accept interest ${i.id}", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": true, "domain": "social_interest_chat" },
+      { "label": "Decline interest ${i.id}", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": true, "domain": "social_interest_chat" },
+      { "label": "Chat with ${c.other_name}", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": true, "domain": "social_interest_chat" },
+      { "label": "Mark notifications as read", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": false, "domain": "notifications_drawer" },
+      { "label": "View notification: ${n.kind}. Tap to mark read.", "file": "mobile/src/screens/SocialScreen.tsx", "dynamic": true, "domain": "notifications_drawer" }
+    ],
+    "accessibilityRoles": ["button", "alert"]
+  },
+  "domains": [
+    {
+      "id": "auth_session",
+      "title": "Phone OTP Authentication & Session Lifecycle",
+      "primary_screens": ["App", "ProfileScreen"],
+      "spec_files": ["e2e/auth-session.spec.ts", "e2e/matching.spec.ts"],
+      "flows": [
+        {
+          "id": "auth_phone_otp_request",
+          "name": "Phone OTP request",
+          "description": "Enter valid E.164 phone number and trigger Request OTP to transition from 'phone' step to 'otp' verification step.",
+          "selectors": ["[data-testid=\"phone-input\"]", "[data-testid=\"request-otp\"]"],
+          "expected_assertions": [
+            "Request OTP button is disabled when phone input is empty",
+            "Submitting valid phone number transitions UI to Enter verification code view"
+          ]
+        },
+        {
+          "id": "auth_demo_code_display",
+          "name": "Demo code",
+          "description": "Display and auto-fill 6-digit Demo Code chip returned by backend in non-production/test mode.",
+          "selectors": ["text=/Demo Code:\\s*\\d{6}/", "[data-testid=\"otp-input\"]"],
+          "expected_assertions": [
+            "Demo Code chip is visible with 6-digit OTP",
+            "OTP input is pre-filled or accepts the 6-digit demo code"
+          ]
+        },
+        {
+          "id": "auth_six_digit_validation",
+          "name": "6-digit validation",
+          "description": "Enforce 6-character length constraint on OTP input before enabling Verify OTP button.",
+          "selectors": ["[data-testid=\"otp-input\"]", "[data-testid=\"verify-otp\"]"],
+          "expected_assertions": [
+            "Verify OTP button is disabled when OTP length is less than 6 digits",
+            "Verify OTP button becomes enabled when 6 digits are entered"
+          ]
+        },
+        {
+          "id": "auth_invalid_otp_error",
+          "name": "Invalid OTP error",
+          "description": "Display accessible alert error banner when an incorrect 6-digit OTP code is submitted.",
+          "selectors": ["[data-testid=\"otp-input\"]", "[data-testid=\"verify-otp\"]", "[role=\"alert\"]"],
+          "expected_assertions": [
+            "Submitting wrong 6-digit code surfaces an alert error without authenticating"
+          ]
+        },
+        {
+          "id": "auth_cooldown_timer",
+          "name": "Cooldown timer",
+          "description": "Display active countdown timer chip ('Resend code in Xs') preventing immediate OTP spam.",
+          "selectors": ["text=/Resend code in \\d+s/i", "[data-testid=\"resend-otp\"]"],
+          "expected_assertions": [
+            "Countdown chip is visible immediately after requesting OTP"
+          ]
+        },
+        {
+          "id": "auth_change_phone",
+          "name": "Change phone",
+          "description": "Allow returning to the phone entry step via Change phone number button, clearing OTP input and errors.",
+          "selectors": ["[data-testid=\"change-phone\"]", "[data-testid=\"phone-input\"]"],
+          "expected_assertions": [
+            "Clicking Change phone number returns to Sign in with Phone view"
+          ]
+        },
+        {
+          "id": "auth_session_persistence",
+          "name": "Session persistence",
+          "description": "Persist JWT token and user state across page reloads so authenticated users remain signed in.",
+          "selectors": ["[data-testid=\"tab-discover\"]", "[data-testid=\"tab-logout\"]"],
+          "expected_assertions": [
+            "Reloading the browser preserves authenticated navigation bar and session"
+          ]
+        },
+        {
+          "id": "auth_logout",
+          "name": "Logout",
+          "description": "Clear auth token and return to Welcome / Sign in with Phone screen from either top bar or Profile screen.",
+          "selectors": ["[data-testid=\"tab-logout\"]", "[data-testid=\"logout-button\"]", "[data-testid=\"phone-input\"]"],
+          "expected_assertions": [
+            "Clicking Log out clears session and renders 18+ Verified badge and phone sign-in card"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "profile_onboarding",
+      "title": "Profile Onboarding, Validation & AI Natal Chart",
+      "primary_screens": ["ProfileScreen", "App"],
+      "spec_files": ["e2e/profile-onboarding.spec.ts", "e2e/matching.spec.ts"],
+      "flows": [
+        {
+          "id": "profile_auto_route_new_user",
+          "name": "Auto-route new user to Profile",
+          "description": "Automatically route newly verified users (is_new: true) directly to the Profile tab ('01 / YOUR STORY').",
+          "selectors": ["[data-testid=\"tab-profile\"]", "text=01 / YOUR STORY", "text=Start with who you are."],
+          "expected_assertions": [
+            "New user lands on Profile screen immediately after OTP verification"
+          ]
+        },
+        {
+          "id": "profile_account_overview",
+          "name": "Account Overview phone/status",
+          "description": "Display authenticated user's E.164 phone number and current status in the Account Overview header.",
+          "selectors": ["[data-testid=\"profile-phone\"]", "[data-testid=\"profile-status\"]"],
+          "expected_assertions": [
+            "profile-phone displays the signed-in phone number",
+            "profile-status displays 'Active member' default or saved status"
+          ]
+        },
+        {
+          "id": "profile_required_fields_validation",
+          "name": "9 required fields validation",
+          "description": "Validate all 9 required fields (Display name, Country, Birth date, Gender, Status, Education, Occupation, Hobbies, Preferences) before saving.",
+          "selectors": [
+            "[data-testid=\"profile-display_name\"]",
+            "[data-testid=\"profile-country\"]",
+            "[data-testid=\"profile-birth_date\"]",
+            "[data-testid=\"profile-gender\"]",
+            "[data-testid=\"profile-status\"]",
+            "[data-testid=\"profile-education\"]",
+            "[data-testid=\"profile-occupation\"]",
+            "[data-testid=\"profile-hobbies\"]",
+            "[data-testid=\"profile-preferences\"]",
+            "[data-testid=\"save-profile\"]",
+            "[role=\"alert\"]"
+          ],
+          "expected_assertions": [
+            "Missing any required field displays '<Field label> is required.' in an alert role banner"
+          ]
+        },
+        {
+          "id": "profile_birth_date_format",
+          "name": "YYYY-MM-DD birth date check",
+          "description": "Validate that Birth date adheres strictly to YYYY-MM-DD format and adult 18+ requirement.",
+          "selectors": ["[data-testid=\"profile-birth_date\"]", "[data-testid=\"save-profile\"]", "[role=\"alert\"]"],
+          "expected_assertions": [
+            "Non-ISO birth date triggers 'Birth date must be YYYY-MM-DD.' error alert"
+          ]
+        },
+        {
+          "id": "profile_optional_birth_chart",
+          "name": "Optional birth chart",
+          "description": "Support optional birth chart text notes and sample/upload AI Vision Natal Chart interpretation card.",
+          "selectors": [
+            "[data-testid=\"profile-birth_chart\"]",
+            "[data-testid=\"upload-natal-chart-image\"]",
+            "[data-testid=\"sample-natal-chart-image\"]",
+            "[data-testid=\"natal-chart-reading-card\"]"
+          ],
+          "expected_assertions": [
+            "Profile saves cleanly when birth_chart is left empty or populated",
+            "Sample Natal Chart button populates natal-chart-reading-card and birth_chart field"
+          ]
+        },
+        {
+          "id": "profile_save_and_persist",
+          "name": "Save & persist",
+          "description": "Save profile via PUT /v1/profile, transition to Discover tab, and persist values when revisiting Profile tab.",
+          "selectors": ["[data-testid=\"save-profile\"]", "[data-testid=\"matching-prompt\"]", "[data-testid=\"tab-profile\"]"],
+          "expected_assertions": [
+            "Saving valid profile routes to Discover screen",
+            "Returning to Profile tab reloads saved field values from backend"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rag_query_planner",
+      "title": "RAG Multi-Aspect Facets & Live 2-Way Query Planner",
+      "primary_screens": ["DiscoverScreen"],
+      "spec_files": ["e2e/rag-query-planner.spec.ts"],
+      "flows": [
+        {
+          "id": "rag_quick_idea_chips",
+          "name": "Quick idea chips",
+          "description": "Populate matching prompt input by clicking quick suggestion chips ('Someone in Thailand who loves hiking and coffee', 'A thoughtful person who enjoys art and travel').",
+          "selectors": ["[data-testid=\"matching-prompt\"]", "[aria-label^=\"Try \"]"],
+          "expected_assertions": [
+            "Clicking a quick idea chip updates the Matching prompt input value"
+          ]
+        },
+        {
+          "id": "rag_aspect_category_tabs",
+          "name": "5 aspect category tabs",
+          "description": "Filter the 25 RAG aspect chips across 5 category tabs: All (25), Lifestyle (12), Values (5), Dealbreakers (4), and Ideal Vibe (4).",
+          "selectors": [
+            "[aria-label=\"Filter by All category\"]",
+            "[aria-label=\"Filter by Lifestyle category\"]",
+            "[aria-label=\"Filter by Values category\"]",
+            "[aria-label=\"Filter by Dealbreakers category\"]",
+            "[aria-label=\"Filter by Ideal Vibe category\"]"
+          ],
+          "expected_assertions": [
+            "Each category tab displays accurate chip count and filters visible aspect chips"
+          ]
+        },
+        {
+          "id": "rag_aspect_chips_toggle_clear",
+          "name": "25 aspect chips toggle & Clear",
+          "description": "Toggle individual aspect chips on/off and clear all selected chips using the Clear (N) button.",
+          "selectors": ["[aria-label^=\"Toggle aspect \"]", "[aria-label=\"Clear all selected aspect chips\"]"],
+          "expected_assertions": [
+            "Toggling an aspect chip updates its active state and increments/decrements Clear counter",
+            "Clicking Clear removes all selected aspect chips"
+          ]
+        },
+        {
+          "id": "rag_thai_en_live_filter_extraction",
+          "name": "Thai/EN live filter extraction for Gender/Age/Location/Smoking/Drinking/Intent",
+          "description": "Real-time extraction of hard pre-filters from Thai and English natural language prompts and dealbreaker chips.",
+          "selectors": ["[data-testid=\"matching-prompt\"]", "text=EXTRACTED HARD PRE-FILTERS (100% SATISFACTION):"],
+          "expected_assertions": [
+            "Typing Thai/EN constraints (e.g., 'ผู้หญิง 22-26 กทม ไม่สูบบุหรี่ ไม่ดื่ม หาแฟน') extracts Gender, Age, Location, Smoking, Drinking, and Intent pills in real time"
+          ]
+        },
+        {
+          "id": "rag_four_aspect_sub_queries",
+          "name": "4 aspect sub-queries",
+          "description": "Decompose selected aspect chips into 4 parent-child sub-query blocks: Lifestyle & Hobbies, Personality & Values, Partner Criteria & Dealbreakers, and Expanded Hashtags.",
+          "selectors": [
+            "text=/Lifestyle & Hobbies \\(\\d+\\)/",
+            "text=/Personality & Values \\(\\d+\\)/",
+            "text=/Partner Criteria & Dealbreakers \\(\\d+\\)/",
+            "text=/Expanded Hashtags \\(\\d+\\)/"
+          ],
+          "expected_assertions": [
+            "All 4 sub-query blocks render and dynamically reflect selected aspect chips and hashtags"
+          ]
+        },
+        {
+          "id": "rag_formatted_prompt_preview",
+          "name": "Formatted RAG prompt preview",
+          "description": "Expand and collapse the formatted RAG prompt code box showing combined raw text, preferred facets, and expanded hashtags.",
+          "selectors": ["[aria-label=\"Toggle formatted prompt preview\"]", "text=/Preferred facets:|Tags:/"],
+          "expected_assertions": [
+            "Toggling preview displays formatted prompt with Preferred facets and Tags lines"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "discover_criteria_cards",
+      "title": "Discover Strict Criteria Controls & Candidate MatchAspectCard",
+      "primary_screens": ["DiscoverScreen", "MatchAspectCard"],
+      "spec_files": ["e2e/discover-criteria-cards.spec.ts", "e2e/matching.spec.ts"],
+      "flows": [
+        {
+          "id": "discover_collapse_expand_criteria",
+          "name": "Collapse/expand strict criteria",
+          "description": "Expand and collapse the PROMPT CRITERIA & STRICT CONSTRAINTS panel via Customize / Hide toggle.",
+          "selectors": ["[aria-label=\"Toggle prompt criteria controls\"]", "text=PROMPT CRITERIA & STRICT CONSTRAINTS"],
+          "expected_assertions": [
+            "Clicking Toggle prompt criteria controls expands and collapses advanced controls"
+          ]
+        },
+        {
+          "id": "discover_mandatory_tags_custom_tag",
+          "name": "Mandatory tags + custom tag",
+          "description": "Toggle popular mandatory tags (Hiking, Coffee, Art, etc.) and add a custom mandatory tag via input and + Add button.",
+          "selectors": ["[aria-label^=\"Toggle tag \"]", "[aria-label=\"Custom tag input\"]", "[aria-label=\"Add custom tag\"]"],
+          "expected_assertions": [
+            "Toggling popular tags and adding a custom tag updates selected mandatory tags list and count"
+          ]
+        },
+        {
+          "id": "discover_connection_intent",
+          "name": "Connection intent",
+          "description": "Select or deselect relationship connection intent options (Meaningful connection, Long-term relationship, Activity & Travel partner, Thoughtful conversations).",
+          "selectors": ["[aria-label^=\"Select intent \"]"],
+          "expected_assertions": [
+            "Clicking an intent option selects it; clicking again deselects it"
+          ]
+        },
+        {
+          "id": "discover_strict_exclusions_custom_exclusion",
+          "name": "Strict exclusions + custom exclusion",
+          "description": "Toggle common exclusions (Smoking, Casual only, Nightlife, etc.) and add a custom exclusion keyword via + Exclude button.",
+          "selectors": ["[aria-label^=\"Toggle exclusion \"]", "[aria-label=\"Custom exclusion input\"]", "[aria-label=\"Add custom exclusion\"]"],
+          "expected_assertions": [
+            "Toggling exclusions and adding custom exclusion updates active exclusion chips and counter"
+          ]
+        },
+        {
+          "id": "discover_four_mutual_constraints",
+          "name": "4 mutual constraints",
+          "description": "Toggle the 4 bilateral mutual requirement switches: mutual_intent, shared_hobby, same_country, and verified_only.",
+          "selectors": [
+            "[aria-label=\"Toggle mutual intent requirement\"]",
+            "[aria-label=\"Toggle shared hobby requirement\"]",
+            "[aria-label=\"Toggle same country requirement\"]",
+            "[aria-label=\"Toggle verified profile requirement\"]"
+          ],
+          "expected_assertions": [
+            "Each mutual constraint switch toggles between Required and Optional/All states"
+          ]
+        },
+        {
+          "id": "discover_active_criteria_counter",
+          "name": "Active Criteria counter",
+          "description": "Display real-time summary of active tags, intent, exclusions, and mutual constraints in the Active Criteria summary box.",
+          "selectors": ["text=/Active Criteria: \\d+ tag\\(s\\), (1 intent|no intent), \\d+ exclusion\\(s\\), \\d+ mutual constraint\\(s\\)\\./"],
+          "expected_assertions": [
+            "Active Criteria summary text updates immediately when tags, intents, exclusions, or mutual constraints change"
+          ]
+        },
+        {
+          "id": "discover_find_matches",
+          "name": "Find matches",
+          "description": "Execute POST /v1/matches search with structured RAG criteria and render ranked candidate cards.",
+          "selectors": ["[data-testid=\"find-matches\"]", "[data-testid^=\"candidate-\"]"],
+          "expected_assertions": [
+            "Find matches button is disabled when prompt is empty",
+            "Submitting search renders candidate cards or empty result state"
+          ]
+        },
+        {
+          "id": "discover_candidate_card_badges",
+          "name": "Candidate card badges",
+          "description": "Render candidate profile header, similarity score badge, strict constraint verification section, matched tags, and satisfied constraints.",
+          "selectors": [
+            "[data-testid^=\"candidate-\"]",
+            "text=PROMPT CRITERIA & CONSTRAINT VERIFICATION",
+            "text=HARD FILTER: 100% SATISFIED",
+            "text=SEMANTIC SIMILARITY RANKING"
+          ],
+          "expected_assertions": [
+            "Candidate card shows similarity percentage, hobbies, satisfied constraints, and WHY THIS SUGGESTION reason"
+          ]
+        },
+        {
+          "id": "discover_match_aspect_card_bars_accordion",
+          "name": "MatchAspectCard two-way bars & accordion",
+          "description": "Render Two-Way Mutual Compatibility bars (Forward Match & Reverse Fit) and collapsible 4-aspect breakdown accordion.",
+          "selectors": [
+            "text=Two-Way Mutual Compatibility",
+            "text=Forward Match (You → Them):",
+            "text=Reverse Fit (Them → You):",
+            "text=/Hide Aspect Breakdown|View Matched Aspects & Snippets/"
+          ],
+          "expected_assertions": [
+            "Forward and Reverse percentage scores render with progress bars",
+            "Accordion toggles visibility of the 4 aspect breakdown items"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "social_interest_chat",
+      "title": "Social Connections, Bilateral Interest & Mutual Real-Time Chat",
+      "primary_screens": ["DiscoverScreen", "SocialScreen"],
+      "spec_files": ["e2e/social-interest-chat.spec.ts", "e2e/matching.spec.ts"],
+      "flows": [
+        {
+          "id": "social_send_interest",
+          "name": "Send interest",
+          "description": "Express interest in a candidate on DiscoverScreen ('I’d like to connect' -> 'Interest sent ✓') and notify recipient.",
+          "selectors": ["[data-testid^=\"interest-\"]", "text=Interest sent ✓", "text=They have been notified."],
+          "expected_assertions": [
+            "Clicking I'd like to connect sends POST /v1/interests and transitions button to 'Interest sent ✓'"
+          ]
+        },
+        {
+          "id": "social_recipient_pending_interest_view",
+          "name": "Recipient pending interest view",
+          "description": "Display incoming pending interest cards under 'Interested in you' on SocialScreen with sender profile details and Accept/Decline actions.",
+          "selectors": ["text=Interested in you", "text=/would like to connect/i", "[data-testid^=\"accept-\"]"],
+          "expected_assertions": [
+            "Recipient sees incoming request count and sender's display name, occupation, country, and hobbies",
+            "Private chat is locked until recipient accepts"
+          ]
+        },
+        {
+          "id": "social_decline_interest_flow",
+          "name": "Decline interest flow",
+          "description": "Decline an incoming interest request via Decline button, removing it from pending list without opening a conversation.",
+          "selectors": ["[aria-label^=\"Decline interest \"]"],
+          "expected_assertions": [
+            "Clicking Decline removes the pending interest and does not create a conversation"
+          ]
+        },
+        {
+          "id": "social_accept_interest_flow",
+          "name": "Accept interest flow",
+          "description": "Accept an incoming interest request via Accept button, unlocking a mutual conversation in 'Your conversations'.",
+          "selectors": ["[data-testid^=\"accept-\"]", "[aria-label^=\"Chat with \"]"],
+          "expected_assertions": [
+            "Clicking Accept transitions the connection from pending interest to Your conversations"
+          ]
+        },
+        {
+          "id": "social_mutual_conversation_unlock",
+          "name": "Mutual conversation unlock",
+          "description": "Open the unlocked mutual conversation panel by clicking 'Chat with <Name>'.",
+          "selectors": ["[aria-label^=\"Chat with \"]", "[data-testid=\"conversation\"]"],
+          "expected_assertions": [
+            "Conversation card opens showing 'Chat with <Name>', message composer, and Block user button"
+          ]
+        },
+        {
+          "id": "social_two_way_realtime_chat",
+          "name": "Two-way real-time chat messages",
+          "description": "Exchange messages between both matched users and verify message bubbles, sender labels, and timestamps.",
+          "selectors": ["[data-testid=\"conversation\"]", "[aria-label=\"Message\"]", "[aria-label=\"Send message\"]"],
+          "expected_assertions": [
+            "Sent messages appear immediately in conversation view and sync to the other participant"
+          ]
+        },
+        {
+          "id": "social_block_user",
+          "name": "Block user",
+          "description": "Block a matched user from within the conversation header, immediately terminating chat and hiding the connection for both users.",
+          "selectors": ["[aria-label^=\"Block \"]", "[data-testid=\"conversation\"]"],
+          "expected_assertions": [
+            "Clicking Block user closes the conversation and removes the user from Your conversations for both parties"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notifications_drawer",
+      "title": "Realtime WebSocket Status & Notification Drawer",
+      "primary_screens": ["SocialScreen"],
+      "spec_files": ["e2e/notifications-drawer.spec.ts"],
+      "flows": [
+        {
+          "id": "notif_websocket_status_indicator",
+          "name": "WebSocket status indicator",
+          "description": "Display live WebSocket connection status pill ('Realtime WebSocket active', 'Connecting stream…', or 'Reconnecting stream…').",
+          "selectors": ["text=/Realtime WebSocket active|Connecting stream…|Reconnecting stream…/"],
+          "expected_assertions": [
+            "WebSocket status indicator badge is visible in Connections toolbar"
+          ]
+        },
+        {
+          "id": "notif_unread_badge_counter",
+          "name": "Unread badge counter",
+          "description": "Display accurate unread notification count on the Notifications drawer toggle button and section header.",
+          "selectors": ["[aria-label^=\"Notifications drawer with \"]", "text=/\\d+ unread/"],
+          "expected_assertions": [
+            "Unread counter increments when new interest/acceptance/message notifications arrive"
+          ]
+        },
+        {
+          "id": "notif_open_close_drawer",
+          "name": "Open/close Notification Drawer",
+          "description": "Toggle Notification Drawer open via Notifications button and close via '✕' close button.",
+          "selectors": [
+            "[aria-label^=\"Notifications drawer with \"]",
+            "text=Notification Drawer",
+            "[aria-label=\"Close notification drawer\"]"
+          ],
+          "expected_assertions": [
+            "Clicking Notifications opens the Notification Drawer card; clicking Close hides it"
+          ]
+        },
+        {
+          "id": "notif_all_vs_unread_filter_tabs",
+          "name": "All vs Unread filter tabs",
+          "description": "Switch between 'All (N)' and 'Unread (M)' tabs inside the Notification Drawer.",
+          "selectors": ["[aria-label=\"Show all notifications\"]", "[aria-label=\"Show unread notifications only\"]"],
+          "expected_assertions": [
+            "Unread tab filters list to only unread items or displays 'No unread notifications.'"
+          ]
+        },
+        {
+          "id": "notif_tap_single_mark_read",
+          "name": "Tap single notification to mark read",
+          "description": "Tap an individual unread notification item to mark it as read ('● Unread' -> '✓ Read') and decrement unread counter.",
+          "selectors": ["[aria-label^=\"Notification: \"]", "[aria-label^=\"View notification: \"]", "text=✓ Read"],
+          "expected_assertions": [
+            "Tapping an unread notification marks it read and updates unread count"
+          ]
+        },
+        {
+          "id": "notif_mark_all_read",
+          "name": "Mark all read",
+          "description": "Mark all unread notifications as read at once using the '✓ Mark all read' button.",
+          "selectors": ["[aria-label=\"Mark all notifications as read\"]", "[aria-label=\"Mark notifications as read\"]"],
+          "expected_assertions": [
+            "Clicking Mark all read clears all unread badges and sets unread count to 0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "responsive_a11y",
+      "title": "Multi-Viewport Responsive Layout & Accessibility Semantics",
+      "primary_screens": ["App", "ProfileScreen", "DiscoverScreen", "SocialScreen"],
+      "spec_files": ["e2e/responsive-a11y.spec.ts", "e2e/matching.spec.ts"],
+      "flows": [
+        {
+          "id": "responsive_mobile_390x844",
+          "name": "Mobile 390x844 zero horizontal overflow",
+          "description": "Render Welcome/OTP, Profile, Discover, and Connections screens at 390x844 mobile viewport with zero horizontal scroll overflow.",
+          "selectors": ["[data-testid=\"phone-input\"]", "[data-testid=\"tab-discover\"]"],
+          "expected_assertions": [
+            "document.documentElement.scrollWidth <= window.innerWidth at 390x844"
+          ]
+        },
+        {
+          "id": "responsive_tablet_768x1024",
+          "name": "Tablet 768x1024 zero horizontal overflow",
+          "description": "Render all application views at 768x1024 tablet viewport with zero horizontal scroll overflow.",
+          "selectors": ["[data-testid=\"phone-input\"]", "[data-testid=\"tab-discover\"]"],
+          "expected_assertions": [
+            "document.documentElement.scrollWidth <= window.innerWidth at 768x1024"
+          ]
+        },
+        {
+          "id": "responsive_desktop_1280x800",
+          "name": "Desktop 1280x800 zero horizontal overflow",
+          "description": "Render all application views centered within max-width 720px container at 1280x800 desktop viewport with zero horizontal overflow.",
+          "selectors": ["[data-testid=\"phone-input\"]", "[data-testid=\"tab-discover\"]"],
+          "expected_assertions": [
+            "document.documentElement.scrollWidth <= window.innerWidth at 1280x800"
+          ]
+        },
+        {
+          "id": "a11y_aria_roles_labels",
+          "name": "ARIA roles/labels",
+          "description": "Expose semantic accessibilityRole ('button', 'alert') and descriptive accessibilityLabel attributes across all interactive controls and error states.",
+          "selectors": ["[role=\"button\"]", "[role=\"alert\"]"],
+          "expected_assertions": [
+            "All interactive Pressables expose role=button and accessible labels; errors expose role=alert"
+          ]
+        },
+        {
+          "id": "a11y_tab_navigation",
+          "name": "Tab navigation",
+          "description": "Switch cleanly between Discover, Connections, and Profile via the 3-column segmented navigation bar.",
+          "selectors": ["[data-testid=\"tab-discover\"]", "[data-testid=\"tab-connections\"]", "[data-testid=\"tab-profile\"]"],
+          "expected_assertions": [
+            "Clicking each segmented tab transitions the active screen and updates active tab styling"
+          ]
+        }
+      ]
+    }
+  ]
+}

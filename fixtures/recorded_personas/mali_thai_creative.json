@@ -1,0 +1,201 @@
+{
+  "schema_version": 3,
+  "self_profile": {
+    "display_name": "Mali",
+    "age": 29,
+    "gender": "female",
+    "country": "ประเทศไทย",
+    "traits": [
+      {
+        "attribute": "cat_affinity",
+        "value": "cat",
+        "evidence": "ชอบแมว",
+        "confidence": 0.99,
+        "ontology_path": ["lifestyle", "pets", "cats"],
+        "durability": "PERSISTENT",
+        "inference_type": "EXPLICIT"
+      },
+      {
+        "attribute": "beverage",
+        "value": "coffee",
+        "evidence": "กาแฟ",
+        "confidence": 0.95,
+        "ontology_path": ["lifestyle", "food_and_dining", "social_beverages", "coffee"],
+        "durability": "PERSISTENT",
+        "inference_type": "EXPLICIT"
+      },
+      {
+        "attribute": "exercise",
+        "value": "running",
+        "evidence": "วิ่ง",
+        "confidence": 0.95,
+        "ontology_path": ["sports", "fitness", "running"],
+        "durability": "PERSISTENT",
+        "inference_type": "EXPLICIT"
+      }
+    ],
+    "discovered_attributes": [
+      {
+        "dimension": "demographics",
+        "label": "ชื่อที่ใช้",
+        "value": "Mali",
+        "evidence": "Mali",
+        "confidence": 1.0,
+        "filter_type": "flexible",
+        "ontology_path": "",
+        "vibe_vector": [0.5, 0.5, 0.5, 0.5],
+        "research_tag": "identity"
+      },
+      {
+        "dimension": "demographics",
+        "label": "อายุ",
+        "value": "29",
+        "evidence": "อายุ29",
+        "confidence": 1.0,
+        "filter_type": "flexible",
+        "ontology_path": "",
+        "vibe_vector": [0.5, 0.5, 0.5, 0.5],
+        "research_tag": "demographics"
+      },
+      {
+        "dimension": "demographics",
+        "label": "เพศ",
+        "value": "female",
+        "evidence": "ผู้หญิง",
+        "confidence": 1.0,
+        "filter_type": "flexible",
+        "ontology_path": "",
+        "vibe_vector": [0.5, 0.5, 0.5, 0.5],
+        "research_tag": "demographics"
+      },
+      {
+        "dimension": "demographics",
+        "label": "ประเทศ",
+        "value": "ประเทศไทย",
+        "evidence": "ประเทศไทย",
+        "confidence": 1.0,
+        "filter_type": "flexible",
+        "ontology_path": "",
+        "vibe_vector": [0.5, 0.5, 0.5, 0.5],
+        "research_tag": "location"
+      },
+      {
+        "dimension": "pet",
+        "label": "สัตว์เลี้ยง",
+        "value": "ชอบแมว",
+        "evidence": "ชอบแมว",
+        "confidence": 0.99,
+        "filter_type": "flexible",
+        "ontology_path": "lifestyle/pets/cats",
+        "vibe_vector": [0.7, 0.4, 0.2, 0.8],
+        "research_tag": "GUMO:hasHabit"
+      },
+      {
+        "dimension": "lifestyle",
+        "label": "เครื่องดื่ม",
+        "value": "ชอบกาแฟ",
+        "evidence": "กาแฟ",
+        "confidence": 0.95,
+        "filter_type": "flexible",
+        "ontology_path": "lifestyle/food_beverage/coffee",
+        "vibe_vector": [0.7, 0.4, 0.3, 0.7],
+        "research_tag": "AIO:interest:food"
+      },
+      {
+        "dimension": "lifestyle",
+        "label": "การออกกำลังกาย",
+        "value": "ชอบวิ่ง",
+        "evidence": "วิ่ง",
+        "confidence": 0.95,
+        "filter_type": "flexible",
+        "ontology_path": "sports/outdoor/running",
+        "vibe_vector": [0.5, 0.8, 0.3, 0.7],
+        "research_tag": "AIO:activity:sports"
+      }
+    ]
+  },
+  "partner_preferences": {
+    "criteria": [
+      {
+        "attribute": "gender",
+        "value": "male",
+        "kind": "hard",
+        "weight": 1.0,
+        "evidence": "ผู้ชาย"
+      },
+      {
+        "attribute": "cat_affinity",
+        "value": "cat",
+        "kind": "soft",
+        "weight": 0.8,
+        "evidence": "ชอบแมว"
+      },
+      {
+        "attribute": "beverage",
+        "value": "coffee",
+        "kind": "soft",
+        "weight": 0.7,
+        "evidence": "กาแฟ"
+      },
+      {
+        "attribute": "exercise",
+        "value": "running",
+        "kind": "soft",
+        "weight": 0.7,
+        "evidence": "วิ่ง"
+      }
+    ],
+    "discovered_attributes": [
+      {
+        "dimension": "demographics",
+        "label": "เพศที่มองหา",
+        "value": "ผู้ชาย",
+        "evidence": "ผู้ชาย",
+        "confidence": 1.0,
+        "filter_type": "dealmaker",
+        "ontology_path": "",
+        "vibe_vector": [0.5, 0.5, 0.5, 0.5],
+        "research_tag": "ISM:demographics"
+      },
+      {
+        "dimension": "pet",
+        "label": "ทัศนคติต่อสัตว์เลี้ยง",
+        "value": "ชอบแมว",
+        "evidence": "ชอบแมว",
+        "confidence": 0.95,
+        "filter_type": "soft_preference",
+        "ontology_path": "lifestyle/pets/cats",
+        "vibe_vector": [0.7, 0.4, 0.2, 0.8],
+        "research_tag": "ISM:warmth_trust"
+      },
+      {
+        "dimension": "lifestyle",
+        "label": "ความสนใจกาแฟ",
+        "value": "ชอบกาแฟ",
+        "evidence": "กาแฟ",
+        "confidence": 0.9,
+        "filter_type": "soft_preference",
+        "ontology_path": "lifestyle/food_beverage/coffee",
+        "vibe_vector": [0.7, 0.4, 0.3, 0.7],
+        "research_tag": "AIO:interest:food"
+      },
+      {
+        "dimension": "lifestyle",
+        "label": "การออกกำลังกาย",
+        "value": "ชอบวิ่ง",
+        "evidence": "วิ่ง",
+        "confidence": 0.9,
+        "filter_type": "soft_preference",
+        "ontology_path": "sports/outdoor/running",
+        "vibe_vector": [0.5, 0.8, 0.3, 0.7],
+        "research_tag": "AIO:activity:sports"
+      }
+    ]
+  },
+  "follow_up_questions": [
+    "ชอบไปวิ่งที่สวนไหนเป็นประจำคะ?",
+    "ชอบกาแฟแนว specialty หรือกาแฟดริปไหมคะ?"
+  ],
+  "lifestyle_aspect_preview": "ผู้หญิงอายุ 29 ปี รักแมว ดื่มกาแฟ และชอบวิ่งออกกำลังกาย",
+  "personality_aspect_preview": "อบอุ่น ใส่ใจสุขภาพ รักสัตว์ และมองหาความสัมพันธ์ที่จริงใจ"
+}

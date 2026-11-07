@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "hastag#",
+    "slug": "hastag",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.hastag.mobile"
+    },
+    "android": {
+      "package": "app.hastag.mobile"
+    },
+    "web": {
+      "bundler": "metro",
+      "name": "hastag#"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow hastag to choose photos for your profile.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}

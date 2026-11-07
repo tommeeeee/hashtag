@@ -1,0 +1,242 @@
+[
+  {
+    "email": "mali@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Mali",
+      "status": "financially independent",
+      "education": "Bachelor's degree",
+      "birth_date": "1988-01-01",
+      "gender": "female",
+      "occupation": "Designer",
+      "hobbies": [
+        "coffee",
+        "hiking",
+        "art"
+      ],
+      "preferences": "A kind partner who enjoys coffee, hiking and honest conversations.",
+      "country": "Thailand",
+      "birth_chart": "Sun in Taurus; synthetic optional chart notes."
+    }
+  },
+  {
+    "email": "arun@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Arun",
+      "status": "stable income",
+      "education": "Master's degree",
+      "birth_date": "1989-02-02",
+      "gender": "male",
+      "occupation": "Software engineer",
+      "hobbies": [
+        "coffee",
+        "hiking",
+        "cooking"
+      ],
+      "preferences": "An intentional relationship with someone who values kindness and adventure.",
+      "country": "Thailand",
+      "birth_chart": null
+    }
+  },
+  {
+    "email": "niran@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Niran",
+      "status": "comfortable",
+      "education": "Doctorate",
+      "birth_date": "1990-03-03",
+      "gender": "male",
+      "occupation": "Architect",
+      "hobbies": [
+        "photography",
+        "travel",
+        "cycling"
+      ],
+      "preferences": "Someone curious who likes exploring cities and the outdoors.",
+      "country": "Thailand",
+      "birth_chart": null
+    }
+  },
+  {
+    "email": "pim@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Pim",
+      "status": "financially independent",
+      "education": "Bachelor's degree",
+      "birth_date": "1991-04-04",
+      "gender": "female",
+      "occupation": "Teacher",
+      "hobbies": [
+        "reading",
+        "gardening",
+        "cooking"
+      ],
+      "preferences": "A patient partner who enjoys books, cooking and a quiet weekend.",
+      "country": "Thailand",
+      "birth_chart": null
+    }
+  },
+  {
+    "email": "alex@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Alex",
+      "status": "stable income",
+      "education": "Master's degree",
+      "birth_date": "1992-05-05",
+      "gender": "nonbinary",
+      "occupation": "Researcher",
+      "hobbies": [
+        "science",
+        "hiking",
+        "music"
+      ],
+      "preferences": "A thoughtful companion for walks, live music and learning.",
+      "country": "Canada",
+      "birth_chart": null
+    }
+  },
+  {
+    "email": "sakura@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Sakura",
+      "status": "comfortable",
+      "education": "Doctorate",
+      "birth_date": "1993-06-06",
+      "gender": "female",
+      "occupation": "Illustrator",
+      "hobbies": [
+        "art",
+        "tea",
+        "reading"
+      ],
+      "preferences": "A creative partner who appreciates calm moments and shared projects.",
+      "country": "Japan",
+      "birth_chart": null
+    }
+  },
+  {
+    "email": "leo@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Leo",
+      "status": "financially independent",
+      "education": "Bachelor's degree",
+      "birth_date": "1994-07-07",
+      "gender": "male",
+      "occupation": "Chef",
+      "hobbies": [
+        "cooking",
+        "travel",
+        "wine"
+      ],
+      "preferences": "A warm relationship with shared meals and new adventures.",
+      "country": "France",
+      "birth_chart": null
+    }
+  },
+  {
+    "email": "aya@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Aya",
+      "status": "stable income",
+      "education": "Master's degree",
+      "birth_date": "1995-08-08",
+      "gender": "female",
+      "occupation": "Product manager",
+      "hobbies": [
+        "running",
+        "coffee",
+        "technology"
+      ],
+      "preferences": "Someone active, kind and enthusiastic about building a life together.",
+      "country": "Singapore",
+      "birth_chart": null
+    }
+  },
+  {
+    "email": "sam@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Sam",
+      "status": "comfortable",
+      "education": "Doctorate",
+      "birth_date": "1996-09-09",
+      "gender": "nonbinary",
+      "occupation": "Marine biologist",
+      "hobbies": [
+        "diving",
+        "nature",
+        "photography"
+      ],
+      "preferences": "A partner who cares about nature and enjoys the ocean.",
+      "country": "Australia",
+      "birth_chart": null
+    }
+  },
+  {
+    "email": "daniel@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Daniel",
+      "status": "financially independent",
+      "education": "Bachelor's degree",
+      "birth_date": "1997-10-10",
+      "gender": "male",
+      "occupation": "Musician",
+      "hobbies": [
+        "music",
+        "reading",
+        "cooking"
+      ],
+      "preferences": "Someone to share music, home cooked meals and good conversation.",
+      "country": "Germany",
+      "birth_chart": null
+    }
+  },
+  {
+    "email": "fern@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Fern",
+      "status": "stable income",
+      "education": "Master's degree",
+      "birth_date": "1998-11-11",
+      "gender": "female",
+      "occupation": "Entrepreneur",
+      "hobbies": [
+        "yoga",
+        "hiking",
+        "travel"
+      ],
+      "preferences": "A grounded partner who values independence, health and travel.",
+      "country": "Thailand",
+      "birth_chart": null
+    }
+  },
+  {
+    "email": "kai@example.test",
+    "password": "HastagDemo!2026",
+    "profile": {
+      "display_name": "Kai",
+      "status": "comfortable",
+      "education": "Doctorate",
+      "birth_date": "1999-12-12",
+      "gender": "male",
+      "occupation": "Nurse",
+      "hobbies": [
+        "gardening",
+        "running",
+        "movies"
+      ],
+      "preferences": "Someone compassionate who enjoys movement and relaxing movie nights.",
+      "country": "United States",
+      "birth_chart": null
+    }
+  }
+]

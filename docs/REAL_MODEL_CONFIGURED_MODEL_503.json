@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-06T10:38:49.900Z",
+  "models": {
+    "agent": "gemini-3.5-flash-lite",
+    "embedding": "gemini-embedding-001"
+  },
+  "mode": "provider",
+  "database": "PostgreSQL 17 + pgvector real-model integration",
+  "checks": [],
+  "limitations": [
+    "Synthetic session fixtures bypass SMS delivery",
+    "Small synthetic dataset does not validate production capacity or ANN recall"
+  ],
+  "artifacts": {},
+  "passed": false,
+  "error": "/v2/persona/extract: 502 {\"error\":\"Extraction provider HTTP 503: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\"}\n\n502 !== 200\n",
+  "provider_calls": [
+    {
+      "kind": "extraction",
+      "status": 503,
+      "model": "gemini-3.5-flash-lite"
+    },
+    {
+      "kind": "extraction",
+      "status": 503,
+      "model": "gemini-3.5-flash-lite"
+    },
+    {
+      "kind": "extraction",
+      "status": 503,
+      "model": "gemini-3.5-flash-lite"
+    }
+  ]
+}
