@@ -80,6 +80,27 @@ pub fn map_event_to_kafka_topic(event_type: &str) -> &'static str {
     }
 }
 
+/// Helper to apply SASL / SSL authentication when running against managed Kafka (e.g. Upstash, Confluent).
+fn apply_kafka_auth_config(cfg: &mut ClientConfig) {
+    if let Ok(username) = std::env::var("KAFKA_SASL_USERNAME").or_else(|_| std::env::var("KAFKA_USERNAME")) {
+        if !username.trim().is_empty() {
+            let protocol = std::env::var("KAFKA_SECURITY_PROTOCOL").unwrap_or_else(|_| "SASL_SSL".into());
+            let mechanism = std::env::var("KAFKA_SASL_MECHANISM").unwrap_or_else(|_| "SCRAM-SHA-256".into());
+            cfg.set("security.protocol", protocol)
+                .set("sasl.mechanism", mechanism)
+                .set("sasl.username", username);
+
+            if let Ok(password) = std::env::var("KAFKA_SASL_PASSWORD").or_else(|_| std::env::var("KAFKA_PASSWORD")) {
+                cfg.set("sasl.password", password);
+            }
+        }
+    } else if let Ok(protocol) = std::env::var("KAFKA_SECURITY_PROTOCOL") {
+        if !protocol.trim().is_empty() {
+            cfg.set("security.protocol", protocol);
+        }
+    }
+}
+
 /// Builds a production-hardened `ClientConfig` for idempotent Kafka producing.
 pub fn build_producer_client_config(brokers: &str) -> ClientConfig {
     let mut cfg = ClientConfig::new();
@@ -91,6 +112,7 @@ pub fn build_producer_client_config(brokers: &str) -> ClientConfig {
         .set("max.in.flight.requests.per.connection", "5")
         .set("compression.type", "lz4")
         .set("retry.backoff.ms", "100");
+    apply_kafka_auth_config(&mut cfg);
     cfg
 }
 
@@ -235,6 +257,7 @@ pub fn build_consumer_client_config(brokers: &str, group_id: &str) -> ClientConf
         .set("enable.auto.commit", "true")
         .set("enable.auto.offset.store", "false")
         .set("auto.offset.reset", "earliest");
+    apply_kafka_auth_config(&mut cfg);
     cfg
 }
 
