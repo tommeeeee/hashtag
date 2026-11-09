@@ -33,10 +33,10 @@ pub(super) fn clean(value: &str) -> String {
 pub fn normalize_value(attribute: &str, value: &str) -> String {
     let v = clean(value);
     match (attribute, v.as_str()) {
-        ("gender", "woman" | "women" | "female" | "ผู้หญิง" | "หญิง" | "ผญ") => {
+        ("gender", "woman" | "women" | "female" | "girl" | "girls" | "lady" | "ladies" | "ผู้หญิง" | "หญิง" | "ผญ" | "สาว" | "สาวๆ") => {
             "female".into()
         }
-        ("gender", "man" | "men" | "male" | "ผู้ชาย" | "ชาย" | "ผช") => {
+        ("gender", "man" | "men" | "male" | "guy" | "guys" | "boy" | "boys" | "ผู้ชาย" | "ชาย" | "ผช" | "หนุ่ม" | "หนุ่มๆ") => {
             "male".into()
         }
         ("gender", "nonbinary" | "non binary" | "นอนไบนารี") => {
@@ -221,6 +221,9 @@ pub(super) fn value_supported(attribute: &str, value: &str, evidence: &str) -> b
     if scalar_supported(attribute, value, evidence) {
         return true;
     }
+    if source_has(evidence, value) || source_has(value, evidence) {
+        return true;
+    }
     let aliases = [
         "cat",
         "cats",
@@ -318,15 +321,27 @@ pub(super) fn scalar_supported(attribute: &str, value: &str, source: &str) -> bo
             "female",
             "woman",
             "women",
+            "girl",
+            "girls",
+            "lady",
+            "ladies",
             "male",
             "man",
             "men",
+            "guy",
+            "guys",
+            "boy",
+            "boys",
             "ผู้หญิง",
             "ผู้ชาย",
             "หญิง",
             "ชาย",
             "ผญ",
             "ผช",
+            "สาว",
+            "สาวๆ",
+            "หนุ่ม",
+            "หนุ่มๆ",
             "non-binary",
             "นอนไบนารี",
         ],
