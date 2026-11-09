@@ -9,8 +9,8 @@ WORKDIR /build/backend
 
 # Copy source and build
 COPY backend/ ./
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/build/backend/target \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=cargo-target,target=/build/backend/target \
     cargo build --locked --release --no-default-features --features vendored-kafka --bin hastag-api && \
     cp target/release/hastag-api /usr/local/bin/hastag-api
 
