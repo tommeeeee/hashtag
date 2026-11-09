@@ -281,7 +281,7 @@ pub async fn search(
                     score.forward_percent
                 };
                 score.match_percent = score_val;
-                score.tier = if score.match_percent >= score.thresholds.primary {
+                score.tier = if (is_search_query && score.match_percent >= 50.0) || score.match_percent >= score.thresholds.primary {
                     "primary"
                 } else if score.match_percent >= score.thresholds.also_like {
                     "also_like"
