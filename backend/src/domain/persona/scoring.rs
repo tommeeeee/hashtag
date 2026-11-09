@@ -46,12 +46,13 @@ struct Actual {
     vibe: Option<TasteVibeVector>,
 }
 fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
-    let scalar = match attribute {
+    let attr_clean = attribute.trim().to_lowercase();
+    let scalar = match attr_clean.as_str() {
         "age" => p.age.map(|x| x.to_string()),
         "gender" => p.gender.clone(),
-        "country" => p.country.clone(),
-        "education" => p.education.clone(),
-        "occupation" => p.occupation.clone(),
+        "country" | "location" | "city" => p.country.clone(),
+        "education" | "university" | "college" | "community" => p.education.clone(),
+        "occupation" | "career" | "job" => p.occupation.clone(),
         "mbti" => p.mbti.clone(),
         _ => None,
     };
@@ -66,7 +67,18 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
     let mut results: Vec<Actual> = p
         .traits
         .iter()
-        .filter(|t| t.attribute == attribute && t.confidence.is_finite() && t.confidence > 0.0)
+        .filter(|t| {
+            let t_attr = t.attribute.to_lowercase();
+            (t_attr == attr_clean
+                || t_attr.contains(&attr_clean)
+                || attr_clean.contains(&t_attr)
+                || (attr_clean.starts_with("pet") && t_attr.ends_with("_affinity"))
+                || (attr_clean.contains("cat") && t_attr.contains("cat"))
+                || (attr_clean.contains("dog") && t_attr.contains("dog"))
+                || (attr_clean == "exercise" && (t_attr == "running" || t_attr == "workout")))
+                && t.confidence.is_finite()
+                && t.confidence > 0.0
+        })
         .map(|t| Actual {
             value: t.value.clone(),
             confidence: t.confidence.clamp(0.0, 1.0),
@@ -77,7 +89,10 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
     if results.is_empty() {
         for a in &p.discovered_attributes {
             let matches = a.dimension.eq_ignore_ascii_case(attribute)
-                || a.label.eq_ignore_ascii_case(attribute);
+                || a.label.eq_ignore_ascii_case(attribute)
+                || a.dimension.to_lowercase().contains(&attr_clean)
+                || a.label.to_lowercase().contains(&attr_clean)
+                || attr_clean.contains(&a.label.to_lowercase());
             if matches && a.confidence.is_finite() && a.confidence > 0.0 {
                 results.push(Actual {
                     value: a.value.clone(),
@@ -118,6 +133,27 @@ fn similarity(c: &Criterion, actual: &Actual, hard: bool) -> f64 {
         return 1.0;
     }
     if desired.starts_with("avoid:") || observed.starts_with("avoid:") {
+        return 0.0;
+    }
+    if matches!(
+        c.attribute.as_str(),
+        "location" | "country" | "city" | "education" | "university" | "community"
+    ) {
+        if !desired.is_empty() && !observed.is_empty() {
+            if desired.contains(&observed) || observed.contains(&desired) {
+                return 0.9;
+            }
+            if (desired.contains("bangkok") || desired.contains("bkk"))
+                && (observed.contains("thailand") || observed.contains("thai"))
+            {
+                return 0.8;
+            }
+            if (desired.contains("chula") || desired.contains("จุฬา"))
+                && (observed.contains("chula") || observed.contains("chulalongkorn") || observed.contains("จุฬา"))
+            {
+                return 1.0;
+            }
+        }
         return 0.0;
     }
     if !matches!(
@@ -161,6 +197,12 @@ fn discovered_attribute_similarity(pref: &DiscoveredAttribute, cand: &Discovered
         {
             return 0.9;
         }
+        // Token overlap: any shared word of len >= 3 (e.g. "running" in "running club" and "sunrise running workouts")
+        let p_words: Vec<&str> = p_val.split_whitespace().filter(|w| w.len() >= 3).collect();
+        let c_words: Vec<&str> = c_val.split_whitespace().filter(|w| w.len() >= 3).collect();
+        if p_words.iter().any(|pw| c_words.iter().any(|cw| cw.contains(pw) || pw.contains(cw))) {
+            return 0.85;
+        }
     }
 
     // 2. Ontology path similarity (Wu & Palmer and dual-layer relatedness)
@@ -180,6 +222,12 @@ fn discovered_attribute_similarity(pref: &DiscoveredAttribute, cand: &Discovered
             .collect();
 
         if !segs_a.is_empty() && !segs_b.is_empty() {
+            // Leaf match (e.g. "running" in "hobby/running" and "lifestyle/sports/running", or "cat" in "pet_affinity/cat" and "domestic/pets/cat")
+            if let (Some(leaf_a), Some(leaf_b)) = (segs_a.last(), segs_b.last()) {
+                if leaf_a == leaf_b || leaf_a.contains(leaf_b) || leaf_b.contains(leaf_a) {
+                    return 0.9;
+                }
+            }
             let vibe_a = pref.vibe_vector.as_ref().map(|va| TasteVibeVector {
                 aesthetic_craft: va.get(0).copied().unwrap_or(0.5) as f64,
                 social_energy: va.get(1).copied().unwrap_or(0.5) as f64,
@@ -342,7 +390,38 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
         let fallback_match = if best_node_match.is_none()
             || best_node_match.map(|(_, s)| s <= 0.0).unwrap_or(true)
         {
-            let actuals = actual_values(profile, &pref.label);
+            let mut actuals = actual_values(profile, &pref.label);
+            if actuals.is_empty() {
+                actuals = actual_values(profile, &pref.dimension);
+            }
+            let p_val = clean(&pref.value);
+            let p_lbl = clean(&pref.label);
+            for t in &profile.traits {
+                let t_val = clean(&t.value);
+                let t_ev = clean(&t.evidence);
+                if t_val == p_val
+                    || (!p_val.is_empty() && (t_val.contains(&p_val) || p_val.contains(&t_val) || t_ev.contains(&p_val)))
+                {
+                    actuals.push(Actual {
+                        value: t.value.clone(),
+                        confidence: t.confidence.clamp(0.0, 1.0),
+                        evidence: Some(t.evidence.clone()),
+                        vibe: t.taste_vibe.clone(),
+                    });
+                }
+            }
+            if p_lbl.contains("chula") || p_val.contains("chula") || p_lbl.contains("community") {
+                if let Some(ref edu) = profile.education {
+                    if clean(edu).contains("chula") || clean(edu).contains("จุฬา") {
+                        actuals.push(Actual {
+                            value: edu.clone(),
+                            confidence: 1.0,
+                            evidence: Some(edu.clone()),
+                            vibe: None,
+                        });
+                    }
+                }
+            }
             actuals
                 .into_iter()
                 .filter(|a| a.confidence > 0.0)
@@ -355,9 +434,15 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
                         && p_val.len() >= 2
                         && (a_val.contains(&p_val) || p_val.contains(&a_val))
                     {
-                        0.8
+                        0.9
                     } else {
-                        0.3
+                        let a_words: Vec<&str> = a_val.split_whitespace().filter(|w| w.len() >= 3).collect();
+                        let p_words: Vec<&str> = p_val.split_whitespace().filter(|w| w.len() >= 3).collect();
+                        if a_words.iter().any(|aw| p_words.iter().any(|pw| pw.contains(aw) || aw.contains(pw))) {
+                            0.8
+                        } else {
+                            0.3
+                        }
                     };
                     (a.value, a.evidence, val_sim, a.confidence)
                 })

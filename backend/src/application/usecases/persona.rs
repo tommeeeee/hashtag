@@ -258,6 +258,8 @@ pub async fn search(
     pool.retain(|(id, _)| id != &uid && !blocked.contains(id));
     pool.truncate(MAX_MATCH_POOL);
 
+    let is_search_query = input.prompt.is_some();
+
     // Deserialization + scoring are CPU-bound; keep them off the async executor threads.
     let (mut primary, mut also) = tokio::task::spawn_blocking(move || {
         let mut primary = Vec::new();
@@ -272,10 +274,23 @@ pub async fn search(
             // Identity-only users remain searchable. Their missing desires are
             // explicitly unknown; do not call a one-way fit reciprocal compatibility.
             let has_reverse = score.components.iter().any(|c| c.direction=="them_to_you" && c.weight>0.0);
-            if !has_reverse {
-                score.match_percent=score.forward_percent;
-                score.tier=if score.match_percent>=score.thresholds.primary {"primary"} else if score.match_percent>=score.thresholds.also_like {"also_like"} else {"below_threshold"}.into();
-                score.reason="Alignment with your stated criteria only. This person has not provided preference evidence, so reciprocal alignment is unknown.".into();
+            if is_search_query || !has_reverse {
+                let score_val = if is_search_query && has_reverse && score.reverse_percent > 0.0 {
+                    ((0.75 * score.forward_percent + 0.25 * score.reverse_percent) * 100.0).round() / 100.0
+                } else {
+                    score.forward_percent
+                };
+                score.match_percent = score_val;
+                score.tier = if score.match_percent >= score.thresholds.primary {
+                    "primary"
+                } else if score.match_percent >= score.thresholds.also_like {
+                    "also_like"
+                } else {
+                    "below_threshold"
+                }.into();
+                if !has_reverse {
+                    score.reason = "Alignment with your stated criteria only. This person has not provided preference evidence, so reciprocal alignment is unknown.".into();
+                }
             }
             let tier = score.tier.clone();
             let Ok(mut value) = serde_json::to_value(score) else {

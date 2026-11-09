@@ -50,7 +50,7 @@ pub(crate) async fn otp_request(
     if let Some(otp) = &service.otp {
         let cooldown = match otp.request_otp(&phone).await {
             Ok(c) => c,
-            Err(DomainError::OtpRateLimited) if demo || is_mock_phone => 0,
+            Err(DomainError::OtpRateLimited) if is_mock_phone => 0,
             Err(DomainError::OtpRateLimited) => {
                 return Err(HttpError::App(AppError(
                     ErrorKind::Conflict,

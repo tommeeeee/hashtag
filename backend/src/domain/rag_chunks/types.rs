@@ -3,9 +3,13 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ChunkAspect {
+    #[serde(alias = "LifestyleHobbies", alias = "lifestyle_hobbies")]
     LifestyleHobbies,
+    #[serde(alias = "PersonalityValues", alias = "personality_values")]
     PersonalityValues,
+    #[serde(alias = "IdealPartnerCriteria", alias = "ideal_partner_criteria")]
     IdealPartnerCriteria,
+    #[serde(alias = "SynthesizedPersonaTags", alias = "synthesized_persona_tags")]
     SynthesizedPersonaTags,
 }
 
@@ -31,9 +35,13 @@ impl ChunkAspect {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Gender {
+    #[serde(alias = "Male", alias = "male", alias = "MALE", alias = "man", alias = "guy")]
     Male,
+    #[serde(alias = "Female", alias = "female", alias = "FEMALE", alias = "woman", alias = "girl")]
     Female,
+    #[serde(alias = "NonBinary", alias = "non_binary", alias = "nonbinary", alias = "Non-Binary")]
     NonBinary,
+    #[serde(alias = "Any", alias = "any", alias = "ANY", alias = "all", alias = "All")]
     Any,
 }
 
@@ -57,18 +65,27 @@ impl Gender {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Intent {
+    #[serde(alias = "Dating", alias = "dating")]
     Dating,
+    #[serde(alias = "SeriousRelationship", alias = "serious_relationship", alias = "serious", alias = "Serious")]
     SeriousRelationship,
+    #[serde(alias = "Friendship", alias = "friendship", alias = "friends", alias = "Friends")]
     Friendship,
+    #[serde(alias = "Networking", alias = "networking")]
     Networking,
+    #[serde(alias = "Casual", alias = "casual")]
     Casual,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HabitStatus {
+    #[serde(alias = "Never", alias = "never", alias = "NEVER")]
     Never,
+    #[serde(alias = "Socially", alias = "socially", alias = "occasional", alias = "Occasionally")]
     Socially,
+    #[serde(alias = "Regularly", alias = "regularly", alias = "often", alias = "Often")]
     Regularly,
+    #[serde(alias = "DoesNotMatter", alias = "does_not_matter", alias = "any", alias = "Any")]
     DoesNotMatter,
 }
 

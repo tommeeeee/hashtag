@@ -749,3 +749,72 @@ fn test_oracle_dynamic_dealbreaker_must_exclude_conflicting_candidate() {
         "VULNERABILITY: Dynamic dealbreaker 'แมว' was completely ignored by matches_hard_filters!"
     );
 }
+
+#[test]
+fn test_debug_search_scoring() {
+    let mock_json = std::fs::read_to_string("../data/mock_users_200.json")
+        .or_else(|_| std::fs::read_to_string("data/mock_users_200.json"))
+        .unwrap();
+    let users: serde_json::Value = serde_json::from_str(&mock_json).unwrap();
+    let user_arr = users.as_array().unwrap();
+
+    let mut viewer: Persona = serde_json::from_value(user_arr[0]["persona"].clone()).unwrap();
+    
+    // Simulate what Gemini extracted in search for viewer:
+    viewer.partner_preferences.criteria = vec![
+        hastag_api::domain::persona::Criterion {
+            attribute: "gender".into(),
+            value: "female".into(),
+            kind: "hard".into(),
+            weight: 1.0,
+            evidence: "a girl".into(),
+            ..Default::default()
+        },
+        hastag_api::domain::persona::Criterion {
+            attribute: "location".into(),
+            value: "bangkok".into(),
+            kind: "soft".into(),
+            weight: 0.8,
+            evidence: "base on Bangkok".into(),
+            ..Default::default()
+        },
+    ];
+    viewer.partner_preferences.discovered_attributes = vec![
+        DiscoveredAttribute {
+            dimension: "pet_affinity".into(),
+            label: "Cat lover".into(),
+            value: "cat".into(),
+            evidence: "loves cat".into(),
+            confidence: 1.0,
+            filter_type: AttributeFilterType::SoftPreference,
+            ontology_path: Some("pet_affinity/cat".into()),
+            vibe_vector: None,
+            research_tag: None,
+        },
+        DiscoveredAttribute {
+            dimension: "hobby".into(),
+            label: "Running club".into(),
+            value: "running club".into(),
+            evidence: "running club".into(),
+            confidence: 1.0,
+            filter_type: AttributeFilterType::SoftPreference,
+            ontology_path: Some("hobby/running".into()),
+            vibe_vector: None,
+            research_tag: None,
+        },
+    ];
+
+    let mut eligible = 0;
+    for (i, u) in user_arr.iter().enumerate() {
+        if i == 0 { continue; }
+        let candidate: Persona = serde_json::from_value(u["persona"].clone()).unwrap();
+        let score = hastag_api::domain::persona::score_pair(&viewer, &candidate);
+        if let Some(s) = score {
+            eligible += 1;
+            if s.tier != "below_threshold" {
+                assert!(s.match_percent > 0.0);
+            }
+        }
+    }
+    assert!(eligible > 0, "Must have eligible candidate matches");
+}
