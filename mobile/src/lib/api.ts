@@ -236,7 +236,8 @@ export async function markConversationRead(
 
 export const getApiBaseUrl = () => BASE;
 export const getWsUrl = (token?: string, since?: string) => {
-  const wsBase = BASE.replace(/^http/, 'ws');
+  const envWs = typeof process !== 'undefined' && process.env.EXPO_PUBLIC_WS_URL;
+  const wsBase = envWs ? envWs.replace(/\/ws\/?$/, '') : BASE.replace(/^http/, 'ws');
   const params = new URLSearchParams();
   if (token) params.append('token', token);
   if (since) params.append('since', since);

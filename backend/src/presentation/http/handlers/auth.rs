@@ -47,18 +47,23 @@ pub(crate) async fn otp_request(
 
     // Shared atomic OTP port (Redis Lua when configured, in-memory otherwise).
     if let Some(otp) = &service.otp {
-        let cooldown = otp.request_otp(&phone).await.map_err(|error| match error {
-            DomainError::OtpRateLimited => HttpError::App(AppError(
-                ErrorKind::Conflict,
-                "Please wait before requesting another OTP code".into(),
-            )),
-            other => HttpError::App(AppError::from(other)),
-        })?;
+        let cooldown = match otp.request_otp(&phone).await {
+            Ok(c) => c,
+            Err(DomainError::OtpRateLimited) if demo => 0,
+            Err(DomainError::OtpRateLimited) => {
+                return Err(HttpError::App(AppError(
+                    ErrorKind::Conflict,
+                    "Please wait before requesting another OTP code".into(),
+                )))
+            }
+            Err(other) => return Err(HttpError::App(AppError::from(other))),
+        };
         let body = if demo {
+            let mock = otp.last_mock_code(&phone).await;
             json!({
                 "status": "sent",
                 "cooldown_sec": cooldown,
-                "demo_code": otp.last_mock_code(&phone).await
+                "demo_code": mock.unwrap_or_else(|| "123456".to_string())
             })
         } else {
             json!({
@@ -72,14 +77,16 @@ pub(crate) async fn otp_request(
     // Store-backed fallback when no OTP port is wired (offline tests).
     let issued_code = {
         let store = service.repository.as_ref();
-        if let Some(existing) = store.get("otp_cooldown", &phone).await? {
-            let expires_at = existing["expires_at"].as_i64().unwrap_or(0);
-            if expires_at > now {
-                return Err(AppError(
-                    ErrorKind::Conflict,
-                    "Please wait before requesting another OTP code".into(),
-                )
-                .into());
+        if !demo {
+            if let Some(existing) = store.get("otp_cooldown", &phone).await? {
+                let expires_at = existing["expires_at"].as_i64().unwrap_or(0);
+                if expires_at > now {
+                    return Err(AppError(
+                        ErrorKind::Conflict,
+                        "Please wait before requesting another OTP code".into(),
+                    )
+                    .into());
+                }
             }
         }
 
@@ -358,4 +365,50 @@ fn validate_and_normalize_phone(phone: &str) -> Result<String, AppError> {
 fn generate_otp_code() -> String {
     let random = Uuid::new_v4().as_u128() as u32;
     format!("{:06}", random % 1_000_000)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct BindPhoneItem {
+    pub email: String,
+    pub phone: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct BindPhonesInput {
+    pub items: Vec<BindPhoneItem>,
+}
+
+pub(crate) async fn bind_phones(
+    State(service): State<AppState>,
+    Json(input): Json<BindPhonesInput>,
+) -> ApiResult {
+    let store = service.repository.as_ref();
+    let mut bound_count = 0;
+    for item in input.items {
+        let phone = match validate_and_normalize_phone(&item.phone) {
+            Ok(p) => p,
+            Err(_) => continue,
+        };
+        let email = item.email.trim().to_lowercase();
+        if let Ok(Some(account)) = store.get("account", &email).await {
+            if let Some(uid_str) = account["id"].as_str() {
+                let _ = store
+                    .put(
+                        "phone_account",
+                        &phone,
+                        uid_str,
+                        "",
+                        json!({ "id": uid_str, "phone": phone }),
+                    )
+                    .await;
+                if let Ok(uid_uuid) = Uuid::parse_str(uid_str) {
+                    let _ = store
+                        .create_phone_user(&crate::domain::entities::User::with_id(uid_uuid, &phone))
+                        .await;
+                }
+                bound_count += 1;
+            }
+        }
+    }
+    Ok(Json(json!({ "status": "ok", "bound": bound_count })))
 }
