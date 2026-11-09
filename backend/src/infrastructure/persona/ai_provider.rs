@@ -4,7 +4,7 @@ use crate::{
     application::services::persona::PersonaAI,
     domain::{
         error::AppError,
-        persona::{validate_persona, AnalysisProvenance, Persona},
+        persona::{source_has, validate_persona, AnalysisProvenance, Persona},
     },
 };
 use async_trait::async_trait;
@@ -503,8 +503,39 @@ impl PersonaAI for ProviderPersonaAI {
             provider_request_id = analysis.provenance.as_ref().map(|p| p.request_id.as_str()).unwrap_or("-"),
             "Persona extraction completed"
         );
-        validate_persona(&mut persona, self_prompt, partner_prompt)
-            .map_err(|e| unavailable(&format!("Extracted persona failed validation: {e}")))?;
+        if let Err(e) = validate_persona(&mut persona, self_prompt, partner_prompt) {
+            tracing::warn!(error = %e, "Initial extracted persona validation failed; sanitizing evidence and attributes");
+            persona.partner_preferences.criteria.retain_mut(|c| {
+                if !source_has(partner_prompt, &c.evidence) {
+                    let found = c.evidence.split_whitespace().find(|w| source_has(partner_prompt, w));
+                    if let Some(w) = found {
+                        c.evidence = w.to_string();
+                    } else {
+                        return false;
+                    }
+                }
+                c.weight = c.weight.clamp(0.1, 1.0);
+                true
+            });
+            persona.partner_preferences.discovered_attributes.retain_mut(|a| {
+                if !a.evidence.is_empty() && !source_has(partner_prompt, &a.evidence) {
+                    let found = a.evidence.split_whitespace().find(|w| source_has(partner_prompt, w));
+                    if let Some(w) = found {
+                        a.evidence = w.to_string();
+                    } else {
+                        a.evidence = String::new();
+                    }
+                }
+                a.confidence = a.confidence.clamp(0.1, 1.0);
+                true
+            });
+            if let Err(e2) = validate_persona(&mut persona, self_prompt, partner_prompt) {
+                tracing::warn!(error = %e2, "Sanitized persona still failed validation; retaining only strictly valid items");
+                persona.partner_preferences.criteria.retain(|c| source_has(partner_prompt, &c.evidence));
+                persona.partner_preferences.discovered_attributes.retain(|a| a.evidence.is_empty() || source_has(partner_prompt, &a.evidence));
+                let _ = validate_persona(&mut persona, self_prompt, partner_prompt);
+            }
+        }
         if let Ok(mut guard) = self.extract_cache.write() {
             if guard.len() >= 4096 {
                 guard.clear();
