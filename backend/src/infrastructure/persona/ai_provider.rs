@@ -78,12 +78,17 @@ impl ProviderPersonaAI {
             .and_then(|s| s.parse::<usize>().ok())
             .unwrap_or(DIM);
 
-        let demo_mode = match setting("PERSONA_AI_MODE").as_deref() {
-            Some("provider") => false,
-            Some("demo") if setting("DEMO_MODE").as_deref() == Some("true") => true,
-            Some("demo") => return Err(unavailable("Demo persona AI requires DEMO_MODE=true")),
-            Some(_) => return Err(unavailable("PERSONA_AI_MODE must be provider or demo")),
-            None => setting("DEMO_MODE").as_deref() == Some("true"),
+        let real_embeddings = setting("REAL_EMBEDDINGS").as_deref() == Some("true");
+        let demo_mode = if real_embeddings {
+            false
+        } else {
+            match setting("PERSONA_AI_MODE").as_deref() {
+                Some("provider") => false,
+                Some("demo") if setting("DEMO_MODE").as_deref() == Some("true") => true,
+                Some("demo") => return Err(unavailable("Demo persona AI requires DEMO_MODE=true")),
+                Some(_) => return Err(unavailable("PERSONA_AI_MODE must be provider or demo")),
+                None => setting("DEMO_MODE").as_deref() == Some("true"),
+            }
         };
         if !demo_mode && (embedding_key.is_empty() || agent_key.is_empty()) {
             return Err(unavailable(

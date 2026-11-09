@@ -9,6 +9,7 @@ use std::{collections::HashSet, env, time::Duration};
 pub(super) struct Provider {
     pub(super) client: Client,
     pub(super) demo: bool,
+    pub(super) is_gemini: bool,
     pub(super) embedding_base: String,
     pub(super) embedding_key: String,
     pub(super) embedding_model: String,
@@ -25,16 +26,23 @@ pub(super) fn setting(name: &str) -> Option<String> {
 impl Provider {
     pub(super) fn from_env() -> Result<Self, String> {
         let demo = env::var("DEMO_MODE").as_deref() == Ok("true");
+        let real_embeddings = env::var("REAL_EMBEDDINGS").as_deref() == Ok("true")
+            || env::var("PERSONA_AI_MODE").as_deref() == Ok("provider");
         let base = setting("AI_BASE_URL").unwrap_or_else(|| "https://api.openai.com/v1".into());
         let key = setting("AI_API_KEY")
+            .or_else(|| setting("GEMINI_API_KEY"))
             .or_else(|| setting("OPENAI_API_KEY"))
             .unwrap_or_default();
         let embedding_key = setting("EMBEDDING_API_KEY").unwrap_or_else(|| key.clone());
         let agent_key = setting("AGENT_API_KEY").unwrap_or(key);
-        if !demo && (embedding_key.is_empty() || agent_key.is_empty()) {
+        if !demo && !real_embeddings && (embedding_key.is_empty() || agent_key.is_empty()) {
             return Err("AI provider credentials are required outside DEMO_MODE".into());
         }
-        let dimensions = if demo {
+        let embedding_base = setting("EMBEDDING_BASE_URL").unwrap_or_else(|| base.clone());
+        let agent_base = setting("AGENT_BASE_URL").unwrap_or(base);
+        let is_gemini = embedding_base.contains("googleapis.com") || agent_base.contains("googleapis.com");
+        let use_mock_embeddings = demo && !real_embeddings;
+        let dimensions = if use_mock_embeddings {
             DEMO_DIM
         } else {
             env::var("EMBEDDING_DIMENSIONS")
@@ -51,17 +59,18 @@ impl Provider {
                 .connect_timeout(Duration::from_secs(5))
                 .build()
                 .map_err(|_| "Cannot initialize AI client")?,
-            demo,
-            embedding_base: setting("EMBEDDING_BASE_URL").unwrap_or_else(|| base.clone()),
-            agent_base: setting("AGENT_BASE_URL").unwrap_or(base),
+            demo: use_mock_embeddings,
+            is_gemini,
+            embedding_base,
+            agent_base,
             embedding_key,
             agent_key,
-            embedding_model: if demo {
+            embedding_model: if use_mock_embeddings {
                 "demo-hash-v1".into()
             } else {
-                env::var("EMBEDDING_MODEL").unwrap_or_else(|_| "text-embedding-3-small".into())
+                env::var("EMBEDDING_MODEL").unwrap_or_else(|_| "gemini-embedding-001".into())
             },
-            agent_model: env::var("AGENT_MODEL").unwrap_or_else(|_| "gpt-4.1-mini".into()),
+            agent_model: env::var("AGENT_MODEL").unwrap_or_else(|_| "gemini-3.5-flash-lite".into()),
             dimensions,
         })
     }
@@ -99,8 +108,12 @@ impl Provider {
         }
         let mut output = vec![Vec::new(); inputs.len()];
         let mut seen = HashSet::new();
-        for row in rows {
-            let index = row["index"].as_u64().ok_or("Missing embedding index")? as usize;
+        for (pos, row) in rows.iter().enumerate() {
+            let index = match row["index"].as_u64() {
+                Some(i) => i as usize,
+                None if self.is_gemini => pos,
+                None => return Err("Missing embedding index".into()),
+            };
             if index >= inputs.len() || !seen.insert(index) {
                 return Err("Invalid embedding index".into());
             }

@@ -1,0 +1,28 @@
+#!/usr/bin/env node
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const API_BASE = process.env.API_URL || 'https://hastag-api-production.up.railway.app';
+const DATASET_PATH = resolve(process.cwd(), 'data/mock_users_200.json');
+
+async function main() {
+  console.log('Reading 200 mock users...');
+  const users = JSON.parse(await readFile(DATASET_PATH, 'utf8'));
+  const items = users.map(u => ({ email: u.email, phone: u.phone }));
+
+  console.log(`Sending ${items.length} phones to ${API_BASE}/v1/auth/bind-phones...`);
+  const res = await fetch(`${API_BASE}/v1/auth/bind-phones`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items }),
+  });
+
+  const data = await res.json();
+  console.log('Result:', res.status, data);
+}
+
+main().catch(err => {
+  console.error('Error:', err);
+  process.exit(1);
+});
+

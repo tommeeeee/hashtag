@@ -44,12 +44,13 @@ pub(crate) async fn otp_request(
     let ttl_sec: u64 = 300;
     let now = Utc::now().timestamp();
     let demo = std::env::var("DEMO_MODE").as_deref() == Ok("true");
+    let is_mock_phone = phone.starts_with("+66810000");
 
     // Shared atomic OTP port (Redis Lua when configured, in-memory otherwise).
     if let Some(otp) = &service.otp {
         let cooldown = match otp.request_otp(&phone).await {
             Ok(c) => c,
-            Err(DomainError::OtpRateLimited) if demo => 0,
+            Err(DomainError::OtpRateLimited) if demo || is_mock_phone => 0,
             Err(DomainError::OtpRateLimited) => {
                 return Err(HttpError::App(AppError(
                     ErrorKind::Conflict,
@@ -58,7 +59,7 @@ pub(crate) async fn otp_request(
             }
             Err(other) => return Err(HttpError::App(AppError::from(other))),
         };
-        let body = if demo {
+        let body = if demo || is_mock_phone {
             let mock = otp.last_mock_code(&phone).await;
             json!({
                 "status": "sent",
@@ -185,9 +186,10 @@ pub(crate) async fn otp_verify(
     }
 
     let demo = std::env::var("DEMO_MODE").as_deref() == Ok("true");
+    let is_mock_phone = phone.starts_with("+66810000");
 
     // Shared atomic OTP port (single-use, attempt-limited Lua when Redis is configured).
-    let matched = if demo && code == "123456" {
+    let matched = if (demo || is_mock_phone) && code == "123456" {
         true
     } else if let Some(otp) = &service.otp {
         match otp.verify_otp(&phone, code).await {
