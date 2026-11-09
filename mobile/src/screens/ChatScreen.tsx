@@ -148,7 +148,7 @@ export default function ChatScreen() {
     loadingOlder,
   } = useRealtime();
   const [search, setSearch] = useState('');
-  const messagesRef = useRef<ScrollView | null>(null);
+  const messagesRef = useRef<any>(null);
   const scrollOffsetRef = useRef(0);
   const contentHeightRef = useRef(0);
   const preserveScrollRef = useRef(false);
