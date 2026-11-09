@@ -419,7 +419,7 @@ async fn blocked_peers(
     }
     Ok(blocked)
 }
-fn embedding_texts(persona: &Persona) -> Result<Vec<String>, AppError> {
+pub fn embedding_texts(persona: &Persona) -> Result<Vec<String>, AppError> {
     // Serialize extracted, reviewed facts rather than raw prose: ownership cannot bleed across vectors.
     let profile = &persona.self_profile;
     let self_facts = json!({"age":profile.age,"gender":profile.gender,"country":profile.country,"education":profile.education,"occupation":profile.occupation,"mbti":profile.mbti,"traits":profile.traits.iter().map(|t|json!({"attribute":t.attribute,"value":t.value})).collect::<Vec<_>>(),"nodes":profile.discovered_attributes.iter().map(|n|json!({"dimension":n.dimension,"label":n.label,"value":n.value,"ontology_path":n.ontology_path})).collect::<Vec<_>>()});

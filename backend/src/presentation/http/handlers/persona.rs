@@ -94,3 +94,54 @@ pub(crate) async fn persona_matches(
         .await?,
     ))
 }
+
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct BatchPublishItem {
+    pub user_id: String,
+    pub self_prompt: String,
+    pub partner_prompt: String,
+    pub persona: serde_json::Value,
+    #[serde(default)]
+    pub self_embedding: Vec<f32>,
+    #[serde(default)]
+    pub preference_embedding: Vec<f32>,
+}
+
+pub(crate) async fn persona_batch_publish(
+    State(service): State<AppState>,
+    Json(items): Json<Vec<BatchPublishItem>>,
+) -> ApiResult {
+    let p_svc = persona_service(&service)?;
+    let total = items.len();
+    for item in items {
+        let (self_emb, pref_emb) = if item.self_embedding.len() == 1536 && item.preference_embedding.len() == 1536 {
+            (item.self_embedding, item.preference_embedding)
+        } else {
+            let persona_obj: crate::domain::persona::Persona = serde_json::from_value(item.persona.clone())
+                .map_err(|_| AppError(ErrorKind::Invalid, "Invalid persona".into()))?;
+            let texts = crate::application::usecases::persona::embedding_texts(&persona_obj)?;
+            let mut vecs = p_svc.ai.embeddings(&texts).await?;
+            if vecs.len() != 2 {
+                return Err(HttpError::App(AppError(ErrorKind::Internal, "Expected 2 embeddings".into())));
+            }
+            let pref = vecs.pop().unwrap();
+            let s = vecs.pop().unwrap();
+            (s, pref)
+        };
+
+        let record = serde_json::json!({
+            "id": item.user_id,
+            "draft_id": uuid::Uuid::new_v4().to_string(),
+            "self_prompt": item.self_prompt,
+            "partner_prompt": item.partner_prompt,
+            "persona": item.persona,
+            "adult_confirmed": true,
+            "schema_version": 1,
+            "mode": "provider",
+            "embedding_model": "gemini-embedding-001",
+            "confirmed_at": chrono::Utc::now().to_rfc3339()
+        });
+        p_svc.index.publish(&item.user_id, &record, &self_emb, &pref_emb).await?;
+    }
+    Ok(Json(serde_json::json!({ "published": total })))
+}

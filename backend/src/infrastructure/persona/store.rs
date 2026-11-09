@@ -118,9 +118,9 @@ impl PersonaIndex for PersonaStore {
                 vec![
                     owner.to_owned().into(),
                     record.to_string().into(),
-                    a.into(),
+                    a.clone().into(),
                     b.into(),
-                    model.into(),
+                    model.clone().into(),
                     previous_data.into(),
                 ],
             ))
@@ -137,6 +137,18 @@ impl PersonaIndex for PersonaStore {
         }
         // The record lookup is used by social authorization; publish it in the SAME transaction.
         tx.execute(Statement::from_sql_and_values(self.store.db.get_database_backend(),"INSERT INTO records(kind,id,owner,peer,data) VALUES('persona', $1,$1,'',$2) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data",vec![owner.to_owned().into(),record.to_string().into()])).await.map_err(|_|unavailable("Cannot publish persona lookup"))?;
+        if pg {
+            let _ = tx.execute(Statement::from_sql_and_values(
+                DatabaseBackend::Postgres,
+                "INSERT INTO profile_vectors(profile_id, embedding, model, profile_fingerprint) VALUES ($1, $2::vector, $3, $4) ON CONFLICT(profile_id) DO UPDATE SET embedding=EXCLUDED.embedding, model=EXCLUDED.model, profile_fingerprint=EXCLUDED.profile_fingerprint, updated_at=now()",
+                vec![
+                    owner.to_owned().into(),
+                    a.into(),
+                    model.into(),
+                    record["self_prompt"].as_str().unwrap_or("").to_owned().into(),
+                ],
+            )).await;
+        }
         tx.commit()
             .await
             .map_err(|_| unavailable("Cannot commit persona publication"))?;
