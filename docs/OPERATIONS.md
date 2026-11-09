@@ -114,10 +114,20 @@ npm run test:e2e
   - Size PostgreSQL `max_connections` (or PgBouncer transaction pooler) according to:
     $$\text{Total App Connections} = \text{Replica Count} \times 16 + \text{Admin/Migration Headroom (20)}$$
   - For example, 4 API replicas require at least $4 \times 16 + 20 = 84$ available PostgreSQL connections. When scaling beyond 8–10 replicas, place PgBouncer in front of PostgreSQL.
+- **Chat scale topology**: `docker compose -f infra/compose.yaml -f infra/compose.scale.yaml up --build --wait`
+  starts two `APP_ROLE=api` nodes behind an Nginx WebSocket/HTTP load balancer plus one
+  `APP_ROLE=all` worker. Sticky sessions are not required because PostgreSQL is authoritative
+  and Redis carries private events across replicas.
+- **File descriptors**: set host/container `nofile` to at least 65,536 before a 10k-socket run.
+  Each API also enforces `WS_MAX_CONNECTIONS` (default 12,000) and
+  `WS_MAX_SOCKETS_PER_USER` (default 5).
 
 ### Database Migrations & Startup Coordination
 - On startup, `hastag-api` automatically executes idempotent schema bootstrap (`CREATE TABLE IF NOT EXISTS ...`) and, on PostgreSQL, enables `CREATE EXTENSION IF NOT EXISTS vector`, creates `profile_vectors (profile_id, embedding vector(1536))`, and builds the `profile_vectors_hnsw_cosine` HNSW cosine index (`vector_cosine_ops`).
 - **Deployment Ordering Rule**: To avoid concurrent DDL lock contention across replicas during rollout, run a **single migration/bootstrap job** (or bring up 1 canary replica until `/health` reports `200 OK`) **before** starting or scaling out the remaining API replicas.
+- For an existing large `records` table, create `records_kind_owner_created_id` with
+  `CREATE INDEX CONCURRENTLY` in a controlled production migration. Do not let replica startup
+  be the first process to build this index.
 
 ### Ingress, TLS & Rate Limiting
 - **TLS Termination**: Terminate HTTPS (TLS 1.2/1.3) at the edge ingress controller, reverse proxy (Nginx, Envoy, Cloudflare), or cloud ALB in front of `hastag-api`.
@@ -161,6 +171,18 @@ k6 run infra/load.js
 ```
 
 > **Note on Capacity Claims**: Production PostgreSQL `pgvector` HNSW retrieval is implemented in code, but capacity and latency claims under production concurrency require executing `infra/load.js` against a live PostgreSQL + `pgvector` environment populated with representative vector volume.
+
+For chat, seed accepted pairs and run the dedicated WebSocket scenario on a host that can
+open 10,000 file descriptors (do not run the load generator on the API host):
+
+```bash
+PAIRS=5000 API_URL=http://staging.example node scripts/seed-chat-load.mjs
+VUS=10000 API_URL=http://staging.example k6 run infra/load-chat.js
+```
+
+The enforced gates are delivery p95 below 500 ms, history p95 below 200 ms, and WebSocket
+errors below 1%. Treat these as release gates measured on representative infrastructure, not
+as claims from a laptop run.
 
 ---
 

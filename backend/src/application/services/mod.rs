@@ -8,8 +8,9 @@ pub mod persona;
 pub mod support;
 
 use super::ports::{
-    EventBusPort, Matcher, MediaQueuePort, MediaStorePort, MediaTransform, OtpPort, Passwords,
-    QueryCachePort, RateLimiterPort, RealtimeFanoutPort, Repository, StoragePort,
+    BirthChartInterpreter, EventBusPort, Matcher, MediaQueuePort, MediaStorePort, MediaTransform,
+    OtpPort, Passwords, QueryCachePort, RateLimiterPort, RealtimeFanoutPort, Repository,
+    StoragePort,
 };
 use crate::domain::error::{AppError, DomainError};
 use crate::domain::media::MediaLimits;
@@ -20,6 +21,7 @@ pub type ServiceError = DomainError;
 pub type AppResult = Result<serde_json::Value, AppError>;
 
 pub struct Services {
+    pub birth_chart: Option<Arc<dyn BirthChartInterpreter>>,
     pub repository: Arc<dyn Repository>,
     pub persona: Option<Arc<PersonaServices>>,
     pub matcher: Arc<dyn Matcher>,
@@ -43,6 +45,7 @@ impl Services {
         passwords: Arc<dyn Passwords>,
     ) -> Self {
         Self {
+            birth_chart: None,
             repository,
             persona: None,
             matcher,
@@ -58,6 +61,11 @@ impl Services {
             media_transform: None,
             media_limits: MediaLimits::default(),
         }
+    }
+
+    pub fn with_birth_chart(mut self, interpreter: Arc<dyn BirthChartInterpreter>) -> Self {
+        self.birth_chart = Some(interpreter);
+        self
     }
 
     pub fn with_persona(mut self, persona: Arc<PersonaServices>) -> Self {

@@ -11,6 +11,7 @@ use hastag_api::infrastructure::hybrid_rag::HybridRagEngine;
 
 fn sample_valid_persona_v3() -> Persona {
     Persona {
+        analysis: None,
         schema_version: 3,
         self_profile: SelfProfile {
             display_name: Some("สมชาย".into()),

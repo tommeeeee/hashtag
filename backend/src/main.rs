@@ -6,9 +6,7 @@ async fn main() {
     // values injected by the process/container. Never log credential values.
     dotenvy::dotenv().ok();
     let production = std::env::var("APP_ENV").as_deref() == Ok("production");
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .init();
+    hastag_api::telemetry::init_subscriber(production);
     let demo = std::env::var("DEMO_MODE").as_deref() == Ok("true");
     let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
         if !production {

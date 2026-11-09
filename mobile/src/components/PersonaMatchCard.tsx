@@ -1,0 +1,377 @@
+import React, {memo, useEffect, useRef, useState} from 'react';
+import {AccessibilityInfo, ActivityIndicator, Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, ViewStyle} from 'react-native';
+import PhotoGallery from './PhotoGallery';
+import {matchDragDecision, MatchDecision} from '../lib/matchGesture';
+import {attributeLabel, PersonaMatch, percentage, ScoreComponent} from '../lib/persona';
+import {colors, fontFamilies, ui} from '../lib/theme';
+
+export type PersonaMatchCardProps = {
+  match: PersonaMatch;
+  slotIndex?: number;
+  totalSlots?: number;
+  alsoLike?: boolean;
+  isSelected?: boolean;
+  isExpanded: boolean;
+  isSending: boolean;
+  isNoticed: boolean;
+  interestStatus?: string;
+  error?: string;
+  reserveCount?: number;
+  compactWidth?: boolean;
+  onSelectCard?: () => void;
+  onToggleExpand: () => void;
+  onNotice: () => Promise<boolean>;
+  onInterestComplete?: () => boolean;
+  onSwap: () => void;
+};
+
+type DetailTab = 'overview' | 'you' | 'them';
+const isReverse = (c: ScoreComponent) => /reverse|candidate_to|their|them_to|backward/.test(c.direction.toLowerCase());
+
+export const PersonaMatchCard = memo(function PersonaMatchCard({
+  match, slotIndex, totalSlots, alsoLike = false, isSelected = false, isExpanded,
+  isSending, isNoticed, interestStatus, error, reserveCount = 0, compactWidth = false,
+  onSelectCard, onToggleExpand, onNotice, onInterestComplete, onSwap,
+}: PersonaMatchCardProps) {
+  const {height, width} = useWindowDimensions();
+  const drag = useRef(new Animated.ValueXY()).current;
+  const entrance = useRef(new Animated.Value(0)).current;
+  const cardWidth = useRef(width - 32);
+  const busy = useRef(false);
+  const alive = useRef(true);
+  const reducedMotion = useRef(false);
+  const [animating, setAnimating] = useState(false);
+  const latest = useRef({isExpanded, isSending, isNoticed, onToggleExpand, onNotice, onInterestComplete, onSwap});
+  latest.current = {isExpanded, isSending, isNoticed, onToggleExpand, onNotice, onInterestComplete, onSwap};
+  useEffect(() => {
+    alive.current = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => {
+      if (!alive.current) return;
+      reducedMotion.current = value;
+      Animated.timing(entrance, {toValue: 1, duration: value ? 0 : 180, useNativeDriver: Platform.OS !== 'web'}).start();
+    }).catch(() => {if (alive.current) entrance.setValue(1);});
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {reducedMotion.current = value;});
+    return () => {alive.current = false; drag.stopAnimation(); entrance.stopAnimation(); subscription.remove();};
+  }, [drag, entrance]);
+  const nativeDriver = Platform.OS !== 'web';
+  const resetDrag = () => {
+    if (reducedMotion.current) drag.setValue({x: 0, y: 0});
+    else Animated.spring(drag, {toValue: {x: 0, y: 0}, friction: 8, tension: 70, useNativeDriver: nativeDriver}).start();
+  };
+  const moveTo = (x: number) => new Promise<boolean>(resolve => {
+    Animated.timing(drag, {toValue: {x, y: 0}, duration: reducedMotion.current ? 0 : 220, useNativeDriver: nativeDriver})
+      .start(({finished}) => resolve(finished));
+  });
+  const decide = async (decision: MatchDecision) => {
+    const current = latest.current;
+    if (busy.current || current.isSending || (decision === 'interest' && current.isNoticed)) {resetDrag(); return;}
+    busy.current = true;
+    setAnimating(true);
+    if (current.isExpanded) current.onToggleExpand();
+    try {
+      if (decision === 'interest') {
+        // Keep the card visible while the API runs, and restore it on failure.
+        resetDrag();
+        const sent = await current.onNotice();
+        if (!alive.current || !sent) return;
+      }
+      const finished = await moveTo(reducedMotion.current ? 0 : (decision === 'pass' ? -1 : 1) * (width + cardWidth.current));
+      if (!alive.current || !finished) return;
+      if (decision === 'pass') latest.current.onSwap();
+      else latest.current.onInterestComplete?.();
+    } finally {
+      if (alive.current) {
+        drag.setValue({x: 0, y: 0});
+        busy.current = false;
+        setAnimating(false);
+      }
+    }
+  };
+  const decideRef = useRef(decide);
+  decideRef.current = decide;
+  const gestureStart = useRef<{x: number; y: number} | null>(null);
+  const pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponderCapture: event => {
+      gestureStart.current = event.nativeEvent.touches.length === 1
+        ? {x: event.nativeEvent.pageX, y: event.nativeEvent.pageY} : null;
+      return false;
+    },
+    onPanResponderStart: event => {
+      if (event.nativeEvent.touches.length > 1) {gestureStart.current = null; resetDrag();}
+    },
+    onMoveShouldSetPanResponderCapture: event => {
+      const start = gestureStart.current;
+      if (!start || latest.current.isExpanded || latest.current.isSending || busy.current) return false;
+      const dx = event.nativeEvent.pageX - start.x;
+      const dy = event.nativeEvent.pageY - start.y;
+      return Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5;
+    },
+    onMoveShouldSetPanResponder: (_, gesture) => gestureStart.current != null && !latest.current.isExpanded && !latest.current.isSending && !busy.current
+      && Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+    onPanResponderMove: event => {
+      if (!gestureStart.current) return;
+      const dx = event.nativeEvent.pageX - gestureStart.current.x;
+      const x = latest.current.isNoticed ? Math.min(0, dx) : dx;
+      drag.setValue({x: reducedMotion.current ? 0 : x, y: 0});
+    },
+    onPanResponderRelease: event => {
+      const start = gestureStart.current;
+      gestureStart.current = null;
+      const decision = start ? matchDragDecision(event.nativeEvent.pageX - start.x, event.nativeEvent.pageY - start.y, cardWidth.current) : null;
+      if (decision) void decideRef.current(decision);
+      else resetDrag();
+    },
+    onPanResponderTerminate: resetDrag,
+    onPanResponderTerminationRequest: () => true,
+  })).current;
+
+  const [tab, setTab] = useState<DetailTab>('overview');
+  const [openCriterion, setOpenCriterion] = useState<string | null>(null);
+  useEffect(() => {
+    if (isExpanded) {
+      setTab('overview');
+      setOpenCriterion(null);
+    }
+  }, [isExpanded, match.profile.id]);
+  const profile = match.profile;
+  const name = profile.display_name || 'Someone with an interesting story';
+  const reciprocal = match.assessment_mode === 'reciprocal' || match.reverse_percent != null;
+  const metadata = [profile.occupation, profile.education, profile.country].filter(Boolean).join(' · ');
+  const shared = (match.shared_attributes || []).filter((item, i, all) =>
+    all.findIndex(other => other.attribute === item.attribute && other.value.toLowerCase() === item.value.toLowerCase()) === i);
+  // Demographic matches are criteria, rather than shared interests.
+  const interests = shared.filter(item => !/gender|age|country|smoking|location/.test(item.attribute.toLowerCase()));
+  const commonValues = [...new Set(interests.map(item => item.value))];
+  const yourCriteria = match.components.filter(c => !isReverse(c));
+  const theirCriteria = match.components.filter(isReverse);
+  const criteria = tab === 'you' ? yourCriteria : theirCriteria;
+  const tabs: {id: DetailTab; label: string}[] = [
+    {id: 'overview', label: 'Overview'},
+    {id: 'you', label: `Your preferences (${yourCriteria.length})`},
+    {id: 'them', label: `Their preferences (${theirCriteria.length})`},
+  ];
+  const openDetails = () => { if (busy.current || isSending) return; onSelectCard?.(); onToggleExpand(); };
+  const decisionBar = (
+    <View style={s.footer}>
+      {!!error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
+      <View style={s.actions}>
+        <Pressable testID={`swap-match-${profile.id}`} accessibilityRole="button"
+          accessibilityLabel={`Pass on ${name}`} disabled={isSending || animating}
+          style={[s.passButton, (isSending || animating) && s.disabled]} onPress={() => void decide('pass')}>
+          <Text style={s.passLabel}>✕  Pass</Text>
+          <Text style={s.buttonHint}>{reserveCount > 0 ? 'Meet someone else' : 'Hide this card'}</Text>
+        </Pressable>
+        <Pressable testID={`notice-match-${profile.id}`} accessibilityRole="button"
+          accessibilityLabel={`Interested in ${name}`} disabled={isSending || isNoticed || animating}
+          style={[s.interestButton, isNoticed && s.sentButton, isSending && s.disabled]}
+          onPress={() => void decide('interest')}>
+          {isSending ? <ActivityIndicator color={colors.white} /> : <>
+            <Text style={s.interestLabel}>{isNoticed ? (interestStatus === 'accepted' ? 'Connected ✓' : interestStatus === 'rejected' ? 'Declined' : 'Interest sent ✓') : '♥  Interested'}</Text>
+            <Text style={s.interestHint}>{isNoticed ? (interestStatus === 'accepted' ? 'Continue in Connections' : interestStatus === 'rejected' ? 'Interest was declined' : 'Waiting for their reply') : 'Send an invitation'}</Text>
+          </>}
+        </Pressable>
+      </View>
+      {isNoticed && <Text accessibilityLiveRegion="polite" style={s.note}>{interestStatus === 'accepted' ? 'You’re connected. Open Connections to chat.' : interestStatus === 'rejected' ? 'They declined this invitation.' : 'You can chat once they accept your interest.'}</Text>}
+    </View>
+  );
+
+  return <Animated.View testID={`persona-match-${profile.id}`}
+    {...pan.panHandlers}
+    onLayout={event => {cardWidth.current = event.nativeEvent.layout.width;}}
+    style={[s.card, alsoLike && s.alsoCard, isSelected && s.selectedCard, compactWidth && s.compact,
+      Platform.OS === 'web' && ({touchAction: 'pan-y', userSelect: 'none'} as ViewStyle),
+      {opacity: entrance, transform: [{scale: entrance.interpolate({inputRange: [0, 1], outputRange: [0.97, 1]})}, {translateX: drag.x}, {rotate: drag.x.interpolate({inputRange: [-400, 0, 400], outputRange: ['-10deg', '0deg', '10deg'], extrapolate: 'clamp'})}]}]}>
+    <View pointerEvents="none" aria-hidden={true} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.swipeOverlay}>
+      <Animated.Text style={[s.swipeStamp, s.passStamp, {opacity: drag.x.interpolate({inputRange: [-100, -24, 0], outputRange: [1, 0, 0], extrapolate: 'clamp'})}]}>PASS</Animated.Text>
+      <Animated.Text style={[s.swipeStamp, s.interestStamp, {opacity: drag.x.interpolate({inputRange: [0, 24, 100], outputRange: [0, 0, 1], extrapolate: 'clamp'})}]}>INTERESTED ♥</Animated.Text>
+    </View>
+    <View style={s.ribbon}>
+      <Text style={s.eyebrow}>{slotIndex == null ? 'INTRODUCTION' : `INTRODUCTION ${slotIndex + 1}${totalSlots ? ` OF ${totalSlots}` : ''}`}</Text>
+      <Text style={s.fit}>{isNoticed ? 'Interest sent ✓' : '← Pass · Interested →'}</Text>
+    </View>
+    <PhotoGallery profileId={profile.id} name={name} initialPhotos={profile.photos} height={180} />
+    <View style={s.identityRow}>
+      <View style={s.avatar}><Text style={s.avatarLetter}>{Array.from(name)[0]?.toUpperCase() || '✦'}</Text></View>
+      <View style={s.identity}>
+        <Text style={s.name} numberOfLines={1}>{name}</Text>
+        {!!metadata && <Text style={s.meta} numberOfLines={2}>{metadata}</Text>}
+      </View>
+      <View style={s.scoreBadge}>
+        <Text accessibilityLabel={`Preference alignment ${percentage(match.match_percent)}`} style={s.score}>{percentage(match.match_percent)}</Text>
+        <Text style={s.scoreCaption}>PREFERENCE FIT</Text>
+      </View>
+    </View>
+    <Text style={s.summary}>{commonValues.length
+      ? `A little common ground: ${commonValues.slice(0, 3).join(', ')}.`
+      : 'There’s overlap in your stated preferences. Take a closer look.'}</Text>
+    {!!commonValues.length && <View style={s.chips}>
+      {commonValues.slice(0, 4).map(value => <View key={value} style={s.chip}><Text style={s.chipText}>{value}</Text></View>)}
+      {commonValues.length > 4 && <Text style={s.more}>+{commonValues.length - 4} more</Text>}
+    </View>}
+    <Pressable accessibilityRole="button" accessibilityLabel={`View all details for ${name}`}
+      accessibilityState={{expanded: isExpanded}} style={s.detailsButton} onPress={openDetails}>
+      <Text style={s.detailsLabel}>View profile & why you match</Text>
+      <Text style={s.detailsCount}>{match.components.length} criteria  ↗</Text>
+    </Pressable>
+    {!isExpanded && decisionBar}
+
+    <Modal visible={isExpanded} transparent animationType="fade" onRequestClose={onToggleExpand}>
+      <View style={s.backdrop}>
+        <View accessibilityViewIsModal style={[s.dialog, {height: Math.min(height - 32, 760)}]} testID="match-details-dialog">
+          <View style={s.dialogHeader}>
+            <View style={s.identity}>
+              <Text style={s.eyebrow}>GET TO KNOW THEM</Text>
+              <Text style={s.dialogName}>{name}</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close match details" onPress={onToggleExpand} style={s.close}>
+              <Text style={s.closeLabel}>✕</Text>
+            </Pressable>
+          </View>
+          <View accessibilityRole="tablist" style={s.tabs}>
+            {tabs.map(item => <Pressable key={item.id} accessibilityRole="tab"
+              accessibilityState={{selected: tab === item.id}} style={[s.tab, tab === item.id && s.activeTab]}
+              onPress={() => {setTab(item.id); setOpenCriterion(null);}}>
+              <Text style={[s.tabLabel, tab === item.id && s.activeTabLabel]}>{item.label}</Text>
+            </Pressable>)}
+          </View>
+          <ScrollView key={tab} style={s.detailScroll} contentContainerStyle={s.detailContent}>
+            {tab === 'overview' ? <>
+              <PhotoGallery profileId={profile.id} name={name} initialPhotos={profile.photos} height={240} />
+              {!!metadata && <Text style={s.fullMeta}>{metadata}</Text>}
+              <Text style={s.note}>{reciprocal ? '⇄ Two-way fit' : '→ Based on your preferences'}</Text>
+              <View style={s.scores}>
+                <FitScore label="They fit your preferences" value={match.forward_percent} />
+                <FitScore label="You fit their preferences" value={match.reverse_percent} />
+              </View>
+              <Text style={s.note}>Preference alignment is based on stated criteria, not a prediction of relationship success. Evidence coverage: {percentage(Math.round(match.coverage * 100))}.</Text>
+              {!!shared.length && <>
+                <Text style={s.sectionLabel}>COMMON GROUND</Text>
+                <View style={s.chips}>{shared.map((item, i) => <View key={`${item.attribute}-${i}`} style={s.chip}>
+                  <Text style={s.chipText}>{attributeLabel(item.attribute)}: {item.value}</Text>
+                </View>)}</View>
+              </>}
+              {!!profile.traits?.length && <>
+                <Text style={s.sectionLabel}>FROM THEIR PROFILE</Text>
+                {profile.traits.map((trait, i) => <Text key={`${trait}-${i}`} style={s.trait}>• {trait}</Text>)}
+              </>}
+              <Text style={s.sectionLabel}>MATCH EXPLANATION</Text>
+              <Text style={s.explanation}>{match.reason || 'See the preference tabs for all available criteria and evidence.'}</Text>
+            </> : <>
+              <Text style={s.fullMeta}>{tab === 'you' ? 'What you’re looking for, compared with their profile.' : 'What they’re looking for, compared with your profile.'}</Text>
+              <Text style={s.note}>Tap a criterion to see the requested value, profile value and supporting words.</Text>
+              {criteria.length ? criteria.map((component, index) => {
+                const key = `${tab}-${index}`;
+                return <ComponentRow key={key} component={component} expanded={openCriterion === key}
+                  onToggle={() => setOpenCriterion(openCriterion === key ? null : key)} />;
+              }) : <Text style={s.empty}>No preferences available for this direction yet.</Text>}
+            </>}
+          </ScrollView>
+          {decisionBar}
+        </View>
+      </View>
+    </Modal>
+  </Animated.View>;
+});
+
+function FitScore({label, value}: {label: string; value: number | null}) {
+  return <View style={s.fitScore}><Text style={s.fitValue}>{value == null ? 'Unknown' : percentage(value)}</Text><Text style={s.note}>{label}</Text></View>;
+}
+
+function ComponentRow({component, expanded, onToggle}: {component: ScoreComponent; expanded: boolean; onToggle: () => void}) {
+  const status = component.status.toLowerCase();
+  const missing = /missing|unknown|insufficient|unavailable/.test(status);
+  const conflicting = /conflict|mismatch|fail|not_met/.test(status);
+  const label = missing ? 'No data yet' : conflicting ? 'Differs' : /related|partial/.test(status) ? 'Related'
+    : /match|met|pass|exact|satisfied/.test(status) ? 'Aligned' : component.status;
+  return <View style={s.criterion}>
+    <Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={onToggle} style={s.criterionHeader}>
+      <View style={s.identity}>
+        <Text style={s.criterionLabel}>{attributeLabel(component.attribute)}</Text>
+        <Text style={s.criterionPreview} numberOfLines={1}>{component.actual || 'Not known yet'}</Text>
+      </View>
+      <Text style={[s.status, missing && s.statusMissing, conflicting && s.statusConflict]}>{label}</Text>
+      <Text style={s.chevron}>{expanded ? '−' : '+'}</Text>
+    </Pressable>
+    {expanded && <View style={s.criterionBody}>
+      <Text style={s.valueLabel}>LOOKING FOR</Text><Text style={s.value}>{component.desired}</Text>
+      <Text style={s.valueLabel}>PROFILE SAYS</Text><Text style={s.value}>{component.actual || 'Not known'}</Text>
+      <Text style={s.valueLabel}>SUPPORTING WORDS</Text>
+      <Text style={s.evidence}>{component.evidence ? `“${component.evidence}”` : 'No supporting quote available.'}</Text>
+    </View>}
+  </View>;
+}
+
+const s = StyleSheet.create({
+  swipeOverlay: {position: 'absolute', top: 24, left: 20, right: 20, zIndex: 10, flexDirection: 'row', justifyContent: 'space-between'},
+  swipeStamp: {borderWidth: 3, borderRadius: 8, padding: 8, fontWeight: '800', fontSize: 22, backgroundColor: colors.surface},
+  passStamp: {color: colors.error, borderColor: colors.error, transform: [{rotate: '10deg'}]},
+  interestStamp: {color: colors.success, borderColor: colors.success, transform: [{rotate: '-10deg'}]},
+  card: {borderRadius: 24, padding: 22, marginBottom: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface},
+  compact: {padding: 16},
+  alsoCard: {backgroundColor: colors.surfaceWarm},
+  selectedCard: {borderColor: colors.goldBorder},
+  ribbon: {flexDirection: 'row', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 18},
+  eyebrow: {fontSize: 10, letterSpacing: 1.5, fontWeight: '700', color: colors.coralText},
+  fit: {fontSize: 11, color: colors.inkSecondary},
+  identityRow: {flexDirection: 'row', alignItems: 'center', gap: 12},
+  identity: {flex: 1, minWidth: 0},
+  avatar: {width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surfaceSubtle, alignItems: 'center', justifyContent: 'center'},
+  avatarLetter: {fontSize: 24, color: colors.coralText},
+  name: {fontSize: 23, fontWeight: '700', color: colors.ink},
+  meta: {fontSize: 12, color: colors.inkSecondary, marginTop: 4, lineHeight: 18},
+  scoreBadge: {backgroundColor: colors.coralTint, borderRadius: 14, padding: 10, alignItems: 'center'},
+  score: {fontSize: 25, fontWeight: '700', color: colors.coralText},
+  scoreCaption: {fontSize: 8, letterSpacing: 0.8, color: colors.inkSecondary, marginTop: 3},
+  summary: {fontFamily: fontFamilies.serif, fontSize: 21, lineHeight: 29, color: colors.ink, marginTop: 20, marginBottom: 12},
+  chips: {flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center'},
+  chip: {backgroundColor: colors.surfaceSubtle, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20},
+  chipText: {fontSize: 12, color: colors.inkSecondary},
+  more: {fontSize: 12, color: colors.inkSecondary, padding: 6},
+  detailsButton: {minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 14},
+  detailsLabel: {fontSize: 13, fontWeight: '600', color: colors.coralText, flexShrink: 1},
+  detailsCount: {fontSize: 11, color: colors.inkSecondary},
+  footer: {borderTopWidth: 1, borderColor: colors.line, paddingTop: 14, backgroundColor: colors.surface},
+  actions: {flexDirection: 'row', gap: 10},
+  passButton: {flex: 1, borderRadius: 30, borderWidth: 1, borderColor: colors.lineStrong, minHeight: 58, justifyContent: 'center', alignItems: 'center', padding: 10},
+  interestButton: {flex: 1.3, borderRadius: 30, backgroundColor: colors.primary, minHeight: 58, justifyContent: 'center', alignItems: 'center', padding: 10},
+  sentButton: {backgroundColor: colors.success},
+  passLabel: {fontSize: 16, fontWeight: '700', color: colors.ink},
+  interestLabel: {fontSize: 16, fontWeight: '700', color: colors.white},
+  buttonHint: {fontSize: 10, color: colors.inkSecondary, marginTop: 4},
+  interestHint: {fontSize: 10, color: colors.white, marginTop: 4},
+  disabled: {opacity: 0.5},
+  note: {fontSize: 12, lineHeight: 18, color: colors.inkSecondary, marginTop: 8},
+  backdrop: {flex: 1, backgroundColor: 'rgba(40,38,35,0.42)', alignItems: 'center', justifyContent: 'center', padding: 16},
+  dialog: {width: '100%', maxWidth: 680, backgroundColor: colors.surface, borderRadius: 24, overflow: 'hidden', padding: 18},
+  dialogHeader: {flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16},
+  dialogName: {fontFamily: fontFamilies.serif, fontSize: 28, color: colors.ink, marginTop: 5},
+  close: {width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceSubtle, justifyContent: 'center', alignItems: 'center'},
+  closeLabel: {fontSize: 18, color: colors.ink},
+  tabs: {flexDirection: 'row', borderBottomWidth: 1, borderColor: colors.line, gap: 4, paddingBottom: 10},
+  tab: {flex: 1, paddingVertical: 11, paddingHorizontal: 4, borderRadius: 12, alignItems: 'center', justifyContent: 'center'},
+  activeTab: {backgroundColor: colors.coralTint},
+  tabLabel: {fontSize: 12, textAlign: 'center', color: colors.inkSecondary},
+  activeTabLabel: {color: colors.coralText, fontWeight: '700'},
+  detailScroll: {flex: 1, minHeight: 0},
+  detailContent: {paddingVertical: 16, paddingRight: 6},
+  fullMeta: {fontSize: 14, lineHeight: 22, color: colors.inkSecondary},
+  scores: {flexDirection: 'row', gap: 10, marginTop: 16},
+  fitScore: {flex: 1, padding: 14, borderRadius: 16, backgroundColor: colors.surfaceWarm},
+  fitValue: {fontSize: 24, fontWeight: '700', color: colors.coralText},
+  sectionLabel: {fontSize: 10, fontWeight: '700', letterSpacing: 1.3, color: colors.inkSecondary, marginTop: 24, marginBottom: 10},
+  trait: {fontSize: 14, color: colors.ink, lineHeight: 23, marginBottom: 4},
+  explanation: {fontSize: 13, lineHeight: 22, color: colors.inkSecondary},
+  criterion: {borderWidth: 1, borderColor: colors.line, borderRadius: 14, marginTop: 10, overflow: 'hidden'},
+  criterionHeader: {flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10, minHeight: 68},
+  criterionLabel: {fontSize: 14, fontWeight: '600', color: colors.ink},
+  criterionPreview: {fontSize: 12, color: colors.inkSecondary, marginTop: 5},
+  status: {fontSize: 10, color: colors.success, backgroundColor: colors.successBg, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 12},
+  statusMissing: {color: colors.inkSecondary, backgroundColor: colors.surfaceSubtle},
+  statusConflict: {color: colors.error, backgroundColor: colors.errorBg},
+  chevron: {fontSize: 20, color: colors.inkSecondary},
+  criterionBody: {padding: 14, paddingTop: 0},
+  valueLabel: {fontSize: 9, letterSpacing: 1, color: colors.inkSecondary, marginTop: 12},
+  value: {fontSize: 14, color: colors.ink, marginTop: 5, lineHeight: 21},
+  evidence: {fontSize: 14, color: colors.inkSecondary, lineHeight: 22, borderLeftWidth: 2, borderColor: colors.goldBorder, paddingLeft: 10, marginTop: 8},
+  empty: {paddingVertical: 24, fontSize: 14, color: colors.inkSecondary},
+});

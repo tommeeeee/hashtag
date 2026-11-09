@@ -1,24 +1,47 @@
-## 2026-11-06T03:12:03Z
-Sender: 76efe3e1-c312-4c06-8fe0-9630ff31bab6
-Content:
-You are dispatched as teamwork_explorer (Role: RAG Chunks Domain Explorer) for Milestone 1 (Iteration 1).
-Your working directory is: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m1_2
+# DISPATCH: Milestone 1 Cloudflare R2 Uploader Explorer
 
-MANDATORY INSTRUCTIONS:
-1. Read the original request file FIRST: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
-2. Read the project scope document: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md
-3. Read the prior survey specification: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_spec_miner_survey_2/handoff.md
-4. Investigate `backend/src/domain/rag_chunks.rs`.
-5. Milestone 1 Scope: 6-Layer Taxonomy & Persona RAG Domain Entities.
-   File boundary: `backend/src/domain/rag_chunks.rs`.
-   Analyze how to implement:
-   - Decomposing the 6-layer Persona into the 4 multi-aspect profile chunks:
-     * `LifestyleHobbies`: GUMO lifestyle triples + AIO activities/interests + Bourdieu taste nodes.
-     * `PersonalityValues`: 30 NEO-PI-R facets + HEXACO Honesty-Humility + Schwartz 19 Values with stance.
-     * `IdealPartnerCriteria`: ISM dimensions + 7 Dealmakers + 7 Dealbreakers + 6 Red Flags.
-     * `SynthesizedPersonaTags`: Comprehensive synthesis of traits and hashtag cloud.
-   - Contextual chunk prefix formatting (`format_contextual_chunk`) without vector dilution.
-   - Extracting `HardFilterMetadata` from Persona (target gender, min/max age, location, smoking, drinking, intent).
-   - Ensure backward compatibility so `backend/tests/rag_recall_benchmark.rs` continues to pass.
-6. Write your comprehensive analysis and implementation strategy report to: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m1_2/handoff.md
-7. When complete, send a message back to your orchestrator. Do NOT modify source code files.
+## Objective
+Investigate and design `scripts/lib/r2-uploader.mjs`:
+1. S3 / Cloudflare R2 client architecture:
+   - Read credentials from environment: `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `MEDIA_CDN_BASE_URL`.
+   - Support AWS SDK (`@aws-sdk/client-s3`) or pure Node.js HTTP/SigV4 PUT.
+   - Upload images with key `public/profiles/{user_id}/{asset_id}/card.jpeg`, `ContentType: image/jpeg`, `CacheControl: public, max-age=31536000, immutable`.
+2. Fallback / Sandbox / Local mode:
+   - When live R2 credentials are absent, support local sandbox / static serving mode (or backend sandbox `http://127.0.0.1:8080/v1/media-sandbox/...` / local server) so that attached URLs return HTTP 200 during testing and offline verification.
+   - Return clean URL structure: `https://<MEDIA_CDN_BASE_URL>/public/profiles/{user_id}/{asset_id}/card.jpeg` (or local sandbox URL).
+3. Provide concrete code structure, functions, error handling, and test plan.
+
+## Mandatory Reading
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md`
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md`
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_survey_r2/r2_survey.md`
+
+## Working Directory
+`/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m1_2`
+
+## Deliverable
+Write `m1_r2_analysis.md` and `handoff.md` in your working directory.
+
+## 2026-11-07T09:54:56Z
+You are assigned as the Milestone 1 Cloudflare R2 Uploader Explorer.
+
+Your working directory is:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m1_2
+
+MANDATORY FIRST STEP:
+Read the authoritative request file at:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
+Also read your assignment instructions in:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m1_2/DISPATCH.md
+And the global project scope in:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md
+
+Your Task:
+Investigate and design `scripts/lib/r2-uploader.mjs`:
+1. S3/R2 client implementation reading `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `MEDIA_CDN_BASE_URL`.
+2. Upload images to R2 with key `public/profiles/{user_id}/{asset_id}/card.jpeg`.
+3. Support local sandbox / static serving fallback when live R2 credentials are not set, generating valid URLs that return HTTP 200.
+
+Deliverables:
+Write `m1_r2_analysis.md` and `handoff.md` in your working directory.
+When complete, send a message to the orchestrator notifying completion with the path to your handoff report.

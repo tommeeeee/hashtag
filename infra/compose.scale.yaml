@@ -1,0 +1,136 @@
+services:
+  backend:
+    container_name: hastag-api-1
+    hostname: api1
+    environment:
+      APP_ROLE: api
+      HTTP_ROLE: api
+      KAFKA_REQUIRED: ${KAFKA_REQUIRED:-true}
+      DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:-16}
+    ports: !reset []
+
+  api2:
+    container_name: hastag-api-2
+    hostname: api2
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+      vector-db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    environment:
+      APP_ROLE: api
+      HTTP_ROLE: api
+      APP_ENV: ${APP_ENV:-development}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      BIND_ADDR: 0.0.0.0:8080
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-hastag}:${POSTGRES_PASSWORD:-hastag_dev_pass}@db:5432/${POSTGRES_DB:-hastag}}
+      VECTOR_DATABASE_URL: ${VECTOR_DATABASE_URL:-postgres://${VECTOR_DB_USER:-hastag_vec}:${VECTOR_DB_PASSWORD:-hastag_vec_pass}@vector-db:5432/${VECTOR_DB_NAME:-hastag_vectors}}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:29092}
+      KAFKA_REQUIRED: ${KAFKA_REQUIRED:-true}
+      DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:-16}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
+      AI_API_KEY: ${AI_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports: []
+    networks:
+      hastag-network:
+        aliases: [api2]
+
+  chat:
+    hostname: chat
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+      vector-db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    environment:
+      APP_ROLE: chat
+      HTTP_ROLE: chat
+      APP_ENV: ${APP_ENV:-development}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      BIND_ADDR: 0.0.0.0:8080
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-hastag}:${POSTGRES_PASSWORD:-hastag_dev_pass}@db:5432/${POSTGRES_DB:-hastag}}
+      VECTOR_DATABASE_URL: ${VECTOR_DATABASE_URL:-postgres://${VECTOR_DB_USER:-hastag_vec}:${VECTOR_DB_PASSWORD:-hastag_vec_pass}@vector-db:5432/${VECTOR_DB_NAME:-hastag_vectors}}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:29092}
+      DB_MAX_CONNECTIONS: ${CHAT_DB_MAX_CONNECTIONS:-16}
+      WS_MAX_CONNECTIONS: ${WS_MAX_CONNECTIONS:-12000}
+      WS_MAX_SOCKETS_PER_USER: ${WS_MAX_SOCKETS_PER_USER:-5}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports: []
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    networks:
+      hastag-network:
+        aliases: [chat]
+
+  worker:
+    container_name: hastag-worker
+    hostname: worker
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+      vector-db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    environment:
+      APP_ROLE: worker
+      HTTP_ROLE: worker
+      APP_ENV: ${APP_ENV:-development}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      BIND_ADDR: 0.0.0.0:8080
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-hastag}:${POSTGRES_PASSWORD:-hastag_dev_pass}@db:5432/${POSTGRES_DB:-hastag}}
+      VECTOR_DATABASE_URL: ${VECTOR_DATABASE_URL:-postgres://${VECTOR_DB_USER:-hastag_vec}:${VECTOR_DB_PASSWORD:-hastag_vec_pass}@vector-db:5432/${VECTOR_DB_NAME:-hastag_vectors}}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:29092}
+      KAFKA_REQUIRED: ${KAFKA_REQUIRED:-true}
+      DB_MAX_CONNECTIONS: ${WORKER_DB_MAX_CONNECTIONS:-8}
+      WS_MAX_CONNECTIONS: 1
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
+      AI_API_KEY: ${AI_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports: []
+    networks:
+      - hastag-network
+
+  load-balancer:
+    image: nginx:1.27-alpine
+    container_name: hastag-lb
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      api2:
+        condition: service_healthy
+      chat:
+        condition: service_healthy
+    volumes:
+      - ./nginx.scale.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "${API_PORT:-8080}:8080"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    networks: [hastag-network]
+
+  frontend:
+    depends_on:
+      load-balancer:
+        condition: service_started

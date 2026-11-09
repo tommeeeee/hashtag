@@ -1,5 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 
+export type AppTab = 'Discover' | 'History' | 'Connections' | 'Profile';
+
 export class AuthPage {
   readonly page: Page;
 
@@ -17,9 +19,10 @@ export class AuthPage {
 
   // Alerts & Header/Navigation locators
   readonly errorAlert: Locator;
-  readonly badge18Plus: Locator;
+  readonly badgeAdults18Plus: Locator;
   readonly topLogoutButton: Locator;
   readonly discoverTab: Locator;
+  readonly historyTab: Locator;
   readonly connectionsTab: Locator;
   readonly profileTab: Locator;
 
@@ -27,26 +30,27 @@ export class AuthPage {
     this.page = page;
 
     // Phone step
-    this.phoneInput = page.getByLabel('Phone number', { exact: true });
-    this.requestOtpButton = page.getByRole('button', { name: 'Request OTP', exact: true });
+    this.phoneInput = page.getByTestId('phone-input');
+    this.requestOtpButton = page.getByTestId('request-otp');
 
     // OTP step
-    this.otpInput = page.getByLabel('6-digit OTP', { exact: true });
+    this.otpInput = page.getByTestId('otp-input');
     this.demoCodeChip = page.getByText(/Demo Code:\s*(\d{6})/);
-    this.verifyOtpButton = page.getByRole('button', { name: 'Verify OTP', exact: true });
+    this.verifyOtpButton = page.getByTestId('verify-otp');
     this.resendTimerChip = page.getByText(/Resend code in \d+s/);
-    this.resendOtpButton = page.getByRole('button', { name: 'Resend OTP', exact: true });
-    this.changePhoneButton = page.getByRole('button', { name: 'Change phone number', exact: true });
+    this.resendOtpButton = page.getByTestId('resend-otp');
+    this.changePhoneButton = page.getByTestId('change-phone');
 
     // Error alert
     this.errorAlert = page.getByRole('alert');
 
-    // Header & Segmented Navigation
-    this.badge18Plus = page.getByText('18+ Verified', { exact: true });
+    // Header & 4-Tab Segmented Navigation
+    this.badgeAdults18Plus = page.getByText('Adults 18+', { exact: true });
     this.topLogoutButton = page.getByTestId('tab-logout');
-    this.discoverTab = page.getByRole('button', { name: 'Discover', exact: true });
-    this.connectionsTab = page.getByRole('button', { name: 'Connections', exact: true });
-    this.profileTab = page.getByRole('button', { name: 'Profile', exact: true });
+    this.discoverTab = page.getByTestId('tab-discover');
+    this.historyTab = page.getByTestId('tab-history');
+    this.connectionsTab = page.getByTestId('tab-connections');
+    this.profileTab = page.getByTestId('tab-profile');
   }
 
   async goto(): Promise<void> {
@@ -60,6 +64,10 @@ export class AuthPage {
   }
 
   async extractDemoCode(fallback = '123456'): Promise<string> {
+    const existing = await this.otpInput.inputValue();
+    if (existing && /^\d{6}$/.test(existing.trim())) {
+      return existing.trim();
+    }
     try {
       if (await this.demoCodeChip.isVisible({ timeout: 2500 })) {
         const text = await this.demoCodeChip.textContent();
@@ -92,9 +100,11 @@ export class AuthPage {
     await expect(this.phoneInput).toBeVisible();
   }
 
-  async navigateToTab(tab: 'Discover' | 'Connections' | 'Profile'): Promise<void> {
+  async navigateToTab(tab: AppTab): Promise<void> {
     if (tab === 'Discover') {
       await this.discoverTab.click();
+    } else if (tab === 'History') {
+      await this.historyTab.click();
     } else if (tab === 'Connections') {
       await this.connectionsTab.click();
     } else {

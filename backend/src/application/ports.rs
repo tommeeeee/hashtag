@@ -112,6 +112,22 @@ pub trait MediaStorePort: Send + Sync {
         &self,
         older_than: DateTime<Utc>,
     ) -> Result<Vec<MediaAsset>, DomainError>;
+
+    /// Batch-loads public ready assets for multiple candidate profiles in a single query.
+    async fn list_ready_assets_batch(
+        &self,
+        profile_ids: &[String],
+    ) -> Result<Vec<MediaAsset>, DomainError> {
+        let mut out = Vec::new();
+        for id in profile_ids {
+            for asset in self.list_active_assets(id).await? {
+                if asset.status.is_public() {
+                    out.push(asset);
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// Port that decouples "the bytes landed" from "the variants are published".
@@ -190,6 +206,23 @@ pub trait QueryCachePort: Send + Sync {
 pub trait EventBusPort: Send + Sync {
     /// Publishes a payload to a topic using the given partition key.
     async fn publish(&self, topic: &str, key: &str, payload: &[u8]) -> Result<(), DomainError>;
+
+    /// Publishes a payload with metadata headers (e.g. `event_id`, `event_type`, `trace_id`).
+    /// Defaults to delegating to [`EventBusPort::publish`] for simple/mock implementations.
+    async fn publish_with_headers(
+        &self,
+        topic: &str,
+        key: &str,
+        payload: &[u8],
+        _headers: &[(&str, &str)],
+    ) -> Result<(), DomainError> {
+        self.publish(topic, key, payload).await
+    }
+
+    /// Flushes any buffered in-flight records before shutdown.
+    async fn flush(&self) -> Result<(), DomainError> {
+        Ok(())
+    }
 }
 
 /// Port for cross-replica WebSocket fanout via Redis Pub/Sub.
@@ -261,10 +294,177 @@ pub trait MatchHistoryPort: Send + Sync {
     ) -> Result<Vec<MatchImpression>, AppError>;
 }
 
+/// Keyset pagination cursor for chat history. `(created_at, id)` totally orders messages
+/// even when timestamps collide; clients receive it opaquely (base64url) and echo it back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageCursor {
+    pub created_at: DateTime<Utc>,
+    pub id: String,
+}
+
+impl MessageCursor {
+    /// Builds a cursor from a stored message row, if it carries the ordering fields.
+    pub fn from_message(value: &Value) -> Option<Self> {
+        let created_at = DateTime::parse_from_rfc3339(value["created_at"].as_str()?)
+            .ok()?
+            .with_timezone(&Utc);
+        Some(Self {
+            created_at,
+            id: value["id"].as_str()?.to_owned(),
+        })
+    }
+
+    /// Opaque URL-safe token clients echo back as the `before`/`after` query params.
+    pub fn encode(&self) -> String {
+        use base64::Engine;
+        let raw = format!("{}|{}", self.created_at.to_rfc3339(), self.id);
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw)
+    }
+
+    /// Parses a client-supplied cursor token; `None` for malformed input.
+    pub fn decode(token: &str) -> Option<Self> {
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(token)
+            .ok()?;
+        let raw = String::from_utf8(bytes).ok()?;
+        let (timestamp, id) = raw.split_once('|')?;
+        let created_at = DateTime::parse_from_rfc3339(timestamp)
+            .ok()?
+            .with_timezone(&Utc);
+        Some(Self {
+            created_at,
+            id: id.to_owned(),
+        })
+    }
+}
+
+/// Chronological ordering key for the in-memory fallback implementations.
+fn message_order_key(value: &Value) -> (DateTime<Utc>, String) {
+    let created_at = value["created_at"]
+        .as_str()
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(|| DateTime::from_timestamp(0, 0).unwrap());
+    (created_at, value["id"].as_str().unwrap_or("").to_owned())
+}
+
 #[async_trait]
 pub trait Repository: Send + Sync {
     async fn get(&self, kind: &str, id: &str) -> Result<Option<Value>, AppError>;
+    async fn get_many(
+        &self,
+        kind: &str,
+        ids: &[String],
+    ) -> Result<std::collections::HashMap<String, Value>, AppError> {
+        let mut map = std::collections::HashMap::with_capacity(ids.len());
+        for id in ids {
+            if let Some(val) = self.get(kind, id).await? {
+                map.insert(id.clone(), val);
+            }
+        }
+        Ok(map)
+    }
     async fn list(&self, kind: &str, owner: Option<&str>) -> Result<Vec<Value>, AppError>;
+    async fn list_by_owners(
+        &self,
+        kind: &str,
+        owners: &[String],
+    ) -> Result<std::collections::HashMap<String, Vec<Value>>, AppError> {
+        let mut map = std::collections::HashMap::with_capacity(owners.len());
+        for owner in owners {
+            let rows = self.list(kind, Some(owner)).await?;
+            map.insert(owner.clone(), rows);
+        }
+        Ok(map)
+    }
+    /// Newest-first keyset page of a conversation's messages, returned ascending.
+    /// `before` scrolls up (older), `after` fetches a forward delta (newer); neither set
+    /// returns the latest page. Implementations may return up to `limit` rows.
+    async fn list_messages_page(
+        &self,
+        conversation_id: &str,
+        before: Option<&MessageCursor>,
+        after: Option<&MessageCursor>,
+        limit: usize,
+    ) -> Result<Vec<Value>, AppError> {
+        let mut rows = self.list("message", Some(conversation_id)).await?;
+        rows.sort_by(|a, b| message_order_key(a).cmp(&message_order_key(b)));
+        if let Some(after) = after {
+            let key = (after.created_at, after.id.clone());
+            rows.retain(|r| message_order_key(r) > key);
+        }
+        if let Some(before) = before {
+            let key = (before.created_at, before.id.clone());
+            rows.retain(|r| message_order_key(r) < key);
+        }
+        if after.is_some() {
+            rows.truncate(limit);
+        } else if rows.len() > limit {
+            let drop = rows.len() - limit;
+            rows.drain(0..drop);
+        }
+        Ok(rows)
+    }
+    /// Latest message per conversation, keyed by conversation id (bounded SQL in adapters).
+    async fn conversation_last_messages(
+        &self,
+        conversation_ids: &[String],
+    ) -> Result<std::collections::HashMap<String, Value>, AppError> {
+        let by_conv = self.list_by_owners("message", conversation_ids).await?;
+        let mut out = std::collections::HashMap::with_capacity(by_conv.len());
+        for (conv, mut rows) in by_conv {
+            rows.sort_by(|a, b| message_order_key(a).cmp(&message_order_key(b)));
+            if let Some(last) = rows.last() {
+                out.insert(conv, last.clone());
+            }
+        }
+        Ok(out)
+    }
+    /// Unread message count per conversation for `user_id`, given each conversation's own
+    /// read-marker timestamp (RFC3339). Messages sent by the user never count as unread.
+    async fn conversation_unread_counts(
+        &self,
+        conversation_ids: &[String],
+        user_id: &str,
+        read_at_by_conv: &std::collections::HashMap<String, String>,
+    ) -> Result<std::collections::HashMap<String, usize>, AppError> {
+        let by_conv = self.list_by_owners("message", conversation_ids).await?;
+        let mut out = std::collections::HashMap::with_capacity(by_conv.len());
+        for (conv, rows) in by_conv {
+            let read_at = read_at_by_conv.get(&conv);
+            let count = rows
+                .iter()
+                .filter(|m| m["sender_id"].as_str() != Some(user_id))
+                .filter(|m| match read_at {
+                    Some(read_at) => m["created_at"].as_str().unwrap_or("") > read_at.as_str(),
+                    None => true,
+                })
+                .count();
+            out.insert(conv, count);
+        }
+        Ok(out)
+    }
+    /// Bounded newest-first notification page used by HTTP sync and WebSocket catch-up.
+    async fn list_notifications_page(
+        &self,
+        user_id: &str,
+        since: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> Result<Vec<Value>, AppError> {
+        let mut rows = self.list("notification", Some(user_id)).await?;
+        rows.retain(|row| {
+            let Some(since) = since else { return true };
+            row["created_at"]
+                .as_str()
+                .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+                .map(|value| value.with_timezone(&Utc) > since)
+                .unwrap_or(false)
+        });
+        rows.sort_by(|a, b| message_order_key(b).cmp(&message_order_key(a)));
+        rows.truncate(limit);
+        Ok(rows)
+    }
     async fn participant_records(
         &self,
         kind: &str,
@@ -360,6 +560,11 @@ pub trait Repository: Send + Sync {
             "Unimplemented".into(),
         ))
     }
+    /// Marks that the synchronous Redis fast path reached every intended recipient.
+    /// Adapters that do not persist an outbox may safely ignore this optimization.
+    async fn mark_outbox_realtime_delivered(&self, _id: Uuid) -> Result<(), AppError> {
+        Ok(())
+    }
     async fn save_notification_with_outbox(
         &self,
         _notification: &NotificationItem,
@@ -448,4 +653,15 @@ mod tests {
         let fanout: Box<dyn RealtimeFanoutPort> = Box::new(MockFanout);
         assert!(fanout.fanout("ch:1", "hello").await.is_ok());
     }
+}
+
+/// Interprets a chart without exposing provider/HTTP details to use cases.
+#[async_trait]
+pub trait BirthChartInterpreter: Send + Sync {
+    async fn interpret(
+        &self,
+        image: &str,
+        birth_date: Option<&str>,
+        file_name: Option<&str>,
+    ) -> Result<crate::domain::birth_chart::NatalChartInterpretation, AppError>;
 }

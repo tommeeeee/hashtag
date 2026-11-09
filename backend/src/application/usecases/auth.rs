@@ -17,6 +17,7 @@ use uuid::Uuid;
 /// Orchestrate Phone + OTP request flow:
 /// Validates international phone format, delegates to OtpPort (Redis Lua scripts) if wired,
 /// or uses repository challenge store with cooldown rate-limiting and mock delivery.
+#[tracing::instrument(skip(service, phone), fields(flow = "otp_request"))]
 pub async fn request_phone_otp(service: &Services, phone: &str) -> Result<u64, ServiceError> {
     let normalized = normalize_phone(phone)?;
 
@@ -67,6 +68,10 @@ pub async fn request_phone_otp(service: &Services, phone: &str) -> Result<u64, S
 /// Orchestrate Phone + OTP verification flow:
 /// Enforces single-use verification via OtpPort or repository, finds or creates User,
 /// issues session authentication token, and returns `(token, user)`.
+#[tracing::instrument(
+    skip(service, phone, code),
+    fields(flow = "otp_verify", user_id = tracing::field::Empty)
+)]
 pub async fn verify_phone_otp(
     service: &Services,
     phone: &str,
@@ -164,6 +169,7 @@ pub async fn verify_phone_otp(
     };
 
     // Issue session token
+    tracing::Span::current().record("user_id", tracing::field::display(&user.id));
     let token = format!("{}{}", id(), id());
     store
         .put(
@@ -206,6 +212,10 @@ pub async fn register(service: &Services, input: Credentials) -> AppResult {
     register_with_token(service, None, input).await
 }
 
+#[tracing::instrument(
+    skip(service, existing_token, input),
+    fields(flow = "register", user_id = tracing::field::Empty)
+)]
 pub async fn register_with_token(
     service: &Services,
     existing_token: Option<&str>,
@@ -229,6 +239,7 @@ pub async fn register_with_token(
         },
         _ => id(),
     };
+    tracing::Span::current().record("user_id", tracing::field::display(&user_id));
     let password_hash = service.passwords.hash(input.password).await?;
     if !store
         .create(
@@ -248,6 +259,7 @@ pub async fn register_with_token(
     issue_session(store, &user_id).await
 }
 
+#[tracing::instrument(skip(service, input), fields(flow = "login", user_id = tracing::field::Empty))]
 pub async fn login(service: &Services, input: Credentials) -> AppResult {
     let store = service.repository.as_ref();
     if input.password.len() > 128 {
@@ -265,5 +277,7 @@ pub async fn login(service: &Services, input: Credentials) -> AppResult {
             "Invalid credentials".into(),
         ));
     }
-    issue_session(store, account["id"].as_str().ok_or_else(denied)?).await
+    let account_id = account["id"].as_str().ok_or_else(denied)?;
+    tracing::Span::current().record("user_id", tracing::field::display(account_id));
+    issue_session(store, account_id).await
 }

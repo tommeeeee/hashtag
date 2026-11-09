@@ -3,8 +3,14 @@ name = "hastag-api"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+default = ["system-kafka"]
+system-kafka = ["rdkafka/dynamic-linking"]
+vendored-kafka = ["rdkafka/cmake-build"]
+
 [dependencies]
 async-trait = "0.1"
+base64 = "0.22"
 dotenvy = "0.15"
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["full"] }
@@ -19,8 +25,8 @@ sha2 = "0.10"
 tower-http = { version = "0.6", features = ["cors", "trace", "limit", "timeout"] }
 tower = { version = "0.5", features = ["util", "limit", "load-shed"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-rdkafka = { version = "0.39.0", features = ["dynamic-linking"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+rdkafka = "0.39.0"
 redis = { version = "1.8.1", features = ["tokio-comp", "connection-manager"] }
 thiserror = "2.0.21"
 futures-util = "0.3"
@@ -28,4 +34,5 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 hmac = { version = "0.12", default-features = false }
 
 [dev-dependencies]
+tokio-tungstenite = "0.29"
 http-body-util = "0.1"

@@ -127,18 +127,17 @@ pub(crate) async fn notifications_read(
     let _ = store.mark_notifications_read(user_uuid, &uuids).await;
 
     let now_str = Utc::now().to_rfc3339();
-    for id_str in &ids {
-        if let Some(mut n) = store.get("notification", id_str).await? {
-            let owner = n["owner"]
-                .as_str()
-                .or_else(|| n["user_id"].as_str())
-                .unwrap_or("")
-                .to_string();
-            if owner == uid {
-                n["read_at"] = json!(now_str);
-                // Preserve the original owner: rewriting it to the reader would corrupt ownership.
-                store.put("notification", id_str, &owner, "", n).await?;
-            }
+    // Ownership lives on the record, not in its JSON body. Select owned records
+    // before updating so legacy IDs can be read without trusting client input.
+    let owned = store.list("notification", Some(&uid)).await?;
+    for mut n in owned {
+        let Some(id_str) = n["id"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        if ids.contains(&id_str) {
+            n["read_at"] = json!(now_str);
+            let peer = n["actor_id"].as_str().unwrap_or("").to_owned();
+            store.put("notification", &id_str, &uid, &peer, n).await?;
         }
     }
 

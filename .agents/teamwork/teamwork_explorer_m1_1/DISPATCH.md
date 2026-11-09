@@ -1,21 +1,51 @@
-## 2026-11-06T03:11:54Z
-You are dispatched as teamwork_explorer (Role: Domain Taxonomy Explorer) for Milestone 1 (Iteration 1).
-Your working directory is: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m1_1
+# DISPATCH: Milestone 1 Scraper Implementation Explorer
 
-MANDATORY INSTRUCTIONS:
-1. Read the original request file FIRST: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
-2. Read the project scope document: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md
-3. Read the prior survey specification: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_spec_miner_survey_2/handoff.md
-4. Investigate `backend/src/domain/persona.rs`.
-5. Milestone 1 Scope: 6-Layer Taxonomy & Persona RAG Domain Entities.
-   File boundary: `backend/src/domain/persona.rs`.
-   Analyze how to implement:
-   - Layer 1: GUMO triples with durability tags (`Transient`, `Situational`, `Persistent`).
-   - Layer 2: 30 NEO-PI-R facets + HEXACO Honesty-Humility.
-   - Layer 3: Schwartz 19 Refined Values with circular angles and `Attained` vs `Constrained` stance.
-   - Layer 4: AIO 21 psychographics and Bourdieu cultural capital with 4D taste vibe vector $\mathbf{v}_c$.
-   - Layers 5 & 6: ISM dimensions, 7 Dealmakers, 7 Dealbreakers, 6 Red Flags.
-   - Preference ownership isolation: strict validation separating self-profile from partner-preferences with verbatim evidence substring verification.
-   - Ensure backward compatibility so existing tests in `backend/tests/two_prompt_flow.rs` continue to pass.
-6. Write your comprehensive analysis and implementation strategy report to: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m1_1/handoff.md
-7. When complete, send a message back to your orchestrator. Do NOT modify source code files.
+## Objective
+Investigate and design the implementation of `scripts/lib/scraper.mjs`:
+1. Implement scraping from RandomUser.me API:
+   - Deterministic partition: 100 men (`men/0..99.jpg`) and 100 women (`women/0..99.jpg`) to guarantee 100% photo uniqueness across all 200 users without collisions.
+   - Extract raw demographic fields from RandomUser.me (name, gender, age, birth date, email, phone, location/coordinates, nat).
+2. Image download and local persistence:
+   - Download the 200 distinct JPEG portraits concurrently with error handling and retry.
+   - Save local files under `data/media/public/profiles/{user_id}/{asset_id}/card.jpeg`.
+   - Validate image headers (JFIF / JPEG magic bytes).
+3. Provide concrete code structure, function signatures, dependencies, and test commands.
+
+## Mandatory Reading
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md`
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md`
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_survey_sources/sources_survey.md`
+
+## Working Directory
+`/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m1_1`
+
+## Deliverable
+Write `m1_scraper_analysis.md` and `handoff.md` in your working directory.
+
+
+## 2026-11-07T09:54:49Z
+Sender: 6166a00a-b235-4134-ac5c-28403910fcc8
+Priority: MESSAGE_PRIORITY_HIGH
+Content:
+You are assigned as the Milestone 1 Scraper Implementation Explorer.
+
+Your working directory is:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m1_1
+
+MANDATORY FIRST STEP:
+Read the authoritative request file at:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
+Also read your assignment instructions in:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m1_1/DISPATCH.md
+And the global project scope in:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md
+
+Your Task:
+Investigate and design `scripts/lib/scraper.mjs`:
+1. Scrape 200 distinct profiles from RandomUser.me API partitioned deterministically: 100 men (`men/0..99.jpg`) and 100 women (`women/0..99.jpg`) to guarantee 100% photo uniqueness.
+2. Download portraits, persist locally under `data/media/public/profiles/{user_id}/{asset_id}/card.jpeg`, and validate JPEG bytes.
+3. Provide implementation architecture, function specs, and error handling.
+
+Deliverables:
+Write `m1_scraper_analysis.md` and `handoff.md` in your working directory.
+When complete, send a message to the orchestrator notifying completion with the path to your handoff report.

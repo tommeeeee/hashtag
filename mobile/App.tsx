@@ -9,6 +9,7 @@ import {
   Pressable,
   StyleSheet,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import {
   clearAuth,
@@ -17,20 +18,50 @@ import {
   requestPhoneOtp,
   verifyPhoneOtp,
 } from './src/lib/api';
-import {colors, ui} from './src/lib/theme';
+import {colors, fontFamilies, ui, useBreakpoint} from './src/lib/theme';
 import PersonaScreen from './src/screens/PersonaScreen';
 import PersonaMatchesScreen from './src/screens/PersonaMatchesScreen';
 import SocialScreen from './src/screens/SocialScreen';
 import MatchHistoryScreen from './src/screens/MatchHistoryScreen';
+import DashboardScreen from './src/screens/DashboardScreen';
+import ChatScreen from './src/screens/ChatScreen';
+import NotificationBell from './src/components/NotificationBell';
+import {personaApi} from './src/lib/persona';
+import {
+  bindRealtimeUser,
+  RealtimeDestination,
+  setRealtimeNavigator,
+  useRealtime,
+  wsStatusLabel,
+} from './src/lib/realtime';
 
 function getStoredUserId() {
   const user = getCurrentUser();
   return getToken() && user ? user.id || user.user_id || 'user' : '';
 }
 
+type PageKey = 'Discover' | 'Home' | 'History' | 'Chat' | 'Connections' | 'Profile';
+
+const NAV_ITEMS: Array<{key: PageKey; icon: string}> = [
+  {key: 'Discover', icon: '♥'},
+  {key: 'Home', icon: '⌂'},
+  {key: 'History', icon: '↺'},
+  {key: 'Chat', icon: '✉'},
+  {key: 'Connections', icon: '→'},
+  {key: 'Profile', icon: ''},
+];
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '';
+  return (parts[0][0] + (parts[1]?.[0] || '')).toUpperCase();
+}
+
 export default function App() {
+  const {isMobile} = useBreakpoint();
   const [userId, setUserId] = useState(getStoredUserId);
-  const [page, setPage] = useState<'Discover' | 'History' | 'Connections' | 'Profile'>('Discover');
+  const [page, setPage] = useState<PageKey>('Discover');
+  const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
@@ -41,6 +72,28 @@ export default function App() {
   const [error, setError] = useState('');
   const cooldown = Math.max(0, Math.ceil((resendAt - now) / 1000));
 
+  // Inject Google Fonts (DM Sans + Playfair Display) & focus ring on Web
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const id = 'luma-editorial-fonts';
+    if (document.getElementById(id)) return;
+    const style = document.createElement('style');
+    style.id = id;
+    style.textContent = `
+      @import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap");
+      body {
+        background-color: #F8F6F1;
+        color: #282623;
+        font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+      input:focus-visible, textarea:focus-visible, button:focus-visible {
+        outline: 2px solid #EE806F;
+        outline-offset: 2px;
+      }
+    `;
+    document.head.appendChild(style);
+  }, []);
+
   useEffect(() => {
     if (!resendAt) return;
     const interval = setInterval(() => {
@@ -50,6 +103,22 @@ export default function App() {
     }, 1000);
     return () => clearInterval(interval);
   }, [resendAt]);
+
+  useEffect(() => {
+    if (!userId) {
+      setDisplayName('');
+      return;
+    }
+    let active = true;
+    personaApi.get()
+      .then(saved => {
+        if (active) setDisplayName(saved.persona.self_profile.display_name || '');
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   async function handleRequestOtp() {
     const trimmed = phone.trim();
@@ -108,43 +177,72 @@ export default function App() {
     setResendAt(0);
     setDemoCode('');
     setError('');
+    setDisplayName('');
+    bindRealtimeUser('');
+    setRealtimeNavigator(null);
     setPage('Discover');
   }
 
   return (
     <SafeAreaView style={s.root}>
-      {/* Minimal Single-Row Header */}
+      {/* Ambient Warm Coral & Stone Background Glows */}
+      <View pointerEvents="none" style={s.ambientWrap}>
+        <View style={s.ambientCoralOrb} />
+        <View style={s.ambientStoneOrb} />
+      </View>
+
+      {/* Editorial Single-Row Header */}
       <View style={s.topBarWrap}>
         <View style={s.topBar}>
           <View style={s.logoGroup}>
+            <View style={s.brandHeartCircle}>
+              <Text style={s.brandHeartIcon}>♥</Text>
+            </View>
             <Text style={s.logo}>
               hastag<Text style={s.logoMark}>#</Text>
             </Text>
           </View>
           {!userId ? (
-            <View style={s.pillBadge}>
-              <Text style={s.pillBadgeText}>Adults 18+</Text>
+            <View style={s.stepHeaderRight}>
+              <View style={s.stepDashes}>
+                <View style={[s.stepDash, step === 'phone' && s.stepDashActive]} />
+                <View style={[s.stepDash, step === 'otp' && s.stepDashActive]} />
+              </View>
+              <View style={s.pillBadge}>
+                <Text style={s.pillBadgeText}>Adults 18+</Text>
+              </View>
             </View>
           ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Log out"
-              testID="tab-logout"
-              onPress={handleLogout}
-              style={s.logoutTopBtn}
-            >
-              <Text style={s.logoutTopBtnText}>Log out</Text>
-            </Pressable>
+            <SignedInHeaderActions onLogout={handleLogout} />
           )}
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+      {!!userId && (
+        <SessionBinder
+          userId={userId}
+          onNavigate={destination => setPage(destination === 'chat' ? 'Chat' : 'Connections')}
+        />
+      )}
+
+      {userId && page === 'Chat' ? (
+        <View style={[s.chatPage, isMobile && s.chatPageMobile]}>
+          <ChatScreen />
+        </View>
+      ) : (
+      <ScrollView
+        style={s.scroll}
+        contentContainerStyle={[s.page, isMobile && s.pageMobile]}
+        keyboardShouldPersistTaps="handled"
+      >
         {!userId ? (
           <>
-            {/* Editorial Headline (Shown only on Welcome / Sign-In) */}
+            {/* Editorial Centered Hero (Luma Style) */}
             <View style={s.hero}>
-              <Text style={s.eyebrow}>A LITTLE INTENTION GOES A LONG WAY</Text>
+              <View style={s.eyebrowRow}>
+                <Text style={s.eyebrowSpark}>✦</Text>
+                <Text style={s.eyebrow}>A LITTLE INTENTION GOES A LONG WAY</Text>
+              </View>
               <Text style={s.headline}>
                 Your kind of person.{'\n'}In your own words.
               </Text>
@@ -156,7 +254,7 @@ export default function App() {
             <View style={[ui.card, s.authCard]}>
               {step === 'phone' ? (
                 <>
-                  <Text style={s.sectionStep}>PRIVATE ACCESS</Text>
+                  <Text style={s.sectionStep}>✦ PRIVATE ACCESS</Text>
                   <Text style={ui.title}>Sign in with Phone</Text>
                   <Text style={ui.subtitle}>
                     For adults 18+. We will send a 6-digit verification code to your phone.
@@ -165,7 +263,7 @@ export default function App() {
                   <TextInput
                     accessibilityLabel="Phone number"
                     testID="phone-input"
-                    style={ui.input}
+                    style={[ui.input, s.editorialInput]}
                     value={phone}
                     onChangeText={setPhone}
                     autoCapitalize="none"
@@ -179,30 +277,40 @@ export default function App() {
                       {error}
                     </Text>
                   )}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Request OTP"
-                    testID="request-otp"
-                    disabled={busy || !phone.trim()}
-                    style={[ui.button, (!phone.trim() || busy) && s.disabledButton]}
-                    onPress={handleRequestOtp}
-                  >
-                    {busy ? (
-                      <ActivityIndicator color="white" />
-                    ) : (
-                      <Text style={ui.buttonText}>Request OTP</Text>
-                    )}
-                  </Pressable>
+                  <View style={s.authCardFooter}>
+                    <Text style={s.authCardHint}>Private & encrypted verification</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Request OTP"
+                      testID="request-otp"
+                      disabled={busy || !phone.trim()}
+                      style={[
+                        ui.button,
+                        s.authActionBtn,
+                        (!phone.trim() || busy) && s.disabledButton,
+                      ]}
+                      onPress={handleRequestOtp}
+                    >
+                      {busy ? (
+                        <ActivityIndicator color="white" />
+                      ) : (
+                        <View style={s.btnRow}>
+                          <Text style={ui.buttonText}>Request OTP</Text>
+                          <Text style={s.btnArrow}>→</Text>
+                        </View>
+                      )}
+                    </Pressable>
+                  </View>
                 </>
               ) : (
                 <>
-                  <Text style={s.sectionStep}>VERIFICATION</Text>
+                  <Text style={s.sectionStep}>✦ VERIFICATION</Text>
                   <Text style={ui.title}>Enter verification code</Text>
                   <Text style={ui.subtitle}>
                     Enter the 6-digit OTP sent to {phone}.
                   </Text>
                   {!!demoCode && (
-                    <View style={[ui.chip, {alignSelf: 'flex-start', marginBottom: 12}]}>
+                    <View style={[ui.chip, s.demoChip]}>
                       <Text style={ui.chipText}>Demo Code: {demoCode}</Text>
                     </View>
                   )}
@@ -210,7 +318,7 @@ export default function App() {
                   <TextInput
                     accessibilityLabel="6-digit OTP"
                     testID="otp-input"
-                    style={ui.input}
+                    style={[ui.input, s.editorialInput]}
                     value={otpCode}
                     onChangeText={setOtpCode}
                     keyboardType="number-pad"
@@ -238,7 +346,10 @@ export default function App() {
                     {busy ? (
                       <ActivityIndicator color="white" />
                     ) : (
-                      <Text style={ui.buttonText}>Verify OTP</Text>
+                      <View style={s.btnRow}>
+                        <Text style={ui.buttonText}>Verify OTP</Text>
+                        <Text style={s.btnArrow}>→</Text>
+                      </View>
                     )}
                   </Pressable>
 
@@ -280,47 +391,171 @@ export default function App() {
           </>
         ) : (
           <>
-            {/* Clean 4-Column Segmented Navigation Bar */}
-            <View style={s.segmentedNav}>
-              {(['Discover', 'History', 'Connections', 'Profile'] as const).map(p => {
-                const active = page === p;
-                return (
-                  <Pressable
-                    key={p}
-                    accessibilityRole="button"
-                    accessibilityLabel={p}
-                    testID={`tab-${p.toLowerCase()}`}
-                    onPress={() => setPage(p)}
-                    style={[s.segmentTab, active && s.segmentTabActive]}
-                  >
-                    <Text style={[s.segmentTabText, active && s.segmentTabTextActive]}>
-                      {p}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
             {page === 'Profile' ? (
               <>
-                <View style={ui.card}><ProfilePhotos /></View>
-                <PersonaScreen onSaved={() => setPage('Discover')} />
+                <PersonaScreen onSaved={persona => {
+                  if (persona) setDisplayName(persona.self_profile.display_name || '');
+                  setPage('Discover');
+                }} />
+                <View style={[ui.card, s.photosCard]}>
+                  <ProfilePhotos />
+                </View>
               </>
+            ) : page === 'Home' ? (
+              <DashboardScreen
+                userId={userId}
+                displayName={displayName}
+                onOpenHistory={() => setPage('History')}
+                onOpenDiscover={() => setPage('Discover')}
+                onOpenConnections={() => setPage('Connections')}
+                onOpenChat={() => setPage('Chat')}
+              />
             ) : page === 'Discover' ? (
               <PersonaMatchesScreen userId={userId} onEdit={() => setPage('Profile')} />
             ) : page === 'History' ? (
               <MatchHistoryScreen userId={userId} onDiscover={() => setPage('Discover')} />
-            ) : (
+            ) : page === 'Chat' ? null : (
               <SocialScreen userId={userId} />
             )}
           </>
         )}
 
-        <Text style={s.footer}>
-          hastag# · Made for mutual interest. Share only what feels right.
-        </Text>
+        <View style={s.footerWrap}>
+          <Text style={s.footerSpark}>✦</Text>
+          <Text style={s.footer}>
+            hastag# · Made for mutual interest. Share only what feels right.
+          </Text>
+        </View>
       </ScrollView>
+      )}
+
+      {!!userId && (
+        <SignedInNav page={page} displayName={displayName} onChangePage={setPage} />
+      )}
     </SafeAreaView>
+  );
+}
+
+function SessionBinder({
+  userId,
+  onNavigate,
+}: {
+  userId: string;
+  onNavigate: (destination: RealtimeDestination) => void;
+}) {
+  useEffect(() => {bindRealtimeUser(userId); return () => bindRealtimeUser('');}, [userId]);
+  useEffect(() => {setRealtimeNavigator(onNavigate); return () => setRealtimeNavigator(null);}, [onNavigate]);
+  useRealtime();
+  return null;
+}
+
+function SignedInHeaderActions({onLogout}: {onLogout: () => void}) {
+  const {isMobile} = useBreakpoint();
+  const {wsStatus} = useRealtime();
+  return (
+    <View style={s.signedHeader}>
+      <View accessibilityLabel={wsStatusLabel(wsStatus)} style={s.headerWsBadge}>
+        <View style={[s.headerWsDot, wsStatus === 'connected' ? s.headerWsDotOn : s.headerWsDotOff]} />
+        {!isMobile && <Text style={s.headerWsText}>{wsStatusLabel(wsStatus)}</Text>}
+      </View>
+      <NotificationBell />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Log out"
+        testID="tab-logout"
+        onPress={onLogout}
+        style={s.logoutTopBtn}
+      >
+        <Text style={s.logoutTopBtnText}>Log out</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function SignedInNav({
+  page,
+  displayName,
+  onChangePage,
+}: {
+  page: PageKey;
+  displayName: string;
+  onChangePage: (page: PageKey) => void;
+}) {
+  const {pendingIncoming, unreadMessageCount} = useRealtime();
+  return (
+    <View style={s.bottomBarWrap}>
+      <View style={s.bottomBar}>
+        {NAV_ITEMS.map(({key: p, icon}) => {
+          const active = page === p;
+          if (p === 'Discover') {
+            return (
+              <Pressable
+                key={p}
+                accessibilityRole="button"
+                accessibilityLabel={p}
+                accessibilityState={{selected: active}}
+                testID="tab-discover"
+                onPress={() => onChangePage(p)}
+                style={s.heartTabWrap}
+              >
+                <View style={[s.heartTabCircle, active && s.heartTabCircleActive]}>
+                  <Text style={s.heartTabIcon}>♥</Text>
+                </View>
+              </Pressable>
+            );
+          }
+          if (p === 'Profile') {
+            const abbr = initials(displayName);
+            return (
+              <Pressable
+                key={p}
+                accessibilityRole="button"
+                accessibilityLabel={p}
+                accessibilityState={{selected: active}}
+                testID="tab-profile"
+                onPress={() => onChangePage(p)}
+                style={s.heartTabWrap}
+              >
+                <View style={[s.avatarTabCircle, active && s.avatarTabCircleActive]}>
+                  <Text style={s.avatarTabText}>{abbr || '👤'}</Text>
+                </View>
+              </Pressable>
+            );
+          }
+          return (
+            <Pressable
+              key={p}
+              accessibilityRole="button"
+              accessibilityLabel={p}
+              accessibilityState={{selected: active}}
+              testID={`tab-${p.toLowerCase()}`}
+              onPress={() => onChangePage(p)}
+              style={s.iconTabWrap}
+            >
+              <View style={[s.iconTabBox, active && s.iconTabBoxActive]}>
+                <Text style={[s.iconTabGlyph, active && s.iconTabGlyphActive]}>
+                  {icon}
+                </Text>
+                {p === 'Connections' && pendingIncoming > 0 && (
+                  <View style={s.tabCountBadge}>
+                    <Text style={s.tabCountText}>
+                      {pendingIncoming > 9 ? '9+' : pendingIncoming}
+                    </Text>
+                  </View>
+                )}
+                {p === 'Chat' && unreadMessageCount > 0 && (
+                  <View style={s.tabCountBadge}>
+                    <Text style={s.tabCountText}>
+                      {unreadMessageCount > 9 ? '9+' : unreadMessageCount}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
@@ -329,14 +564,42 @@ const s = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
+  ambientWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
+  },
+  ambientCoralOrb: {
+    position: 'absolute',
+    top: 40,
+    right: -80,
+    width: 300,
+    height: 300,
+    borderRadius: 150,
+    backgroundColor: colors.coralSoft,
+    opacity: 0.45,
+  },
+  ambientStoneOrb: {
+    position: 'absolute',
+    bottom: 60,
+    left: -100,
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: colors.surfaceSubtle,
+    opacity: 0.7,
+  },
   topBarWrap: {
-    backgroundColor: colors.surface,
+    backgroundColor: 'rgba(248, 246, 241, 0.92)',
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomColor: colors.lineSoft,
     width: '100%',
   },
   topBar: {
-    maxWidth: 720,
+    maxWidth: 860,
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: 20,
@@ -348,16 +611,50 @@ const s = StyleSheet.create({
   logoGroup: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
+  },
+  brandHeartCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.coral,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandHeartIcon: {
+    color: colors.white,
+    fontSize: 15,
+    lineHeight: 18,
   },
   logo: {
-    fontSize: 21,
+    fontFamily: fontFamilies.sans,
+    fontSize: 22,
     fontWeight: '600',
     letterSpacing: -0.5,
     color: colors.ink,
   },
   logoMark: {
-    color: colors.gold,
-    fontWeight: '400',
+    color: colors.coralText,
+    fontWeight: '500',
+  },
+  stepHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  stepDashes: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepDash: {
+    width: 18,
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: colors.lineStrong,
+  },
+  stepDashActive: {
+    backgroundColor: colors.coral,
   },
   pillBadge: {
     backgroundColor: colors.surfaceSubtle,
@@ -369,15 +666,15 @@ const s = StyleSheet.create({
   },
   pillBadgeText: {
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '600',
     color: colors.inkSecondary,
-    letterSpacing: 0.2,
+    letterSpacing: 0.4,
   },
   logoutTopBtn: {
     borderRadius: 999,
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    backgroundColor: colors.surfaceSubtle,
+    paddingVertical: 7,
+    paddingHorizontal: 15,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
   },
@@ -388,29 +685,46 @@ const s = StyleSheet.create({
   },
   page: {
     paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 44,
-    maxWidth: 720,
+    paddingTop: 28,
+    paddingBottom: 56,
+    maxWidth: 860,
     width: '100%',
     alignSelf: 'center',
   },
+  pageMobile: {
+    paddingHorizontal: 16,
+    paddingTop: 20,
+  },
   hero: {
-    paddingTop: 8,
+    paddingTop: 12,
     paddingBottom: 28,
+    alignItems: 'center',
+  },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 12,
+  },
+  eyebrowSpark: {
+    fontSize: 11,
+    color: colors.coralText,
   },
   eyebrow: {
     fontSize: 11,
     letterSpacing: 1.8,
-    color: colors.gold,
+    color: colors.coralText,
     fontWeight: '600',
-    marginBottom: 12,
+    textAlign: 'center',
   },
   headline: {
-    fontSize: 32,
-    lineHeight: 40,
+    fontFamily: fontFamilies.serif,
+    fontSize: 38,
+    lineHeight: 46,
     letterSpacing: -0.8,
-    fontWeight: '600',
+    fontWeight: '500',
     color: colors.ink,
+    textAlign: 'center',
   },
   description: {
     fontSize: 15,
@@ -418,56 +732,227 @@ const s = StyleSheet.create({
     color: colors.inkSecondary,
     fontWeight: '400',
     marginTop: 12,
-    maxWidth: 560,
+    maxWidth: 460,
+    textAlign: 'center',
   },
   authCard: {
     maxWidth: 480,
     width: '100%',
-    padding: 26,
+    alignSelf: 'center',
+    padding: 28,
+    borderRadius: 24,
   },
   sectionStep: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
     letterSpacing: 1.6,
-    color: colors.gold,
+    color: colors.coralText,
     marginBottom: 8,
   },
-  segmentedNav: {
+  editorialInput: {
+    backgroundColor: colors.surfaceWarm,
+    borderColor: colors.line,
+    borderRadius: 14,
+    fontSize: 16,
+  },
+  authCardFooter: {
+    marginTop: 20,
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  authCardHint: {
+    fontSize: 12,
+    color: colors.muted,
+  },
+  authActionBtn: {
+    marginTop: 0,
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    borderRadius: 999,
+  },
+  btnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  btnArrow: {
+    color: colors.white,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  demoChip: {
+    alignSelf: 'flex-start',
+    marginBottom: 12,
+    backgroundColor: colors.goldBg,
+    borderColor: colors.goldBorder,
+  },
+  scroll: {
+    flex: 1,
+  },
+  chatPage: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 1100,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  chatPageMobile: {
+    paddingHorizontal: 8,
+    paddingTop: 8,
+  },
+  signedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerWsBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colors.surfaceSubtle,
-    borderRadius: 12,
-    padding: 4,
     borderWidth: 1,
     borderColor: colors.line,
-    marginBottom: 22,
+    borderRadius: 999,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
   },
-  segmentTab: {
-    flex: 1,
-    borderRadius: 9,
+  headerWsDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginRight: 6,
+  },
+  headerWsDotOn: {
+    backgroundColor: colors.turf,
+  },
+  headerWsDotOff: {
+    backgroundColor: colors.gold,
+  },
+  headerWsText: {
+    fontSize: 11,
+    color: colors.muted,
+  },
+  bottomBarWrap: {
+    borderTopWidth: 1,
+    borderTopColor: colors.lineSoft,
+    backgroundColor: 'rgba(248, 246, 241, 0.96)',
+  },
+  bottomBar: {
+    maxWidth: 860,
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 22,
     paddingVertical: 10,
+  },
+  heartTabWrap: {
+    padding: 4,
+  },
+  heartTabCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.coral,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentTabActive: {
-    backgroundColor: colors.surface,
+  heartTabCircleActive: {
+    backgroundColor: colors.coralDark,
+  },
+  heartTabIcon: {
+    color: colors.white,
+    fontSize: 17,
+    lineHeight: 20,
+  },
+  avatarTabCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#C59B8C',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  avatarTabCircleActive: {
+    borderColor: colors.coral,
+  },
+  avatarTabText: {
+    color: colors.white,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+  },
+  iconTabWrap: {
+    padding: 4,
+  },
+  iconTabBox: {
+    minWidth: 48,
+    height: 40,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 4,
+    paddingHorizontal: 8,
+  },
+  iconTabBoxActive: {
+    backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
     borderColor: colors.line,
   },
-  segmentTabText: {
+  iconTabGlyph: {
+    fontSize: 18,
     color: colors.inkSecondary,
-    fontWeight: '500',
-    fontSize: 13,
   },
-  segmentTabTextActive: {
+  iconTabGlyphActive: {
     color: colors.ink,
-    fontWeight: '600',
+  },
+  tabCountBadge: {
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: colors.coralSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  tabCountText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.coralText,
+  },
+  coralStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.coral,
+  },
+  photosCard: {
+    borderRadius: 24,
+  },
+  footerWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 32,
+    marginBottom: 18,
+  },
+  footerSpark: {
+    fontSize: 11,
+    color: colors.coralText,
   },
   footer: {
     fontSize: 12,
     fontWeight: '400',
     color: colors.muted,
-    marginTop: 28,
-    marginBottom: 16,
     textAlign: 'center',
     letterSpacing: 0.2,
   },

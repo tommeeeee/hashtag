@@ -420,7 +420,9 @@ export async function runPlaywrightJson(specArgs = [], options = {}) {
   const apiPort = options.apiPort || process.env.API_PORT || '8080';
   const frontendPort = options.frontendPort || process.env.FRONTEND_PORT || '8081';
 
-  const args = ['playwright', 'test', ...specArgs, '--reporter=json'];
+  const hasProjectFlag = specArgs.some((arg) => arg.startsWith('--project'));
+  const effectiveArgs = hasProjectFlag ? specArgs : ['--project=e2e', ...specArgs];
+  const args = ['playwright', 'test', ...effectiveArgs, '--reporter=json'];
   const startTime = Date.now();
 
   return new Promise((resolve, reject) => {

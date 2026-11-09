@@ -1,6 +1,6 @@
 //! Persona service contracts and container for the two-prompt flow.
 
-use super::super::ports::{MatchHistoryPort, Repository};
+use super::super::ports::{EventBusPort, MatchHistoryPort, MediaStorePort, Repository};
 use crate::domain::{error::AppError, persona::Persona};
 use async_trait::async_trait;
 use serde_json::Value;
@@ -39,4 +39,6 @@ pub struct PersonaServices {
     pub ai: Arc<dyn PersonaAI>,
     pub index: Arc<dyn PersonaIndex>,
     pub history: Arc<dyn MatchHistoryPort>,
+    pub event_bus: Arc<dyn EventBusPort>,
+    pub media: Option<Arc<dyn MediaStorePort>>,
 }

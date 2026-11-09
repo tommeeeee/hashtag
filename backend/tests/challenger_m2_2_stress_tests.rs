@@ -1,16 +1,15 @@
-use hastag_api::application::query_planner::{QueryPlan, QueryPlanner};
+use hastag_api::application::query_planner::QueryPlanner;
 use hastag_api::domain::persona::{
-    Criterion, Dealbreaker, Dealmaker, Durability, FacetDirection, GumoTriple, HexacoFacet,
-    IsmCategory, IsmCriterion, NeoPiRFacet, NeoPiRFacetScore, PartnerPreferences, Persona,
-    Psychometrics, RelationshipReadiness, SchwartzValue, SchwartzValueName, SelfProfile, Trait,
+    Criterion, Durability, EvidenceTrait, FacetDirection, FilterSeverity, GumoTriple, IsmCategory,
+    IsmCriterion, MateCriterion, NeoDomain, NeoFacet, NeoFacetScore, PartnerPreferences, Persona,
+    Psychometrics, RelationshipReadiness, SchwartzValueScore, SchwartzValueType, SelfProfile,
     ValueStance,
 };
-use hastag_api::domain::rag_chunks::{
-    extract_hard_filter_metadata, ChunkAspect, Gender, HabitStatus, Intent,
-};
+use hastag_api::domain::rag_chunks::{extract_hard_filter_metadata, ChunkAspect};
 
 fn create_minimal_persona() -> Persona {
     Persona {
+        analysis: None,
         schema_version: 2,
         self_profile: SelfProfile {
             display_name: None,
@@ -26,6 +25,8 @@ fn create_minimal_persona() -> Persona {
             schwartz_values: vec![],
             cultural_capital: None,
             lifestyle_aio: vec![],
+
+            ..Default::default()
         },
         partner_preferences: PartnerPreferences {
             criteria: vec![],
@@ -33,6 +34,8 @@ fn create_minimal_persona() -> Persona {
             dealbreakers: vec![],
             ism_criteria: vec![],
             hard_filters: None,
+
+            ..Default::default()
         },
         lifestyle_aspect_preview: None,
         personality_aspect_preview: None,
@@ -42,6 +45,7 @@ fn create_minimal_persona() -> Persona {
 
 fn create_rich_seeker_persona() -> Persona {
     Persona {
+        analysis: None,
         schema_version: 2,
         self_profile: SelfProfile {
             display_name: Some("Alice".to_string()),
@@ -52,76 +56,83 @@ fn create_rich_seeker_persona() -> Persona {
             occupation: Some("AI Researcher".to_string()),
             mbti: Some("INTJ".to_string()),
             traits: vec![
-                Trait {
+                EvidenceTrait {
                     attribute: "hobby".to_string(),
                     value: "rock climbing".to_string(),
                     evidence: "love rock climbing".to_string(),
+
+                    ..Default::default()
                 },
-                Trait {
+                EvidenceTrait {
                     attribute: "music".to_string(),
                     value: "indie pop".to_string(),
                     evidence: "listen to indie pop".to_string(),
+
+                    ..Default::default()
                 },
             ],
             gumo_triples: vec![
                 GumoTriple {
-                    subject: "Alice".to_string(),
-                    predicate: "interested_in".to_string(),
-                    object: "Specialty Coffee".to_string(),
+                    predicate_path: vec!["Specialty Coffee".into()],
                     leaf_detail: Some("Slow Bar Drip Coffee".to_string()),
                     durability: Durability::Persistent,
                     evidence: "drink slow bar drip coffee daily".to_string(),
+
+                    ..Default::default()
                 },
                 GumoTriple {
-                    subject: "Alice".to_string(),
-                    predicate: "temporary_mood".to_string(),
-                    object: "Feeling Tired".to_string(),
+                    predicate_path: vec!["Feeling Tired".into()],
                     leaf_detail: Some("Needs a nap today".to_string()),
                     durability: Durability::Transient,
                     evidence: "feeling tired today".to_string(),
+
+                    ..Default::default()
                 },
             ],
             psychometrics: Some(Psychometrics {
                 neo_pi_r_facets: vec![
-                    NeoPiRFacetScore {
-                        facet: NeoPiRFacet::OpennessToExperience,
+                    NeoFacetScore {
+                        domain: NeoDomain::Openness,
+                        facet: NeoFacet::Ideas,
                         direction: FacetDirection::High,
-                        score: 0.9,
+
                         confidence: 0.85,
                         evidence: "love experimenting with new ideas".to_string(),
                     },
-                    NeoPiRFacetScore {
-                        facet: NeoPiRFacet::Neuroticism,
+                    NeoFacetScore {
+                        domain: NeoDomain::Neuroticism,
+                        facet: NeoFacet::Anxiety,
                         direction: FacetDirection::Low,
-                        score: 0.2,
+
                         confidence: 0.80,
                         evidence: "calm under pressure".to_string(),
                     },
                 ],
                 hexaco_honesty_humility: vec![],
                 relationship_readiness: Some(RelationshipReadiness {
-                    readiness_score: 0.85,
+                    social_ratio: Some(0.85),
                     mating_context: Some("LONG_TERM_COMMITTED".to_string()),
-                    confidence: 0.9,
-                    evidence: "looking for long-term partner".to_string(),
+                    evidence: Some("looking for long-term partner".to_string()),
                 }),
             }),
             schwartz_values: vec![
-                SchwartzValue {
-                    value_name: SchwartzValueName::SelfDirectionThought,
+                SchwartzValueScore {
+                    value_name: SchwartzValueType::SelfDirectionThought,
                     stance: ValueStance::Attained,
-                    score: 0.95,
+                    confidence: 0.95,
                     evidence: "highly independent thinker".to_string(),
                 },
-                SchwartzValue {
-                    value_name: SchwartzValueName::SecurityPersonal,
+                SchwartzValueScore {
+                    value_name: SchwartzValueType::SecurityPersonal,
                     stance: ValueStance::Constrained,
-                    score: 0.3,
+                    confidence: 0.3,
                     evidence: "feeling restricted in routine safety".to_string(),
                 },
             ],
             cultural_capital: None,
             lifestyle_aio: vec![],
+
+            ..Default::default()
         },
         partner_preferences: PartnerPreferences {
             criteria: vec![
@@ -133,6 +144,8 @@ fn create_rich_seeker_persona() -> Persona {
                     max: None,
                     preferred_vibe: None,
                     evidence: "looking for a man".to_string(),
+
+                    ..Default::default()
                 },
                 Criterion {
                     attribute: "age".to_string(),
@@ -142,6 +155,8 @@ fn create_rich_seeker_persona() -> Persona {
                     max: Some(36.0),
                     preferred_vibe: None,
                     evidence: "aged 28 to 36".to_string(),
+
+                    ..Default::default()
                 },
                 Criterion {
                     attribute: "hobby".to_string(),
@@ -151,30 +166,41 @@ fn create_rich_seeker_persona() -> Persona {
                     max: None,
                     preferred_vibe: None,
                     evidence: "loves hiking".to_string(),
+
+                    ..Default::default()
                 },
             ],
-            dealmakers: vec![Dealmaker {
+            dealmakers: vec![MateCriterion {
                 attribute_name: "fitness".to_string(),
                 desired_value: "regular workouts".to_string(),
                 target_dimension: "LifestyleAio".to_string(),
                 min_numeric: None,
                 max_numeric: None,
                 evidence: "must exercise regularly".to_string(),
+
+                ..Default::default()
             }],
-            dealbreakers: vec![Dealbreaker {
+            dealbreakers: vec![MateCriterion {
+                filter_type: FilterSeverity::SoftDealbreaker,
                 attribute_name: "smoking".to_string(),
                 desired_value: "heavy smoker".to_string(),
                 target_dimension: "LifestyleAio".to_string(),
-                penalty_multiplier: 3.0,
+                asymmetric_penalty_multiplier: 3.0,
                 evidence: "no smokers allowed".to_string(),
+
+                ..Default::default()
             }],
             ism_criteria: vec![IsmCriterion {
-                ism_category: IsmCategory::WarmthTrustworthiness,
+                ism_category: IsmCategory::WarmthTrust,
                 desired_value: "high emotional maturity and kindness".to_string(),
                 importance_weight: 0.9,
                 evidence: "kind and emotionally mature".to_string(),
+
+                ..Default::default()
             }],
             hard_filters: None,
+
+            ..Default::default()
         },
         lifestyle_aspect_preview: Some("Active outdoor enthusiast".to_string()),
         personality_aspect_preview: Some("Kind, thoughtful, curious".to_string()),
@@ -225,7 +251,7 @@ fn test_adversarial_minimal_persona() {
         .unwrap();
     assert_eq!(
         reverse_probe.query_text,
-        "Active individual seeking mutual compatibility"
+        "Individual seeking mutually compatible partner"
     );
 
     // 5. Total criteria <= 1 so forward/reverse weights should be 0.55 / 0.45
@@ -243,22 +269,28 @@ fn test_adversarial_highly_restrictive_persona() {
 
     // Add 10 dealbreakers
     for i in 0..10 {
-        persona.partner_preferences.dealbreakers.push(Dealbreaker {
-            attribute_name: format!("dealbreaker_{i}"),
-            desired_value: format!("undesirable_value_{i}"),
-            target_dimension: if i % 2 == 0 {
-                "LifestyleAio".to_string()
-            } else {
-                "SchwartzValues".to_string()
-            },
-            penalty_multiplier: 3.0,
-            evidence: format!("cannot tolerate dealbreaker_{i}"),
-        });
+        persona
+            .partner_preferences
+            .dealbreakers
+            .push(MateCriterion {
+                filter_type: FilterSeverity::SoftDealbreaker,
+                attribute_name: format!("dealbreaker_{i}"),
+                desired_value: format!("undesirable_value_{i}"),
+                target_dimension: if i % 2 == 0 {
+                    "LifestyleAio".to_string()
+                } else {
+                    "SchwartzValues".to_string()
+                },
+                asymmetric_penalty_multiplier: 3.0,
+                evidence: format!("cannot tolerate dealbreaker_{i}"),
+
+                ..Default::default()
+            });
     }
 
     // Add 5 dealmakers
     for i in 0..5 {
-        persona.partner_preferences.dealmakers.push(Dealmaker {
+        persona.partner_preferences.dealmakers.push(MateCriterion {
             attribute_name: format!("dealmaker_{i}"),
             desired_value: format!("must_have_{i}"),
             target_dimension: if i % 2 == 0 {
@@ -269,6 +301,8 @@ fn test_adversarial_highly_restrictive_persona() {
             min_numeric: None,
             max_numeric: None,
             evidence: format!("must have dealmaker_{i}"),
+
+            ..Default::default()
         });
     }
 
@@ -321,19 +355,20 @@ fn test_adversarial_highly_restrictive_persona() {
 // Adversarial Test 3: Ambiguous and Unknown Hashtags
 // -----------------------------------------------------------------------------
 #[test]
-fn test_adversarial_ambiguous_and_unknown_hashtags() {
+fn explicit_hashtags_preserve_unknown_tags_without_inventing_synonyms() {
     let planner = QueryPlanner::new();
 
     // 1. Unknown foreign words and strange syntax
     let raw = "Looking for #xyznonexistent_tag and #CAFE with #cafe and #CAT!! and normal text";
     let tags = planner.expand_hashtags(raw);
 
-    // Cafe should expand via synonym map
+    // Explicit tags are normalized; aliases must come from grounded ontology data.
     assert!(tags.contains(&"#cafe".to_string()));
-    assert!(tags.contains(&"#cafehopping".to_string()));
+    assert!(!tags.contains(&"#cafehopping".to_string()));
 
-    // Cat should expand via synonym map
-    assert!(tags.contains(&"#catlover".to_string()));
+    // No hardcoded cat synonym expansion.
+    assert!(tags.contains(&"#cat".to_string()));
+    assert!(!tags.contains(&"#catlover".to_string()));
 
     // Custom hashtag with punctuation trimmed
     assert!(tags.contains(&"#xyznonexistent_tag".to_string()));
@@ -392,14 +427,11 @@ fn test_adversarial_reverse_reciprocal_probe_mirroring() {
     );
 
     // Must include High psychometric facets
-    assert!(
-        text.contains("OpennessToExperience"),
-        "Missing high psychometric facet"
-    );
+    assert!(text.contains("Ideas"), "Missing high psychometric facet");
 
     // MUST NOT include Low psychometric facets
     assert!(
-        !text.contains("Neuroticism"),
+        !text.contains("Anxiety"),
         "Low psychometric facet improperly leaked into reverse probe"
     );
 
@@ -439,6 +471,8 @@ fn test_adversarial_dynamic_weight_matrix_balance() {
                     max: None,
                     preferred_vibe: None,
                     evidence: format!("evidence_{i}"),
+
+                    ..Default::default()
                 });
             }
             for i in 0..n_pers {
@@ -450,6 +484,8 @@ fn test_adversarial_dynamic_weight_matrix_balance() {
                     max: None,
                     preferred_vibe: None,
                     evidence: format!("evidence_{i}"),
+
+                    ..Default::default()
                 });
             }
 
@@ -520,16 +556,16 @@ fn test_adversarial_nl_age_range_extraction() {
 
     // Case 2: Space around hyphen "22 - 26"
     let p2 = planner.plan_match_query("ต้องการแฟนสาว 22 - 26 ไม่สูบบุหรี่", None);
-    eprintln!(
-        "p2 age bounds for '22 - 26': min={:?}, max={:?}",
-        p2.hard_filters.min_age, p2.hard_filters.max_age
+    assert_eq!(
+        (p2.hard_filters.min_age, p2.hard_filters.max_age),
+        (Some(22), Some(26))
     );
 
     // Case 3: Thai "อายุ 24 ถึง 30"
     let p3 = planner.plan_match_query("ต้องการแฟนสาว อายุ 24 ถึง 30 ไม่สูบบุหรี่", None);
-    eprintln!(
-        "p3 age bounds for 'อายุ 24 ถึง 30': min={:?}, max={:?}",
-        p3.hard_filters.min_age, p3.hard_filters.max_age
+    assert_eq!(
+        (p3.hard_filters.min_age, p3.hard_filters.max_age),
+        (Some(24), Some(30))
     );
 
     // Case 4: English "under 30"

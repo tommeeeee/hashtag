@@ -1,0 +1,27 @@
+//! Evidence-backed persona model, validation and reciprocal scoring.
+mod conversion;
+mod culture;
+mod defaults;
+mod identity;
+mod model;
+mod ontology;
+mod preferences;
+mod psychometrics;
+mod scoring;
+mod validation;
+mod values;
+
+pub use culture::*;
+pub use identity::*;
+pub use model::*;
+pub use ontology::*;
+pub use preferences::*;
+pub use psychometrics::*;
+pub use scoring::*;
+pub use validation::{
+    dual_layer_relatedness, normalize_value, ontology_path, source_has, validate_persona, wu_palmer,
+};
+pub use values::*;
+
+#[cfg(test)]
+mod tests;

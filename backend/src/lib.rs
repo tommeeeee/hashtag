@@ -3,6 +3,7 @@ pub mod composition;
 pub mod domain;
 pub mod infrastructure;
 pub mod presentation;
+pub mod telemetry;
 // Stable compatibility exports; implementation dependencies point inward.
 pub use composition::app;
 pub use domain::entities as models;

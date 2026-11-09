@@ -1,24 +1,51 @@
-## 2026-11-06T04:14:01Z
+# DISPATCH: Milestone 2 Persona Narrative Synthesis Explorer
 
-You are dispatched as teamwork_explorer (Role: LLM Extraction Pipeline Explorer) for Milestone 2 (Iteration 1).
-Your working directory is: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m2_1
+## Objective
+Investigate and design the Prompt 1 narrative generation in `scripts/lib/persona-generator.mjs`:
+1. Design multi-sentence (4–6 sentences, 500–800 characters) natural first-person prose narratives spanning 7 life dimensions:
+   - Demographics & Identity (name, age 18–120 matching birth date, gender, location e.g. Bangkok, Chiang Mai, Phuket).
+   - Education & Career (Chulalongkorn, Thammasat, Mahidol, CMU; diverse careers: engineers, architects, designers, data scientists, chefs, writers, psychologists).
+   - Daily Lifestyle & Rhythms (morning pour-over coffee, evening bouldering, weekend markets, gallery hopping).
+   - Hobbies & Tastes (specialty coffee, indie films, analog photography, trail running, vinyl records).
+   - Core Values (Schwartz Theory: Benevolence, Self-Direction, Stimulation, Universalism, Authenticity).
+   - Psychometrics (MBTI types: INTJ, ENFP, INFP, INFJ, ENTP, etc.).
+   - Domestic Habits & Pets (cats, dogs, home cooking, non-smoker status).
+2. Avoid generic placeholder or repetitive single-template sentences (like the previous `personas-1000.json`).
+3. Ensure high lexical diversity, natural conversational tone, and verbatim evidence groundability for downstream persona extraction.
 
-MANDATORY INSTRUCTIONS:
-1. Read the original request file FIRST: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
-2. Read the project scope document: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md
-3. Read the prior survey specifications:
-   - /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_spec_miner_survey_2/handoff.md
-   - /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_worker_m1/handoff.md
-4. Investigate `backend/src/infrastructure/persona.rs`.
-5. Milestone 2 Scope: LLM Extraction Pipeline & Query Planner.
-   Analyze how to upgrade the OpenAI-compatible extraction pipeline (`ProviderPersonaAI::extract`):
-   - Structured Outputs JSON Schema (OpenAI response_format json_schema) capturing all 6 layers:
-     * GUMO triples with durability
-     * 30 NEO-PI-R facets + HEXACO honesty-humility
-     * Schwartz 19 Refined Values with circular angles and stance
-     * AIO 21 dimensions + Bourdieu habitus & 4D taste vibe vector
-     * ISM criteria, 7 dealmakers, 7 dealbreakers, 6 red flags
-   - Master system prompt strictly separating self-profile extraction from partner-preference extraction to eliminate preference ownership confusion.
-   - Evidence substring extraction rules and validation.
-6. Write your comprehensive analysis and recommendations to: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m2_1/handoff.md
-7. When complete, send a message back to your orchestrator. Do NOT modify source code files.
+## Mandatory Reading
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md`
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md`
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_survey_sources/sources_survey.md`
+
+## Working Directory
+`/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m2_1`
+
+## Deliverables
+Write `m2_narrative_analysis.md` and `handoff.md` in your working directory.
+
+
+## 2026-11-07T10:34:45Z
+Sender: 6166a00a-b235-4134-ac5c-28403910fcc8
+Content: You are assigned as Milestone 2 Persona Narrative Synthesis Explorer.
+
+Your working directory is:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m2_1
+
+MANDATORY FIRST STEP:
+Read the authoritative request file at:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
+Also read your assignment instructions in:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_explorer_m2_1/DISPATCH.md
+And the global project scope in:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md
+
+Your Task:
+Investigate and design the Prompt 1 narrative generation in `scripts/lib/persona-generator.mjs`:
+1. Design multi-sentence (4–6 sentences, 500–800 characters) natural first-person prose narratives spanning 7 life dimensions (identity, career/education, lifestyle, hobbies, Schwartz values, MBTI personality, and domestic habits/pets).
+2. Avoid generic placeholder or repetitive single-template sentences (like the previous `personas-1000.json`).
+3. Ensure high lexical diversity, natural conversational tone, and authentic Thai cultural context.
+
+Deliverables:
+Write `m2_narrative_analysis.md` and `handoff.md` in your working directory.
+When complete, send a message to the orchestrator notifying completion with the path to your handoff report.

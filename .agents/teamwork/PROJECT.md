@@ -1,170 +1,142 @@
-# Project: Deep Persona Two-Sided Dating Application with Hybrid RAG & Ontological Reciprocal Matching
+# Project: 200 Realistic Mock User Profiles, Cloudflare R2 Photos & Persona Generation
 
 ## Architecture
-- **Clean Architecture Hierarchy (Backend in Rust / Axum)**:
-  - `domain/persona.rs` & `domain/rag_chunks.rs`: Pure business entities for the 6-layer human inference taxonomy (GUMO triples with durability, NEO-PI-R 30 facets, HEXACO honesty-humility, Schwartz 19 Refined Values with attained/constrained stance, AIO 21 dimensions & Bourdieu cultural capital with 4D taste vibe vector $\mathbf{v}_c$, ISM mate selection criteria, 7 Dealmakers, 7 Dealbreakers, 6 Red Flags, Wu & Palmer LCS distance, RECON harmonic mean scoring, preference ownership isolation, and 4-aspect chunk decomposition).
-  - `application/`: `persona.rs` use cases (`extract`, `confirm`, `matches`) and `query_planner.rs` multi-aspect sub-query planner.
-  - `infrastructure/`:
-    - `hybrid_rag.rs`: `HybridRagEngine` combining dense vector cosine similarity, BM25 lexical search, hashtag overlap, RRF across multi-aspect chunks, and RECON reciprocal harmonic mean reranking.
-    - `persona.rs`: `ProviderPersonaAI` (OpenAI Structured Outputs JSON schema, system prompt, and deterministic fallback demo extractor) and `PersonaStore` (managing `persona_profiles` and in-memory cosine fallback ranking).
-  - `presentation/http.rs`: Axum HTTP gateway exposing `/v2/persona/extract`, `/v2/persona/confirm`, `/v2/matches` with 6-layer transparent dimensional breakdowns and "You might also like" recommendations.
-- **Frontend / Mobile (React Native / Expo Web)**:
-  - `mobile/src/screens/PersonaScreen.tsx`: Two-sided prompt UX accepting free-form self-description and partner criteria, draft review with 6-layer badges, and confirmation.
-  - `mobile/src/screens/PersonaMatchesScreen.tsx`: Matched candidate cards with mutual %, forward/reverse breakdown, coverage, 6-layer expandable rationale, and "You might also like" cards.
-- **E2E & Verification Suite**:
-  - Synthetic persona generator producing diverse test pairs across all 6 inference layers.
-  - Automated benchmark evaluation suite validating extraction accuracy, harmonic reciprocal symmetry, RAG retrieval recall ($\ge 90\%$), and UI responsiveness.
+- **Data Scraping & Ingestion**:
+  - `scripts/lib/scraper.mjs`: Scrapes 200 distinct individuals from RandomUser.me API partitioned deterministically into 100 male (`portraits/men/0..99.jpg`) and 100 female (`portraits/women/0..99.jpg`) profiles to mathematically guarantee 100% photo uniqueness.
+  - `data/media/`: Local storage of scraped high-resolution human portrait photos organized by profile key `public/profiles/{user_id}/{asset_id}/card.jpeg`.
+- **Cloudflare R2 Media Storage & CDN**:
+  - `scripts/lib/r2-uploader.mjs`: S3-compatible Cloudflare R2 client (`@aws-sdk/client-s3` or SigV4 HTTP) uploading images to Cloudflare R2 bucket (`hastag-media`).
+  - Attaches public Cloudflare R2 / Worker CDN URLs (`https://<MEDIA_CDN_BASE_URL>/public/profiles/{user_id}/{asset_id}/card.jpeg`) or local sandbox URLs to user records.
+- **Persona & Prompt 1 Inference Engine**:
+  - `scripts/lib/persona-generator.mjs`: Rich narrative synthesis engine generating 4–6 sentence authentic first-person Prompt 1 stories (500–800 chars) spanning 7 life dimensions (identity, career/education, lifestyle, hobbies, Schwartz values, MBTI personality, and domestic habits/pets).
+  - Populates structured 6-layer persona inference: `discovered_attributes`, `traits`, `schwartz_values`, `lifestyle_aio`, `psychometrics`, `partner_preferences`, and 4 multi-aspect RAG chunks (`lifestyle_hobbies`, `personality_values`, `ideal_partner_criteria`, `synthesized_persona_tags`).
+- **Complete Application Schema & Auth Linkage**:
+  - Ensures every record contains complete non-null fields across:
+    - Auth & Login: `user_id`, `phone`, `email`, `password_hash`, `password` (ready for immediate login swap).
+    - Profile: `display_name`, `status`, `education`, `birth_date`, `gender`, `occupation`, `hobbies`, `preferences`, `country`, `photos`.
+    - Notifications: `notification_settings`, `push_token`.
+    - WebSocket Chat: `chat_profile`, ready for instant chat / messaging.
+- **Dataset Export**:
+  - `data/mock_users_200.json`: Canonical structured export containing all 200 fully populated profiles.
+- **Automated Verification**:
+  - `scripts/verify-mock-users.mjs`: Standalone verification runner testing cardinality (200), uniqueness, schema completeness, Prompt 1 narrative quality, and asynchronous HTTP status 200 reachability of all R2 photo URLs, exiting with code 0.
 
 ## Feature Inventory
 | # | Feature | Description | Milestone | Source |
 |---|---------|-------------|-----------|--------|
-| 1 | Two-Sided Prompt UX & Web Flow | Self-description and partner-preference free-text inputs, dynamic discovered attribute review (NO fixed rows or "ยังไม่ได้ระบุ" placeholders), match discovery cards | M4 | ORIGINAL_REQUEST §R1, Follow-up 2026-11-06T07:42:44Z |
-| 2 | Dynamic 6-Layer Persona Domain Entities | Generic open-ended dynamic attributes (`DiscoveredAttribute` with dimension, label, value, evidence, confidence, filter_type, ontology_path, vibe_vector) + 6-layer research taxonomy | M1, M2 | ORIGINAL_REQUEST §R2, Follow-up 2026-11-06T07:42:44Z |
-| 3 | Preference Ownership Isolation | Strict separation between self-profile and partner-preference vectors with verbatim evidence verification | M1 | ORIGINAL_REQUEST §R2 |
-| 4 | Live Dynamic LLM Extraction Pipeline | OpenAI Structured Outputs with open-ended dynamic attribute schema (NO hardcoded filter fields, NO keyword-map default); offline test stub strictly isolated | M2 | ORIGINAL_REQUEST §R2, Follow-up 2026-11-06T07:42:44Z |
-| 5 | 4-Aspect Chunk Decomposition | Mapping dynamic attributes and 6-layer persona into LifestyleHobbies, PersonalityValues, IdealPartnerCriteria, SynthesizedPersonaTags | M1, M2 | ORIGINAL_REQUEST §R2, User RAG Clarification |
-| 6 | Dynamic QueryPlanner (Ontology-Driven) | Planning 4 aspect sub-queries driven by LLM-extracted ontology paths and dynamic embeddings (NO hardcoded hashtag clusters or keyword maps) | M2 | User RAG Clarification, Follow-up 2026-11-06T07:42:44Z |
-| 7 | Hybrid RAG Multi-Aspect Retrieval | Dense cosine similarity, BM25 lexical, hashtag match, RRF fusion, and in-memory cosine candidate ranking | M3 | ORIGINAL_REQUEST §R3, User RAG Clarification |
-| 8 | Ontological & Cultural Distance Engine | Expanded lifestyle ontology tree, Wu & Palmer LCS distance, 4D taste vibe cosine, and dual-layer relatedness ($Rel = 0.6 Sim_{WP} + 0.4 \cos(\mathbf{v}_c)$) | M1, M3 | ORIGINAL_REQUEST §R3 |
-| 9 | Reciprocal RECON Reranker & Dealbreakers | RECON Harmonic Mean ($2ab/(a+b)$), asymmetric dealbreaker penalties ($3.0\times$ weight), and structured audit logging | M3 | ORIGINAL_REQUEST §R3, §R4 |
-| 10 | Explainability & "You Might Also Like" | 6-layer transparent dimensional alignment and 4 sociological bridging mechanisms for $[40\%, 70\%)$ matches | M3, M4 | ORIGINAL_REQUEST §R1, §R4 |
-| 11 | Synthetic Persona Test Generator | Parameterized generator creating diverse test pairs across all 6 inference layers | E2E Track | ORIGINAL_REQUEST Verification Resources |
-| 12 | Automated Benchmark Evaluation Suite | Benchmark measuring extraction precision, harmonic symmetry, RAG retrieval recall ($\ge 90\%$), and latency | E2E Track, M5 | ORIGINAL_REQUEST Verification Resources |
+| 1 | Public Demographic & Portrait Scraping | Scrape 200 distinct profiles from RandomUser.me with 100% photo uniqueness (100 men `men/0..99.jpg`, 100 women `women/0..99.jpg`) | M1 | ORIGINAL_REQUEST §R1 |
+| 2 | Cloudflare R2 Photo Storage & Upload | Upload photos to Cloudflare R2 (`public/profiles/{user_id}/{asset_id}/card.jpeg`) and attach publicly accessible R2 image URLs returning HTTP 200 | M1 | ORIGINAL_REQUEST §R1 |
+| 3 | Rich Prompt 1 Inference Narratives | Multi-sentence (4–6 sentences, 500–800 chars) authentic first-person Prompt 1 narratives spanning 7 life dimensions without generic mock templates | M2 | ORIGINAL_REQUEST §R2 |
+| 4 | 6-Layer Persona Inference Fields | Full population of `discovered_attributes`, `traits`, `schwartz_values`, `lifestyle_aio`, `psychometrics`, and 4-aspect `rag_chunks` | M2 | ORIGINAL_REQUEST §R2 |
+| 5 | Complete User Schema Population | Complete non-null population of auth/login swap credentials, profile fields, notifications, and WebSocket chat profiles | M2 | ORIGINAL_REQUEST §R2 |
+| 6 | Structured JSON Dataset Export | Export exactly 200 fully populated user profiles to `data/mock_users_200.json` ready for database seeding and match testing | M3 | ORIGINAL_REQUEST §R3 |
+| 7 | Standalone Automated Verification Script | Executable verification script (`scripts/verify-mock-users.mjs`) asserting 200 count, zero nulls, narrative depth, and HTTP 200 R2 photo status, exiting 0 | M3, M4 | ORIGINAL_REQUEST §R4 |
 
 ## Milestones & Workstreams
 | # | Milestone Name | Scope & Exclusive File Boundaries | Dependencies | Status |
 |---|----------------|------------------------------------|--------------|--------|
-| M1 | 6-Layer Taxonomy & Persona RAG Domain Entities | `backend/src/domain/persona.rs`, `backend/src/domain/rag_chunks.rs` | none | DONE |
-| M2 | Dynamic LLM Extraction Pipeline & Dynamic Query Planner | `backend/src/infrastructure/persona.rs`, `backend/src/application/query_planner.rs`, `backend/src/domain/persona.rs` | M1 | IN_PROGRESS (Redesigning for Dynamic LLM Attributes) |
-| M3 | Hybrid RAG Reciprocal Engine & Ontological Matching | `backend/src/infrastructure/hybrid_rag.rs`, `backend/src/application/persona.rs`, `backend/src/presentation/http.rs` | M1, M2 | PLANNED |
-| M4 | Mobile Dynamic Attributes UI & Matches Screen | `mobile/src/screens/PersonaScreen.tsx`, `mobile/src/screens/PersonaMatchesScreen.tsx`, `mobile/src/lib/persona.ts` | M2, M3 (API contracts) | PLANNED |
-| M5 | Final Milestone: E2E Integration & Benchmark Hardening | Phase 1: 100% E2E test pass (Tiers 1-4). Phase 2: Adversarial coverage hardening (Tier 5). | M1-M4, TEST_READY | PLANNED |
-| E2E | E2E Testing Track | `scripts/synthetic-persona-generator.mjs`, `backend/tests/fixtures/synthetic_personas.rs`, `backend/tests/reciprocal_matching_benchmark.rs`, `e2e/two-prompt.spec.ts` | none (independent) | PLANNED |
+| M1 | Public Scraping & Cloudflare R2 Photo Pipeline | `scripts/lib/scraper.mjs`, `scripts/lib/r2-uploader.mjs`, `data/media/` | none | DONE |
+| M2 | Rich Persona & Multi-Aspect Prompt 1 Inference Engine | `scripts/lib/persona-generator.mjs`, `scripts/lib/schema-builder.mjs` | M1 | PLANNED |
+| M3 | Dataset Export & Automated Verification Script | `scripts/generate-mock-users.mjs`, `scripts/verify-mock-users.mjs`, `data/mock_users_200.json` | M1, M2 | PLANNED |
+| M4 | Final Milestone: Full Verification & Adversarial Hardening | Phase 1: 100% verification script execution & schema validation. Phase 2: Adversarial coverage hardening & forensic integrity audit. | M1, M2, M3 | PLANNED |
+| E2E | Dual-Track Test Suite | `scripts/tests/test_mock_dataset.mjs`, `scripts/verify-mock-users.mjs` | none | PLANNED |
 
 ## Interface Contracts
 
-### 1. Identity Onboarding & Profile API (Prompt 1: `POST /api/profile/identity`)
-- **Purpose**: One-time setup at user registration or profile edit. Extracts atomic SELF NODES and persists them into the RAG vector store.
-- **Request Body**:
-  ```json
+### 1. Mock User Profile JSON Schema (`data/mock_users_200.json`)
+```json
+[
   {
-    "user_id": "UUID string (optional if authenticated)",
-    "self_prompt": "String (min 20, max 6000 chars)"
-  }
-  ```
-- **Response Body**:
-  ```json
-  {
-    "user_id": "UUID",
-    "self_nodes": [
+    "user_id": "UUID-v4 string",
+    "phone": "+66812345678 (E.164 unique)",
+    "email": "firstname.lastname@example.com (unique)",
+    "password": "SecurePassword123! (plain for login swap testing)",
+    "password_hash": "$argon2id$... (Argon2id hash for direct db seed)",
+    "display_name": "Firstname L.",
+    "status": "Available / Looking for relationship",
+    "gender": "male | female",
+    "birth_date": "YYYY-MM-DD (age 18-120)",
+    "age": 28,
+    "country": "Thailand",
+    "education": "Chulalongkorn University / Bachelor of Science",
+    "occupation": "Software Engineer / Architect",
+    "hobbies": ["coffee brewing", "trail running", "analog photography"],
+    "preferences": "Looking for curious, empathetic partner who loves outdoor trips",
+    "photos": [
       {
-        "dimension": "lifestyle",
-        "label": "สัตว์เลี้ยง",
-        "value": "ทาสแมว เลี้ยงแมว 2 ตัว",
-        "evidence": "เลี้ยงแมว 2 ตัว รักสัตว์มาก",
-        "confidence": 0.95,
-        "ontology_path": "lifestyle/pets/cat",
-        "vibe_vector": [0.3, 0.8, 0.4, 0.6]
+        "id": "asset-uuid",
+        "url": "https://<MEDIA_CDN_BASE_URL>/public/profiles/<user_id>/<asset_id>/card.jpeg",
+        "position": 0,
+        "is_primary": true
       }
     ],
-    "status": "persisted_in_rag",
-    "chunks_stored": 4
-  }
-  ```
-
-### 2. Conversational Search & Matching API (Prompt 2: `POST /api/matches/search`)
-- **Purpose**: Unlimited interactive exploration. User prompts partner criteria; agent extracts PREFERENCE NODES, searches against candidates' persisted SELF NODES in RAG store.
-- **Request Body**:
-  ```json
-  {
-    "searcher_id": "UUID string",
-    "partner_prompt": "String (search criteria or chat message)",
-    "session_id": "UUID string (optional for multi-turn conversational exploration)",
-    "limit": 50
-  }
-  ```
-- **Response Body**:
-  ```json
-  {
-    "session_id": "UUID",
-    "follow_up_question": "String (probing question from agent e.g. ชอบคนดื่มเพื่อสังสรรค์ในระดับไหนคะ?)",
-    "extracted_preference_nodes": [
-      {
-        "dimension": "habit",
-        "label": "สูบบุหรี่",
-        "value": "ไม่สูบบุหรี่เด็ดขาด",
-        "evidence": "ขอคนไม่สูบบุหรี่เลยนะคะ",
-        "confidence": 1.0,
-        "filter_type": "DEALBREAKER",
-        "ontology_path": "health/habits/smoking_free",
-        "vibe_vector": null
-      }
-    ],
-    "matches": [
-      {
-        "candidate_id": "UUID",
-        "match_percent": 88.5,
-        "forward_percent": 90.0,
-        "reverse_percent": 87.0,
-        "tier": "strong_match",
-        "matched_node_pairs": [
+    "avatar_url": "https://<MEDIA_CDN_BASE_URL>/public/profiles/<user_id>/<asset_id>/card.jpeg",
+    "self_prompt": "First-person authentic multi-sentence narrative spanning 500-800 characters...",
+    "partner_prompt": "First-person partner criteria narrative...",
+    "persona": {
+      "schema_version": 3,
+      "self_profile": {
+        "display_name": "Firstname L.",
+        "age": 28,
+        "gender": "male",
+        "country": "Thailand",
+        "education": "...",
+        "occupation": "...",
+        "mbti": "INTJ",
+        "discovered_attributes": [
           {
-            "preference_node": "ทาสแมว",
-            "candidate_self_node": "เลี้ยงแมว 2 ตัว",
-            "evidence": "เลี้ยงแมว 2 ตัว รักสัตว์มาก",
-            "score": 0.95
+            "dimension": "lifestyle",
+            "label": "Coffee Culture",
+            "value": "Specialty pour-over enthusiast",
+            "evidence": "...",
+            "confidence": 0.95,
+            "filter_type": "DEALMAKER",
+            "ontology_path": "lifestyle/culinary/coffee"
           }
-        ]
+        ],
+        "traits": [...],
+        "schwartz_values": [...],
+        "lifestyle_aio": {...}
+      },
+      "partner_preferences": {
+        "discovered_attributes": [...],
+        "dealbreakers": [...],
+        "dealmakers": [...]
       }
-    ],
-    "you_might_also_like": [
-      {
-        "candidate_id": "UUID",
-        "match_percent": 62.0,
-        "tier": "also_like",
-        "bridging_mechanism": "Cultural Omnivore Bridge",
-        "matched_node_pairs": [...]
-      }
-    ]
+    },
+    "rag_chunks": {
+      "lifestyle_hobbies": "Contextualized text for aspect 1...",
+      "personality_values": "Contextualized text for aspect 2...",
+      "ideal_partner_criteria": "Contextualized text for aspect 3...",
+      "synthesized_persona_tags": "Contextualized text for aspect 4..."
+    },
+    "notifications": {
+      "push_token": "ExponentPushToken[...]",
+      "email_notifications": true,
+      "chat_notifications": true,
+      "match_notifications": true
+    },
+    "chat_profile": {
+      "is_online": false,
+      "last_seen_at": "ISO-8601 timestamp",
+      "conversation_enabled": true
+    }
   }
-  ```
+]
+```
 
-### 3. Legacy Backward-Compatible Endpoints (`POST /v2/persona/extract` & `POST /v2/matches`)
-- Retained for backward-compatibility with earlier integration tests and benchmark harnesses.
-        "components": [
-          {
-            "layer": "Layer 4: Cultural Capital",
-            "direction": "you_to_them",
-            "attribute": "social_beverage",
-            "desired": "Natural Wine",
-            "actual": "Craft Beer IPA",
-            "status": "related",
-            "score": 0.82,
-            "evidence": "Love visiting quiet craft taprooms on weekends"
-          }
-        ]
-      }
-    ],
-    "also_like": [
-      {
-        "id": "UUID",
-        "match_percent": 64.2,
-        "forward_percent": 68.0,
-        "reverse_percent": 61.0,
-        "tier": "also_like",
-        "bridging_mechanism": "Cultural Omnivore Bridge",
-        "reason": "คุณอาจชอบคนนี้ด้วย: เปิดพื้นที่ให้ความต่างเชิงวัฒนธรรม...",
-        "components": [...]
-      }
-    ]
-  }
-  ```
+### 2. Standalone Verification Contract (`scripts/verify-mock-users.mjs`)
+- **Invocation**: `node scripts/verify-mock-users.mjs [path_to_json]` (default `data/mock_users_200.json`)
+- **Assertions**:
+  1. Record count === 200.
+  2. Distinctness: 200 unique `user_id`, `phone`, `email`, and `avatar_url`.
+  3. Schema Completeness: zero `null` or `undefined` values across all required fields.
+  4. Prompt 1 Quality: `self_prompt` sentence count >= 3, length >= 200 chars, no banned template phrases.
+  5. Photo Accessibility: Asynchronous HTTP HEAD/GET against all 200 `avatar_url` endpoints returning HTTP 200 OK with `image/jpeg` content type.
+- **Exit Code**: `0` on 100% pass, non-zero on any failure.
 
 ## Code Layout
-- `backend/src/domain/`: Pure domain types (`persona.rs`, `rag_chunks.rs`, `entities.rs`, `error.rs`).
-- `backend/src/application/`: Ports and orchestration services (`persona.rs`, `query_planner.rs`, `service.rs`).
-- `backend/src/infrastructure/`: Concrete adapters (`hybrid_rag.rs`, `persona.rs`, `store.rs`, `adapters.rs`).
-- `backend/src/presentation/`: Presentation and routing (`http.rs`).
-- `mobile/src/`: React Native / Expo application screens (`screens/PersonaScreen.tsx`, `screens/PersonaMatchesScreen.tsx`).
-- `backend/tests/`: Integration tests and benchmarks (`two_prompt_flow.rs`, `rag_recall_benchmark.rs`, `reciprocal_matching_benchmark.rs`).
-- `e2e/`: Playwright end-to-end browser tests (`two-prompt.spec.ts`).
+- `scripts/`: Executable generation and verification scripts (`generate-mock-users.mjs`, `verify-mock-users.mjs`).
+- `scripts/lib/`: Modular scrapers, R2 uploaders, persona generators, and schema validators.
+- `data/`: Generated dataset output (`data/mock_users_200.json`).
+- `data/media/`: Local storage of scraped high-res human photos.

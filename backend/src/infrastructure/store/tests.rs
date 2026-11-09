@@ -1,0 +1,358 @@
+use super::*;
+use crate::domain::{
+    entities::{NotificationItem, OutboxEvent},
+    rag_chunks::{ChunkAspect, HardFilterMetadata, ProfileChunk},
+};
+use uuid::Uuid;
+
+use serde_json::json;
+
+#[tokio::test]
+async fn uniqueness_and_compare_swap_are_database_atomic() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let pending = json!({"status":"pending"});
+    assert!(store
+        .create("interest", "a:b", "a", "b", pending.clone())
+        .await
+        .unwrap());
+    assert!(!store
+        .create("interest", "a:b", "a", "b", pending.clone())
+        .await
+        .unwrap());
+    assert!(store
+        .replace_if(
+            "interest",
+            "a:b",
+            pending.clone(),
+            json!({"status":"accepted"})
+        )
+        .await
+        .unwrap());
+    assert!(!store
+        .replace_if("interest", "a:b", pending, json!({"status":"rejected"}))
+        .await
+        .unwrap());
+    assert_eq!(
+        store.get("interest", "a:b").await.unwrap(),
+        Some(json!({"status":"accepted"}))
+    );
+    assert_eq!(store.list("interest", Some("a")).await.unwrap().len(), 1);
+    assert!(store.list("interest", Some("b")).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_user_persistence_by_phone() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let phone = "+66891234567";
+    let display_name = "Test User";
+
+    let not_found = store.find_user_by_phone(phone).await.unwrap();
+    assert!(not_found.is_none());
+
+    let created = store
+        .create_user_with_phone(phone, display_name)
+        .await
+        .unwrap();
+    assert_eq!(created.phone, phone);
+
+    let found = store.find_user_by_phone(phone).await.unwrap();
+    assert!(found.is_some());
+    let found_user = found.unwrap();
+    assert_eq!(found_user.id, created.id);
+    assert_eq!(found_user.phone, phone);
+
+    let by_id = store.find_user_by_id(created.id).await.unwrap();
+    assert!(by_id.is_some());
+    assert_eq!(by_id.unwrap().phone, phone);
+}
+
+#[tokio::test]
+async fn test_notification_persistence_and_read_tracking() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let user = store
+        .create_user_with_phone("+66811112222", "Alice")
+        .await
+        .unwrap();
+
+    let notif1 = NotificationItem::new(user.id, "Title 1", "Body 1");
+    let notif2 = NotificationItem::new(user.id, "Title 2", "Body 2");
+
+    store.create_notification(&notif1).await.unwrap();
+    store.create_notification(&notif2).await.unwrap();
+
+    let list = store.get_notifications(user.id, None, 10).await.unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list.iter().all(|n| n.user_id == user.id && !n.is_read()));
+
+    // Mark notif1 as read
+    store
+        .mark_notifications_read(user.id, &[notif1.id])
+        .await
+        .unwrap();
+
+    let list_after = store.get_notifications(user.id, None, 10).await.unwrap();
+    let read_item = list_after.iter().find(|n| n.id == notif1.id).unwrap();
+    assert!(read_item.is_read());
+    let unread_item = list_after.iter().find(|n| n.id == notif2.id).unwrap();
+    assert!(!unread_item.is_read());
+}
+
+#[tokio::test]
+async fn test_outbox_events_lifecycle() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let agg_id = Uuid::new_v4();
+    let event = OutboxEvent::new(
+        "interest",
+        agg_id,
+        "interest.created",
+        json!({"sender_id": "u1", "recipient_id": "u2"}),
+    );
+
+    store.insert_outbox_event(&event).await.unwrap();
+
+    let pending = store.fetch_unprocessed_outbox_events(10).await.unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].id, event.id);
+    assert_eq!(pending[0].event_type, "interest.created");
+    assert!(!pending[0].is_processed());
+
+    // Mark processed
+    store.mark_outbox_event_processed(event.id).await.unwrap();
+
+    let pending_after = store.fetch_unprocessed_outbox_events(10).await.unwrap();
+    assert!(pending_after.is_empty());
+}
+
+#[tokio::test]
+async fn test_save_notification_with_outbox_transactional() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let user = store
+        .create_user_with_phone("+66833334444", "Bob")
+        .await
+        .unwrap();
+
+    let notif = NotificationItem::new(user.id, "Match Accepted", "You matched with Bob!");
+    let outbox = OutboxEvent::new(
+        "match",
+        user.id,
+        "match.accepted",
+        json!({"user_id": user.id}),
+    );
+
+    store
+        .save_notification_with_outbox(&notif, &outbox)
+        .await
+        .unwrap();
+
+    let notifs = store.get_notifications(user.id, None, 10).await.unwrap();
+    assert_eq!(notifs.len(), 1);
+    assert_eq!(notifs[0].id, notif.id);
+
+    let outbox_events = store.fetch_unprocessed_outbox_events(10).await.unwrap();
+    assert_eq!(outbox_events.len(), 1);
+    assert_eq!(outbox_events[0].id, outbox.id);
+}
+
+#[tokio::test]
+async fn test_profile_chunks_crud_lifecycle() {
+    use crate::domain::rag_chunks::{
+        decompose_user_profile, Gender, HabitStatus, HardFilterMetadata, Intent, UserProfileInput,
+    };
+
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let user_id = "user_test_999";
+
+    let input = UserProfileInput {
+        user_id: user_id.into(),
+        display_name: "Ploy".into(),
+        age: 24,
+        gender: Gender::Female,
+        location: "Bangkok".into(),
+        lifestyle_hobbies: "ชอบไปคาเฟ่ ถ่ายรูปกล้องฟิล์ม เล่นโยคะ #cafehopping #yoga".into(),
+        personality_values: "Introverted ใจเย็น รักความสงบ ชอบอ่านหนังสือในห้อง".into(),
+        ideal_partner_criteria: "ผู้ชายอายุ 24-30 ไม่สูบบุหรี่ รักสัตว์ คุยรู้เรื่อง".into(),
+        tags: vec![
+            "#cafehopping".into(),
+            "#yoga".into(),
+            "#ทาสแมว".into(),
+            "#introvert".into(),
+        ],
+        metadata: HardFilterMetadata {
+            target_gender: Some(Gender::Male),
+            min_age: Some(24),
+            max_age: Some(30),
+            location: Some("Bangkok".into()),
+            intent: Some(Intent::SeriousRelationship),
+            smoking: Some(HabitStatus::Never),
+            drinking: Some(HabitStatus::Socially),
+            ..Default::default()
+        },
+    };
+
+    let chunks = decompose_user_profile(&input);
+    assert_eq!(chunks.len(), 4);
+
+    // Batch save chunks
+    store.save_profile_chunks(&chunks).await.unwrap();
+
+    // Count chunks
+    let total = store.count_profile_chunks().await.unwrap();
+    assert_eq!(total, 4);
+
+    // Fetch all chunks for user
+    let user_chunks = store.get_profile_chunks_by_user(user_id).await.unwrap();
+    assert_eq!(user_chunks.len(), 4);
+
+    // Fetch by single chunk_id
+    let lifestyle_id = format!("{user_id}_lifestyle");
+    let fetched = store.get_profile_chunk(&lifestyle_id).await.unwrap();
+    assert!(fetched.is_some());
+    let chunk = fetched.unwrap();
+    assert_eq!(chunk.aspect, ChunkAspect::LifestyleHobbies);
+    assert_eq!(chunk.user_id, user_id);
+    assert!(chunk.hashtags.contains(&"#cafehopping".to_string()));
+    assert_eq!(chunk.metadata.target_gender, Some(Gender::Male));
+
+    // Fetch by aspect
+    let by_aspect = store
+        .get_profile_chunk_by_aspect(user_id, ChunkAspect::IdealPartnerCriteria)
+        .await
+        .unwrap();
+    assert!(by_aspect.is_some());
+    assert_eq!(by_aspect.unwrap().aspect, ChunkAspect::IdealPartnerCriteria);
+
+    // Fetch chunks by aspect across users
+    let aspect_chunks = store
+        .get_chunks_by_aspect(ChunkAspect::PersonalityValues, 10)
+        .await
+        .unwrap();
+    assert_eq!(aspect_chunks.len(), 1);
+    assert_eq!(aspect_chunks[0].user_id, user_id);
+
+    // Find by hashtags
+    let tag_matches = store
+        .find_chunks_by_hashtags(&["#cafehopping".into()], 10)
+        .await
+        .unwrap();
+    assert!(!tag_matches.is_empty());
+    assert!(tag_matches
+        .iter()
+        .any(|c| c.hashtags.contains(&"#cafehopping".to_string())));
+
+    // Find with filters
+    let filtered = store
+        .find_chunks_with_filters(
+            Some(ChunkAspect::LifestyleHobbies),
+            Some("Male"),
+            Some(20),
+            Some(35),
+            Some("Bangkok"),
+            10,
+        )
+        .await
+        .unwrap();
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[0].chunk_id, lifestyle_id);
+
+    // Delete chunks for user
+    let deleted = store.delete_profile_chunks_by_user(user_id).await.unwrap();
+    assert_eq!(deleted, 4);
+
+    // Verify count is 0
+    let remaining = store.count_profile_chunks().await.unwrap();
+    assert_eq!(remaining, 0);
+}
+
+#[tokio::test]
+async fn test_profile_chunk_upsert_behavior() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+
+    let chunk_v1 = ProfileChunk {
+        chunk_id: "u1_lifestyle".into(),
+        user_id: "u1".into(),
+        aspect: ChunkAspect::LifestyleHobbies,
+        contextual_text: "Original text".into(),
+        raw_text: "Original raw".into(),
+        hashtags: vec!["#coffee".into()],
+        metadata: HardFilterMetadata::default(),
+        embedding: None,
+    };
+
+    store.save_profile_chunk(&chunk_v1).await.unwrap();
+    assert_eq!(store.count_profile_chunks().await.unwrap(), 1);
+
+    // Save again with same ID and modified content
+    let chunk_v2 = ProfileChunk {
+        chunk_id: "u1_lifestyle".into(),
+        user_id: "u1".into(),
+        aspect: ChunkAspect::LifestyleHobbies,
+        contextual_text: "Updated text".into(),
+        raw_text: "Updated raw".into(),
+        hashtags: vec!["#coffee".into(), "#espresso".into()],
+        metadata: HardFilterMetadata::default(),
+        embedding: None,
+    };
+
+    store.save_profile_chunk(&chunk_v2).await.unwrap();
+    // Should not duplicate rows
+    assert_eq!(store.count_profile_chunks().await.unwrap(), 1);
+
+    let fetched = store
+        .get_profile_chunk("u1_lifestyle")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(fetched.raw_text, "Updated raw");
+    assert_eq!(fetched.hashtags.len(), 2);
+}
+
+#[tokio::test]
+async fn test_profile_chunk_embedding_persistence() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+
+    let embedding = vec![0.123f32, -0.456f32, 0.789f32];
+    let chunk = ProfileChunk {
+        chunk_id: "u2_personality".into(),
+        user_id: "u2".into(),
+        aspect: ChunkAspect::PersonalityValues,
+        contextual_text: "Text with embedding".into(),
+        raw_text: "Raw text".into(),
+        hashtags: vec![],
+        metadata: HardFilterMetadata::default(),
+        embedding: Some(embedding.clone()),
+    };
+
+    store.save_profile_chunk(&chunk).await.unwrap();
+
+    let fetched = store
+        .get_profile_chunk("u2_personality")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(fetched.embedding.is_some());
+    let read_emb = fetched.embedding.unwrap();
+    assert_eq!(read_emb.len(), 3);
+    assert!((read_emb[0] - 0.123).abs() < 1e-5);
+    assert!((read_emb[1] - (-0.456)).abs() < 1e-5);
+    assert!((read_emb[2] - 0.789).abs() < 1e-5);
+
+    // Save with None
+    let chunk_none = ProfileChunk {
+        chunk_id: "u3_criteria".into(),
+        user_id: "u3".into(),
+        aspect: ChunkAspect::IdealPartnerCriteria,
+        contextual_text: "No embedding".into(),
+        raw_text: "Raw".into(),
+        hashtags: vec![],
+        metadata: HardFilterMetadata::default(),
+        embedding: None,
+    };
+
+    store.save_profile_chunk(&chunk_none).await.unwrap();
+    let fetched_none = store
+        .get_profile_chunk("u3_criteria")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(fetched_none.embedding.is_none());
+}

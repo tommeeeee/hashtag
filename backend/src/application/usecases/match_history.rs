@@ -35,6 +35,10 @@ impl Language {
     }
 }
 
+#[tracing::instrument(
+    skip(service, token),
+    fields(user_id = tracing::field::Empty, lang = lang.unwrap_or("en"), limit)
+)]
 pub async fn history(
     service: &PersonaServices,
     token: Option<&str>,
@@ -43,6 +47,7 @@ pub async fn history(
 ) -> Result<Value, AppError> {
     let language = Language::parse(lang)?;
     let uid = user(service.repository.as_ref(), token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     let limit = limit.unwrap_or(50).clamp(1, 100);
     let impressions = service.history.list_latest(&uid, limit).await?;
     let items = impressions
@@ -79,6 +84,10 @@ pub async fn history(
     }))
 }
 
+#[tracing::instrument(
+    skip(service, token),
+    fields(user_id = tracing::field::Empty, lang = lang.unwrap_or("en"))
+)]
 pub async fn insights(
     service: &PersonaServices,
     token: Option<&str>,
@@ -86,6 +95,7 @@ pub async fn insights(
 ) -> Result<Value, AppError> {
     let language = Language::parse(lang)?;
     let uid = user(service.repository.as_ref(), token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     let now = Utc::now();
     let (week_start, week_end) = utc_week(now);
     let impressions = service

@@ -1,0 +1,231 @@
+//! Atomic dual-vector persona persistence adapter for SQLite and PostgreSQL/pgvector.
+use super::{unavailable, validate_vector, DIM};
+use crate::domain::persona::{apply_identity_policy, ProfileIdentity};
+use crate::{
+    application::services::persona::PersonaIndex,
+    domain::error::{AppError, ErrorKind},
+    infrastructure::store::Store,
+};
+use async_trait::async_trait;
+use sea_orm::{ConnectionTrait, DatabaseBackend, Statement, TransactionTrait};
+use serde_json::Value;
+use std::sync::Arc;
+use tokio::sync::OnceCell;
+
+#[derive(Clone)]
+pub struct PersonaStore {
+    store: Store,
+    initialized: Arc<OnceCell<()>>,
+}
+impl PersonaStore {
+    pub fn new(store: Store) -> Self {
+        Self {
+            store,
+            initialized: Arc::new(OnceCell::new()),
+        }
+    }
+    pub async fn ensure_schema(&self) -> Result<(), AppError> {
+        self.initialized.get_or_try_init(||async {
+   let pg=self.store.db.get_database_backend()==DatabaseBackend::Postgres;
+   let vector_type=if pg{"vector(1536)"}else{"TEXT"};
+   if pg{self.execute("CREATE EXTENSION IF NOT EXISTS vector",vec![]).await?;}
+   self.execute(&format!("CREATE TABLE IF NOT EXISTS persona_profiles(owner TEXT PRIMARY KEY,data TEXT NOT NULL,self_embedding {vector_type} NOT NULL,preference_embedding {vector_type} NOT NULL,embedding_model TEXT NOT NULL)"),vec![]).await?;
+   self.execute("CREATE INDEX IF NOT EXISTS idx_persona_profiles_model ON persona_profiles(embedding_model)",vec![]).await?;
+   if pg{self.execute("CREATE INDEX IF NOT EXISTS persona_self_hnsw ON persona_profiles USING hnsw(self_embedding vector_cosine_ops)",vec![]).await?;self.execute("CREATE INDEX IF NOT EXISTS persona_preference_hnsw ON persona_profiles USING hnsw(preference_embedding vector_cosine_ops)",vec![]).await?;}
+   Ok::<(),AppError>(())
+  }).await?;
+        Ok(())
+    }
+    async fn execute(&self, sql: &str, values: Vec<sea_orm::Value>) -> Result<(), AppError> {
+        self.store
+            .db
+            .execute(Statement::from_sql_and_values(
+                self.store.db.get_database_backend(),
+                sql,
+                values,
+            ))
+            .await
+            .map_err(|e| {
+                tracing::error!(error=%e,"persona persistence failed");
+                AppError(ErrorKind::Internal, "Persona persistence failed".into())
+            })?;
+        Ok(())
+    }
+}
+#[async_trait]
+impl PersonaIndex for PersonaStore {
+    async fn publish(
+        &self,
+        owner: &str,
+        record: &Value,
+        self_vector: &[f32],
+        preference_vector: &[f32],
+    ) -> Result<(), AppError> {
+        self.ensure_schema().await?;
+        validate_vector(self_vector, DIM)?;
+        validate_vector(preference_vector, DIM)?;
+        let a = serde_json::to_string(self_vector).map_err(|_| unavailable("Invalid embedding"))?;
+        let b = serde_json::to_string(preference_vector)
+            .map_err(|_| unavailable("Invalid embedding"))?;
+        let pg = self.store.db.get_database_backend() == DatabaseBackend::Postgres;
+        let sql = if pg {
+            "INSERT INTO persona_profiles(owner,data,self_embedding,preference_embedding,embedding_model) VALUES($1,$2,$3::vector,$4::vector,$5) ON CONFLICT(owner) DO UPDATE SET data=EXCLUDED.data,self_embedding=EXCLUDED.self_embedding,preference_embedding=EXCLUDED.preference_embedding,embedding_model=EXCLUDED.embedding_model WHERE persona_profiles.data=$6"
+        } else {
+            "INSERT INTO persona_profiles(owner,data,self_embedding,preference_embedding,embedding_model) VALUES(?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET data=excluded.data,self_embedding=excluded.self_embedding,preference_embedding=excluded.preference_embedding,embedding_model=excluded.embedding_model WHERE persona_profiles.data=?"
+        };
+        let model = record["embedding_model"]
+            .as_str()
+            .unwrap_or("unknown")
+            .to_owned();
+        let tx = self
+            .store
+            .db
+            .begin()
+            .await
+            .map_err(|_| unavailable("Cannot begin persona publication"))?;
+        let previous_row = tx
+            .query_one(Statement::from_sql_and_values(
+                self.store.db.get_database_backend(),
+                if pg {
+                    "SELECT data FROM persona_profiles WHERE owner=$1 FOR UPDATE"
+                } else {
+                    "SELECT data FROM persona_profiles WHERE owner=?"
+                },
+                vec![owner.to_owned().into()],
+            ))
+            .await
+            .map_err(|_| unavailable("Cannot lock profile identity"))?;
+        let previous_data: Option<String> = previous_row
+            .map(|row| row.try_get("", "data"))
+            .transpose()
+            .map_err(|_| unavailable("Invalid profile identity record"))?;
+        let previous: Option<Value> = previous_data
+            .as_ref()
+            .map(|data| serde_json::from_str(data))
+            .transpose()
+            .map_err(|_| unavailable("Invalid profile identity record"))?;
+        let old_identity = previous.as_ref().map(ProfileIdentity::from_record);
+        let proposed = ProfileIdentity::from_record(record);
+        let identity = apply_identity_policy(old_identity.as_ref(), &proposed)
+            .map_err(|message| AppError(ErrorKind::Conflict, message))?;
+        let mut record = record.clone();
+        record["identity"] =
+            serde_json::to_value(identity).map_err(|_| unavailable("Invalid profile identity"))?;
+        let write = tx
+            .execute(Statement::from_sql_and_values(
+                self.store.db.get_database_backend(),
+                sql,
+                vec![
+                    owner.to_owned().into(),
+                    record.to_string().into(),
+                    a.into(),
+                    b.into(),
+                    model.into(),
+                    previous_data.into(),
+                ],
+            ))
+            .await
+            .map_err(|e| {
+                tracing::error!(error=%e,"atomic persona publication failed");
+                unavailable("Cannot publish persona")
+            })?;
+        if write.rows_affected() != 1 {
+            return Err(AppError(
+                ErrorKind::Conflict,
+                "Profile changed concurrently; reload before saving".into(),
+            ));
+        }
+        // The record lookup is used by social authorization; publish it in the SAME transaction.
+        tx.execute(Statement::from_sql_and_values(self.store.db.get_database_backend(),"INSERT INTO records(kind,id,owner,peer,data) VALUES('persona', $1,$1,'',$2) ON CONFLICT(kind,id) DO UPDATE SET data=excluded.data",vec![owner.to_owned().into(),record.to_string().into()])).await.map_err(|_|unavailable("Cannot publish persona lookup"))?;
+        tx.commit()
+            .await
+            .map_err(|_| unavailable("Cannot commit persona publication"))?;
+        Ok(())
+    }
+    async fn get(&self, owner: &str) -> Result<Option<Value>, AppError> {
+        self.ensure_schema().await?;
+        let row = self
+            .store
+            .db
+            .query_one(Statement::from_sql_and_values(
+                self.store.db.get_database_backend(),
+                "SELECT data FROM persona_profiles WHERE owner=$1",
+                vec![owner.to_owned().into()],
+            ))
+            .await
+            .map_err(|_| unavailable("Cannot read persona"))?;
+        row.map(|r| {
+            let s: String = r
+                .try_get("", "data")
+                .map_err(|_| unavailable("Invalid stored persona"))?;
+            serde_json::from_str(&s).map_err(|_| unavailable("Invalid stored persona"))
+        })
+        .transpose()
+    }
+    async fn retrieve(
+        &self,
+        owner: &str,
+        _self_vector: &[f32],
+        preference_vector: &[f32],
+    ) -> Result<Vec<(String, Value)>, AppError> {
+        self.ensure_schema().await?;
+        let pg = self.store.db.get_database_backend() == DatabaseBackend::Postgres;
+        let rows = if pg {
+            // Both directions use independent indexed nearest-neighbor retrieval. Blocks and model
+            // version exclusion occur BEFORE each ANN limit; final hard eligibility is domain-owned.
+            let preference_override = if preference_vector.is_empty() {
+                None
+            } else {
+                validate_vector(preference_vector, DIM)?;
+                Some(
+                    serde_json::to_string(preference_vector)
+                        .map_err(|_| unavailable("Invalid search vector"))?,
+                )
+            };
+            let sql = r#"WITH viewer AS (SELECT self_embedding,COALESCE($2::vector,preference_embedding) AS preference_embedding,embedding_model FROM persona_profiles WHERE owner=$1), eligible AS NOT MATERIALIZED (SELECT p.* FROM persona_profiles p,viewer v WHERE p.owner<>$1 AND p.embedding_model=v.embedding_model AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1)))), forward AS (SELECT p.owner FROM eligible p ORDER BY p.self_embedding <=> (SELECT preference_embedding FROM viewer) LIMIT 150), reverse AS (SELECT p.owner FROM eligible p ORDER BY p.preference_embedding <=> (SELECT self_embedding FROM viewer) LIMIT 150) SELECT p.owner,p.data FROM persona_profiles p JOIN (SELECT owner FROM forward UNION SELECT owner FROM reverse) c ON c.owner=p.owner"#;
+            self.store
+                .db
+                .query_all(Statement::from_sql_and_values(
+                    DatabaseBackend::Postgres,
+                    sql,
+                    vec![owner.to_owned().into(), preference_override.into()],
+                ))
+                .await
+                .map_err(|e| {
+                    tracing::error!(error=%e,"dual vector retrieval failed");
+                    unavailable("Dual vector retrieval failed")
+                })?
+        } else {
+            let sql="SELECT p.owner,p.data FROM persona_profiles p WHERE p.owner<>$1 AND p.embedding_model=(SELECT embedding_model FROM persona_profiles WHERE owner=$1) AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1))) ORDER BY p.owner LIMIT 501";
+            self.store
+                .db
+                .query_all(Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    sql,
+                    vec![owner.to_owned().into()],
+                ))
+                .await
+                .map_err(|_| unavailable("Demo persona retrieval failed"))?
+        };
+        if !pg && rows.len() > 500 {
+            return Err(unavailable(
+                "SQLite demo is limited to 500 candidate personas; use PostgreSQL",
+            ));
+        }
+        rows.into_iter()
+            .map(|row| {
+                let id: String = row
+                    .try_get("", "owner")
+                    .map_err(|_| unavailable("Invalid candidate"))?;
+                let data: String = row
+                    .try_get("", "data")
+                    .map_err(|_| unavailable("Invalid candidate"))?;
+                Ok((
+                    id,
+                    serde_json::from_str(&data)
+                        .map_err(|_| unavailable("Invalid candidate persona"))?,
+                ))
+            })
+            .collect()
+    }
+}

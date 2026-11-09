@@ -1,0 +1,13 @@
+# Real persona LLM/embeddings with local databases and development-only OTP.
+# Run with --env-file .env; provider credentials stay outside source control.
+services:
+  backend:
+    environment:
+      DEMO_MODE: "true"
+      BIND_ADDR: 0.0.0.0:8080
+      PERSONA_AI_MODE: provider
+      DATABASE_URL: postgres://hastag:hastag_dev_pass@db:5432/hastag
+      VECTOR_DATABASE_URL: postgres://hastag_vec:hastag_vec_pass@vector-db:5432/hastag_vectors
+      EMBEDDING_DIMENSIONS: "1536"
+      MAX_CONCURRENT_AI_REQUESTS: "4"
+      CORS_ORIGINS: http://localhost:8081,http://127.0.0.1:8081

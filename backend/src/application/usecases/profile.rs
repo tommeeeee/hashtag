@@ -11,15 +11,22 @@ use crate::domain::{
 use chrono::Utc;
 use serde_json::{json, Value};
 
+#[tracing::instrument(skip(service, token), fields(user_id = tracing::field::Empty))]
 pub async fn profile_get(service: &Services, token: Option<&str>) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     store.get("profile", &uid).await?.ok_or_else(missing)
 }
 
+#[tracing::instrument(
+    skip(service, token, p),
+    fields(user_id = tracing::field::Empty, reindex = tracing::field::Empty)
+)]
 pub async fn profile_put(service: &Services, token: Option<&str>, mut p: Profile) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     p.validate(Utc::now().date_naive())?;
     p.id = uid.clone();
 
@@ -44,8 +51,10 @@ pub async fn profile_put(service: &Services, token: Option<&str>, mut p: Profile
     }
 
     if should_reindex {
+        tracing::Span::current().record("reindex", true);
         service.matcher.index_profile(&p).await?;
     } else {
+        tracing::Span::current().record("reindex", false);
         tracing::info!(
             profile_id = %uid,
             fingerprint = %new_fingerprint,
@@ -61,13 +70,13 @@ pub async fn profile_put(service: &Services, token: Option<&str>, mut p: Profile
     Ok(value)
 }
 
-/// Bridge consent/chat to reviewed prompt profiles without manufacturing required form fields.
-pub(crate) async fn social_profile(
-    service: &Services,
+/// Format a social profile from preloaded `persona` or `profile` records (used by single and batch lookups).
+pub(crate) fn format_social_profile(
     uid: &str,
+    persona_rec: Option<&Value>,
+    profile_rec: Option<&Value>,
 ) -> Result<Option<Value>, AppError> {
-    let repo = service.repository.as_ref();
-    if let Some(record) = repo.get("persona", uid).await? {
+    if let Some(record) = persona_rec {
         let persona: crate::domain::persona::Persona =
             serde_json::from_value(record["persona"].clone())
                 .map_err(|_| invalid("Invalid reviewed persona"))?;
@@ -80,12 +89,79 @@ pub(crate) async fn social_profile(
             "hobbies":p.traits.into_iter().map(|t|t.value).collect::<Vec<_>>()
         })));
     }
-    if let Some(profile) = repo.get("profile", uid).await? {
-        let p: Profile =
-            serde_json::from_value(profile).map_err(|_| invalid("Invalid stored profile"))?;
+    if let Some(profile) = profile_rec {
+        let p: Profile = serde_json::from_value(profile.clone())
+            .map_err(|_| invalid("Invalid stored profile"))?;
         return serde_json::to_value(Candidate::from(&p))
             .map(Some)
             .map_err(|_| invalid("Invalid public profile"));
     }
     Ok(None)
+}
+
+/// Bridge consent/chat to reviewed prompt profiles without manufacturing required form fields.
+pub(crate) async fn social_profile(
+    service: &Services,
+    uid: &str,
+) -> Result<Option<Value>, AppError> {
+    let repo = service.repository.as_ref();
+    if let Some(record) = repo.get("persona", uid).await? {
+        return format_social_profile(uid, Some(&record), None);
+    }
+    if let Some(profile) = repo.get("profile", uid).await? {
+        return format_social_profile(uid, None, Some(&profile));
+    }
+    Ok(None)
+}
+
+#[derive(serde::Deserialize)]
+pub struct BirthChartImageInput {
+    pub image_base64: String,
+    pub birth_date: Option<String>,
+    pub file_name: Option<String>,
+}
+
+/// Chart interpretation and profile persistence belong to the application layer.
+#[tracing::instrument(
+    skip(service, token, input),
+    fields(user_id = tracing::field::Empty, image_base64_bytes = input.image_base64.len())
+)]
+pub async fn interpret_birth_chart(
+    service: &Services,
+    token: Option<&str>,
+    input: BirthChartImageInput,
+) -> AppResult {
+    let uid = user(service.repository.as_ref(), token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    let existing = service.repository.get("profile", &uid).await?;
+    let birth_date = input.birth_date.or_else(|| {
+        existing
+            .as_ref()
+            .and_then(|p| p["birth_date"].as_str().map(str::to_owned))
+    });
+    let interpreter = service.birth_chart.as_ref().ok_or_else(|| {
+        AppError(
+            crate::domain::error::ErrorKind::Unavailable,
+            "Birth chart interpretation is not configured".into(),
+        )
+    })?;
+    let reading = interpreter
+        .interpret(
+            &input.image_base64,
+            birth_date.as_deref(),
+            input.file_name.as_deref(),
+        )
+        .await?;
+    if let Some(mut profile) = existing {
+        if let Some(object) = profile.as_object_mut() {
+            object.insert("birth_chart".into(), json!(reading.summary_text));
+        }
+        service
+            .repository
+            .put("profile", &uid, &uid, "", profile)
+            .await?;
+    }
+    Ok(
+        json!({"status": "interpreted", "interpretation": reading, "birth_chart": reading.summary_text}),
+    )
 }

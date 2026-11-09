@@ -1,12 +1,12 @@
 //! Social use cases: interests, conversations, messages, and blocks.
 
-use super::super::ports::Repository;
+use super::super::ports::{MessageCursor, Repository};
 use super::super::services::{
     support::{blocked, denied, id, invalid, missing, str_to_uuid, user},
     AppResult, Services,
 };
 use super::notifications::record_notification_and_outbox;
-use super::profile::social_profile;
+use super::profile::{format_social_profile, social_profile};
 use crate::domain::{
     entities::{Interest, NotificationItem, OutboxEvent},
     error::{AppError, ErrorKind},
@@ -14,12 +14,17 @@ use crate::domain::{
 use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Deserialize)]
 pub struct Recipient {
     pub recipient_id: String,
 }
 
+#[tracing::instrument(
+    skip(service, token, input),
+    fields(user_id = tracing::field::Empty, recipient_id = %input.recipient_id)
+)]
 pub async fn interest_create(
     service: &Services,
     token: Option<&str>,
@@ -27,6 +32,7 @@ pub async fn interest_create(
 ) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     if uid == input.recipient_id || blocked(store, &uid, &input.recipient_id).await? {
         return Err(denied());
     }
@@ -101,6 +107,7 @@ pub async fn interest_create(
 
     // 4. Transactionally commit notification and outbox event
     record_notification_and_outbox(store, &notif_item, &outbox_event).await?;
+    tracing::info!(interest_id = %interest_id, "Interest created");
 
     // 5. Fanout realtime message if configured
     if let Some(ref rt) = service.realtime {
@@ -110,8 +117,9 @@ pub async fn interest_create(
             "event": "interest.created",
             "event_type": "interest.created",
             "kind": "interest",
-            "id": notif_item.id,
+            "id": format!("{interest_id}:interest"),
             "interest_id": interest_id,
+            "actor_name": sender_name,
             "actor_id": uid,
             "sender_id": uid,
             "recipient_id": input.recipient_id,
@@ -138,19 +146,81 @@ fn notification_value(interest: &str, kind: &str, actor: &str) -> Value {
     })
 }
 
+async fn blocked_peers_set(store: &dyn Repository, uid: &str) -> Result<HashSet<String>, AppError> {
+    let mut set = HashSet::new();
+    for record in store.participant_records("block", uid).await? {
+        for key in ["user_id", "blocked_id", "owner", "peer"] {
+            if let Some(peer) = record[key].as_str() {
+                if peer != uid {
+                    set.insert(peer.to_owned());
+                }
+            }
+        }
+    }
+    Ok(set)
+}
+
+async fn batch_social_profiles(
+    store: &dyn Repository,
+    uids: &[String],
+) -> Result<HashMap<String, Value>, AppError> {
+    if uids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let personas = store.get_many("persona", uids).await?;
+    let missing_uids: Vec<String> = uids
+        .iter()
+        .filter(|id| !personas.contains_key(*id))
+        .cloned()
+        .collect();
+    let profiles = if missing_uids.is_empty() {
+        HashMap::new()
+    } else {
+        store.get_many("profile", &missing_uids).await?
+    };
+    let mut resolved = HashMap::with_capacity(uids.len());
+    for id in uids {
+        if let Some(val) = format_social_profile(id, personas.get(id), profiles.get(id))? {
+            resolved.insert(id.clone(), val);
+        }
+    }
+    Ok(resolved)
+}
+
+#[tracing::instrument(skip(service, token), fields(user_id = tracing::field::Empty))]
 pub async fn interests(service: &Services, token: Option<&str>) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
-    let mut output = vec![];
-    for mut i in store.participant_records("interest", &uid).await? {
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    let records = store.participant_records("interest", &uid).await?;
+    let blocked_peers = blocked_peers_set(store, &uid).await?;
+
+    let mut eligible = Vec::with_capacity(records.len());
+    let mut participant_ids = HashSet::new();
+    for i in records {
         let a = i["sender_id"].as_str().unwrap_or("");
         let b = i["recipient_id"].as_str().unwrap_or("");
-        if (a == uid || b == uid) && !blocked(store, a, b).await? {
-            if let Some(profile) = social_profile(service, a).await? {
-                i["sender_profile"] = profile;
-            }
-            output.push(i);
+        let peer = if a == uid { b } else { a };
+        if (a == uid || b == uid) && !blocked_peers.contains(peer) {
+            participant_ids.insert(a.to_owned());
+            participant_ids.insert(b.to_owned());
+            eligible.push(i);
         }
+    }
+
+    let profiles =
+        batch_social_profiles(store, &participant_ids.into_iter().collect::<Vec<_>>()).await?;
+    let mut output = Vec::with_capacity(eligible.len());
+    for mut i in eligible {
+        for (id_key, profile_key) in [
+            ("sender_id", "sender_profile"),
+            ("recipient_id", "recipient_profile"),
+        ] {
+            if let Some(profile) = i[id_key].as_str().and_then(|id| profiles.get(id)) {
+                i[profile_key] = profile.clone();
+            }
+        }
+        output.push(i);
     }
     Ok(json!({"interests":output}))
 }
@@ -160,6 +230,10 @@ pub struct Respond {
     pub accept: bool,
 }
 
+#[tracing::instrument(
+    skip(service, token, input),
+    fields(user_id = tracing::field::Empty, interest_id = %iid, accept = input.accept)
+)]
 pub async fn interest_respond(
     service: &Services,
     token: Option<&str>,
@@ -168,6 +242,7 @@ pub async fn interest_respond(
 ) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     let existing = store.get("interest", &iid).await?.ok_or_else(missing)?;
     let interest: Interest =
         serde_json::from_value(existing.clone()).map_err(|_| invalid("Invalid interest"))?;
@@ -183,6 +258,7 @@ pub async fn interest_respond(
     let status_str = if input.accept { "accepted" } else { "rejected" };
     let mut next = existing.clone();
     next["status"] = json!(status_str);
+    next["responded_at"] = json!(Utc::now().to_rfc3339());
 
     // 1. Transactionally transition interest
     if !store
@@ -203,19 +279,16 @@ pub async fn interest_respond(
             "Interest was already answered".into(),
         ));
     }
+    tracing::info!(status = status_str, "Interest responded");
 
     if input.accept {
-        let responder_profile = store.get("profile", &uid).await.ok().flatten();
+        let responder_profile = social_profile(service, &uid).await?;
         let responder_name = responder_profile
             .as_ref()
             .and_then(|p| p["display_name"].as_str())
             .unwrap_or("Your match");
 
-        let sender_profile = store
-            .get("profile", &interest.sender_id)
-            .await
-            .ok()
-            .flatten();
+        let sender_profile = social_profile(service, &interest.sender_id).await?;
         let sender_name = sender_profile
             .as_ref()
             .and_then(|p| p["display_name"].as_str())
@@ -264,6 +337,15 @@ pub async fn interest_respond(
             )
             .await;
 
+        // Keep the structured inbox and live notification on the same stable ID.
+        let connected_id = format!("{iid}:connected");
+        store.put("notification", &connected_id, &uid, &interest.sender_id, json!({
+            "id": connected_id, "kind":"accepted", "actor_id":interest.sender_id,
+            "actor_name":sender_name, "interest_id":iid, "conversation_id":iid,
+            "title":"You’re connected", "body":format!("You and {sender_name} can now chat."),
+            "created_at":notif_recipient.created_at.to_rfc3339(),
+        })).await?;
+
         // 5. Fanout realtime message if configured
         if let Some(ref rt) = service.realtime {
             let msg1 = serde_json::to_string(&json!({
@@ -271,8 +353,9 @@ pub async fn interest_respond(
                 "event": "match.accepted",
                 "event_type": "match.accepted",
                 "kind": "accepted",
-                "id": notif_sender.id,
+                "id": format!("{iid}:accepted"),
                 "interest_id": iid,
+                "actor_name": responder_name,
                 "actor_id": uid,
                 "title": notif_sender.title,
                 "body": notif_sender.body,
@@ -290,8 +373,9 @@ pub async fn interest_respond(
                 "event": "match.accepted",
                 "event_type": "match.accepted",
                 "kind": "accepted",
-                "id": notif_recipient.id,
+                "id": format!("{iid}:connected"),
                 "interest_id": iid,
+                "actor_name": sender_name,
                 "actor_id": interest.sender_id,
                 "title": notif_recipient.title,
                 "body": notif_recipient.body,
@@ -311,22 +395,6 @@ fn read_marker_key(user_id: &str, conversation_id: &str) -> String {
     format!("{user_id}:{conversation_id}")
 }
 
-async fn conversation_read_at(
-    store: &dyn Repository,
-    user_id: &str,
-    conversation_id: &str,
-) -> Option<String> {
-    store
-        .get(
-            "conversation_read",
-            &read_marker_key(user_id, conversation_id),
-        )
-        .await
-        .ok()
-        .flatten()
-        .and_then(|value| value["read_at"].as_str().map(str::to_owned))
-}
-
 async fn conversation_access(
     store: &dyn Repository,
     uid: &str,
@@ -344,77 +412,107 @@ async fn conversation_access(
     Ok(i)
 }
 
+#[tracing::instrument(skip(service, token), fields(user_id = tracing::field::Empty))]
 pub async fn conversations(service: &Services, token: Option<&str>) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
-    let mut output = vec![];
-    for value in store.participant_records("interest", &uid).await? {
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    let raw_interests = store.participant_records("interest", &uid).await?;
+    let blocked_peers = blocked_peers_set(store, &uid).await?;
+
+    let mut accepted = Vec::new();
+    let mut other_ids = Vec::new();
+    let mut seen_others = HashSet::new();
+    let mut conv_ids = Vec::new();
+    let mut read_keys = Vec::new();
+
+    for value in raw_interests {
         let i: Interest = serde_json::from_value(value).map_err(|_| invalid("Invalid interest"))?;
-        if i.status == "accepted"
-            && (i.sender_id == uid || i.recipient_id == uid)
-            && !blocked(store, &i.sender_id, &i.recipient_id).await?
-        {
+        if i.status == "accepted" && (i.sender_id == uid || i.recipient_id == uid) {
             let other = if i.sender_id == uid {
                 &i.recipient_id
             } else {
                 &i.sender_id
             };
-            let name = social_profile(service, other)
-                .await?
-                .and_then(|p| p["display_name"].as_str().map(str::to_owned))
-                .unwrap_or_else(|| "Member".into());
-
-            let mut messages = store.list("message", Some(&i.id)).await?;
-            messages.sort_by(|a, b| {
-                a["created_at"]
-                    .as_str()
-                    .unwrap_or("")
-                    .cmp(b["created_at"].as_str().unwrap_or(""))
-                    .then(
-                        a["id"]
-                            .as_str()
-                            .unwrap_or("")
-                            .cmp(b["id"].as_str().unwrap_or("")),
-                    )
-            });
-            let last = messages.last();
-            let last_message = last.and_then(|m| m["body"].as_str()).map(str::to_owned);
-            let last_message_at = last
-                .and_then(|m| m["created_at"].as_str())
-                .map(str::to_owned);
-            let last_sender_id = last
-                .and_then(|m| m["sender_id"].as_str())
-                .map(str::to_owned);
-
-            let own_read_at = conversation_read_at(store, &uid, &i.id).await;
-            let other_read_at = conversation_read_at(store, other, &i.id).await;
-            let unread_count = messages
-                .iter()
-                .filter(|m| m["sender_id"].as_str() != Some(uid.as_str()))
-                .filter(|m| match own_read_at.as_deref() {
-                    Some(read_at) => m["created_at"].as_str().unwrap_or("") > read_at,
-                    None => true,
-                })
-                .count();
-
-            output.push(json!({
-                "id": i.id,
-                "other_user_id": other,
-                "other_name": name,
-                "last_message": last_message,
-                "last_message_at": last_message_at,
-                "last_sender_id": last_sender_id,
-                "unread_count": unread_count,
-                "other_last_read_at": other_read_at,
-            }));
+            if !blocked_peers.contains(other) {
+                if seen_others.insert(other.clone()) {
+                    other_ids.push(other.clone());
+                }
+                conv_ids.push(i.id.clone());
+                read_keys.push(read_marker_key(&uid, &i.id));
+                read_keys.push(read_marker_key(other, &i.id));
+                accepted.push(i);
+            }
         }
+    }
+
+    let profiles = batch_social_profiles(store, &other_ids).await?;
+    let last_messages = store.conversation_last_messages(&conv_ids).await?;
+    let read_markers = store.get_many("conversation_read", &read_keys).await?;
+
+    // Own read-marker timestamps feed one bounded unread aggregation instead of loading
+    // every message of every conversation into memory.
+    let mut read_at_by_conv = HashMap::with_capacity(conv_ids.len());
+    for conv in &conv_ids {
+        if let Some(read_at) = read_markers
+            .get(&read_marker_key(&uid, conv))
+            .and_then(|v| v["read_at"].as_str())
+        {
+            read_at_by_conv.insert(conv.clone(), read_at.to_owned());
+        }
+    }
+    let unread_counts = store
+        .conversation_unread_counts(&conv_ids, &uid, &read_at_by_conv)
+        .await?;
+
+    let mut output = Vec::with_capacity(accepted.len());
+    for i in accepted {
+        let other = if i.sender_id == uid {
+            &i.recipient_id
+        } else {
+            &i.sender_id
+        };
+        let name = profiles
+            .get(other)
+            .and_then(|p| p["display_name"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| "Member".into());
+
+        let last = last_messages.get(&i.id);
+        let last_message = last.and_then(|m| m["body"].as_str()).map(str::to_owned);
+        let last_message_at = last
+            .and_then(|m| m["created_at"].as_str())
+            .map(str::to_owned);
+        let last_sender_id = last
+            .and_then(|m| m["sender_id"].as_str())
+            .map(str::to_owned);
+
+        let other_read_at = read_markers
+            .get(&read_marker_key(other, &i.id))
+            .and_then(|v| v["read_at"].as_str().map(str::to_owned));
+        let unread_count = unread_counts.get(&i.id).copied().unwrap_or(0).min(99);
+
+        output.push(json!({
+            "id": i.id,
+            "other_user_id": other,
+            "other_name": name,
+            "last_message": last_message,
+            "last_message_at": last_message_at,
+            "last_sender_id": last_sender_id,
+            "unread_count": unread_count,
+            "other_last_read_at": other_read_at,
+        }));
     }
     Ok(json!({"conversations":output}))
 }
 
+#[tracing::instrument(
+    skip(service, token),
+    fields(user_id = tracing::field::Empty, conversation_id = %iid)
+)]
 pub async fn conversation_read(service: &Services, token: Option<&str>, iid: String) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     let conv = conversation_access(store, &uid, &iid).await?;
     let other = if conv.sender_id == uid {
         &conv.recipient_id
@@ -444,25 +542,89 @@ pub async fn conversation_read(service: &Services, token: Option<&str>, iid: Str
         }))
         .unwrap_or_default();
         let _ = rt.fanout(&format!("user:{}", other), &payload).await;
+        let _ = rt.fanout(&format!("user:{}", uid), &payload).await;
     }
 
     Ok(json!({"conversation_id": iid, "read_at": read_at, "status": "ok"}))
 }
 
-pub async fn messages(service: &Services, token: Option<&str>, iid: String) -> AppResult {
+/// Pagination input for conversation history, decoded from query params by the handler.
+pub struct MessagePageRequest {
+    pub limit: usize,
+    pub before: Option<MessageCursor>,
+    pub after: Option<MessageCursor>,
+}
+
+#[tracing::instrument(
+    skip(service, token, page),
+    fields(user_id = tracing::field::Empty, conversation_id = %iid, limit = page.limit)
+)]
+pub async fn messages(
+    service: &Services,
+    token: Option<&str>,
+    iid: String,
+    page: MessagePageRequest,
+) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     conversation_access(store, &uid, &iid).await?;
-    let mut messages = store.list("message", Some(&iid)).await?;
-    messages.sort_by(|a, b| a["created_at"].as_str().cmp(&b["created_at"].as_str()));
-    Ok(json!({"messages":messages}))
+    let limit = page.limit.clamp(1, 100);
+    // Forward delta wins when both cursors are present (reconnect catch-up).
+    let after = page.after.as_ref();
+    let before = if after.is_some() {
+        None
+    } else {
+        page.before.as_ref()
+    };
+    let forward = after.is_some();
+    // Fetch one extra row to detect another page without a second round-trip.
+    let mut rows = store
+        .list_messages_page(&iid, before, after, limit + 1)
+        .await?;
+    let has_more = rows.len() > limit;
+    if has_more {
+        if forward {
+            rows.pop();
+        } else {
+            rows.remove(0);
+        }
+    }
+    let next_before = if !forward && has_more {
+        rows.first()
+            .and_then(MessageCursor::from_message)
+            .map(|c| c.encode())
+    } else {
+        None
+    };
+    let next_after = rows
+        .last()
+        .and_then(MessageCursor::from_message)
+        .map(|c| c.encode());
+    Ok(json!({
+        "messages": rows,
+        "next_before": next_before,
+        "next_after": next_after,
+        "has_more": has_more,
+    }))
 }
 
 #[derive(Deserialize)]
 pub struct MessageBody {
     pub body: String,
+    #[serde(default)]
+    pub client_message_id: Option<String>,
 }
 
+#[tracing::instrument(
+    skip(service, token, input),
+    fields(
+        user_id = tracing::field::Empty,
+        conversation_id = %iid,
+        body_bytes = input.body.len(),
+        message_id = tracing::field::Empty,
+    )
+)]
 pub async fn message_create(
     service: &Services,
     token: Option<&str>,
@@ -471,20 +633,45 @@ pub async fn message_create(
 ) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     let conv = conversation_access(store, &uid, &iid).await?;
     let body = input.body.trim();
     if body.is_empty() || body.len() > 4000 {
         return Err(invalid("Message must contain 1–4000 bytes"));
     }
-    let mid = id();
+    let mid = if let Some(ref client_id) = input.client_message_id {
+        let client_id =
+            uuid::Uuid::parse_str(client_id).map_err(|_| invalid("Invalid client message ID"))?;
+        uuid::Uuid::new_v5(
+            &uuid::Uuid::NAMESPACE_OID,
+            format!("{uid}:{iid}:{client_id}").as_bytes(),
+        )
+        .to_string()
+    } else {
+        id()
+    };
+    tracing::Span::current().record("message_id", tracing::field::display(&mid));
     let msg = json!({
         "id": mid,
         "conversation_id": iid,
         "sender_id": uid,
         "body": body,
+        "client_message_id": input.client_message_id,
         "created_at": Utc::now().to_rfc3339()
     });
-    store.put("message", &mid, &iid, &uid, msg.clone()).await?;
+    if !store
+        .create("message", &mid, &iid, &uid, msg.clone())
+        .await?
+    {
+        let existing = store.get("message", &mid).await?.ok_or_else(missing)?;
+        if existing["body"] != msg["body"] {
+            return Err(AppError(
+                ErrorKind::Conflict,
+                "Message ID already used for different content".into(),
+            ));
+        }
+        return Ok(existing);
+    }
 
     let recipient_id = if conv.sender_id == uid {
         &conv.recipient_id
@@ -512,24 +699,6 @@ pub async fn message_create(
         preview,
     );
 
-    // 2. Record OutboxEvent for message.sent
-    let msg_uuid = str_to_uuid(&mid);
-    let outbox_event = OutboxEvent::new(
-        "message",
-        msg_uuid,
-        "message.sent",
-        json!({
-            "message_id": mid,
-            "conversation_id": iid,
-            "sender_id": uid,
-            "recipient_id": recipient_id,
-            "body": body,
-            "created_at": Utc::now().to_rfc3339(),
-        }),
-    );
-
-    // 3. Commit notification and outbox event + legacy notification record for /v1/notifications
-    record_notification_and_outbox(store, &notif_item, &outbox_event).await?;
     let record_notif = json!({
         "id": notif_item.id.to_string(),
         "kind": "message",
@@ -541,17 +710,41 @@ pub async fn message_create(
         "body": notif_item.body,
         "created_at": notif_item.created_at.to_rfc3339(),
     });
+
+    // 2. Commit the outbox before attempting live delivery. A crash at any later point leaves
+    // a replayable event instead of a message visible on sockets without durable recovery.
+    let msg_uuid = str_to_uuid(&mid);
+    let outbox_event = OutboxEvent::new(
+        "message",
+        msg_uuid,
+        "message.sent",
+        json!({
+            "message_id": mid,
+            "client_message_id": msg["client_message_id"],
+            "notification_id": notif_item.id,
+            "actor_name": sender_name,
+            "conversation_id": iid,
+            "sender_id": uid,
+            "recipient_id": recipient_id,
+            "body": body,
+            "created_at": msg["created_at"],
+            "realtime_delivered": false,
+        }),
+    );
+    record_notification_and_outbox(store, &notif_item, &outbox_event).await?;
     let _ = store
         .put(
             "notification",
             &notif_item.id.to_string(),
             recipient_id,
             &uid,
-            record_notif,
+            record_notif.clone(),
         )
         .await;
 
-    // 4. Fanout realtime message to both participants so every open session stays in sync.
+    // 3. Direct Redis is the low-latency path. Only when both destinations succeed do we mark
+    // the outbox so its relay publishes Kafka but skips duplicate Redis fanout. Marker failure
+    // intentionally degrades to at-least-once delivery, which clients deduplicate by message ID.
     if let Some(ref rt) = service.realtime {
         let payload = serde_json::to_string(&json!({
             "type": "message",
@@ -565,12 +758,19 @@ pub async fn message_create(
             "body": body,
             "created_at": msg["created_at"],
             "message": msg,
-            "notification": notif_item,
+            "notification": record_notif,
+            "actor_name": sender_name,
             "data": msg,
         }))
         .unwrap_or_default();
-        let _ = rt.fanout(&format!("user:{}", recipient_id), &payload).await;
-        let _ = rt.fanout(&format!("user:{}", uid), &payload).await;
+        let recipient_sent = rt
+            .fanout(&format!("user:{}", recipient_id), &payload)
+            .await
+            .is_ok();
+        let sender_sent = rt.fanout(&format!("user:{}", uid), &payload).await.is_ok();
+        if recipient_sent && sender_sent {
+            let _ = store.mark_outbox_realtime_delivered(outbox_event.id).await;
+        }
     }
 
     Ok(msg)
@@ -581,9 +781,14 @@ pub struct Block {
     pub user_id: String,
 }
 
+#[tracing::instrument(
+    skip(service, token, input),
+    fields(user_id = tracing::field::Empty, blocked_id = %input.user_id)
+)]
 pub async fn block(service: &Services, token: Option<&str>, input: Block) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     if uid == input.user_id {
         return Err(invalid("Cannot block yourself"));
     }

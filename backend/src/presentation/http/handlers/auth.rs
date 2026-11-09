@@ -34,6 +34,7 @@ pub struct OtpRequestInput {
     pub phone: String,
 }
 
+#[tracing::instrument(skip_all, fields(flow = "otp_request"))]
 pub(crate) async fn otp_request(
     State(service): State<AppState>,
     Json(input): Json<OtpRequestInput>,
@@ -162,6 +163,7 @@ pub struct OtpVerifyInput {
     pub code: String,
 }
 
+#[tracing::instrument(skip_all, fields(flow = "otp_verify", user_id = tracing::field::Empty))]
 pub(crate) async fn otp_verify(
     State(service): State<AppState>,
     Json(input): Json<OtpVerifyInput>,
@@ -296,6 +298,7 @@ pub(crate) async fn otp_verify(
             .create_phone_user(&crate::domain::entities::User::with_id(uid_uuid, &phone))
             .await;
     }
+    tracing::Span::current().record("user_id", tracing::field::display(&user_id));
 
     let token = format!("{}{}", Uuid::new_v4(), Uuid::new_v4());
     let token_hash = format!("{:x}", Sha256::digest(token.as_bytes()));

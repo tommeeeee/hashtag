@@ -1,0 +1,694 @@
+use super::validation::scalar_supported;
+use super::*;
+use crate::domain::rag_chunks::Gender;
+fn criterion(attribute: &str, value: &str, kind: &str) -> Criterion {
+    Criterion {
+        attribute: attribute.into(),
+        value: value.into(),
+        kind: kind.into(),
+        weight: 1.0,
+        evidence: value.into(),
+        min: None,
+        max: None,
+        ..Default::default()
+    }
+}
+fn person(pet: &str, wants: &str) -> Persona {
+    Persona {
+        self_profile: SelfProfile {
+            age: Some(30),
+            traits: vec![EvidenceTrait {
+                attribute: "pet_affinity".into(),
+                value: pet.into(),
+                evidence: pet.into(),
+                confidence: 1.0,
+                ontology_path: vec![],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        partner_preferences: PartnerPreferences {
+            criteria: vec![criterion("pet_affinity", wants, "soft")],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+#[test]
+fn reciprocal_is_symmetric_and_harmonic() {
+    let a = person("cat", "dog");
+    let b = person("dog", "pets");
+    let x = score_pair(&a, &b).unwrap();
+    let y = score_pair(&b, &a).unwrap();
+    assert_eq!(x.match_percent, y.match_percent);
+    assert_eq!(x.forward_percent, y.reverse_percent);
+    assert_eq!(harmonic_mean(1.0, 0.25), 0.4);
+    assert!(harmonic_mean(1.0, 0.25) < 0.625);
+}
+#[test]
+fn hard_failure_and_unknown_apply_in_both_directions() {
+    let mut a = person("cat", "cat");
+    let mut b = person("dog", "cat");
+    a.partner_preferences.criteria[0].kind = "hard".into();
+    assert!(score_pair(&a, &b).is_none());
+    b.self_profile.traits.clear();
+    assert!(score_pair(&a, &b).is_none());
+    a.partner_preferences.criteria[0].kind = "soft".into();
+    b.partner_preferences.criteria = vec![criterion("gender", "female", "hard")];
+    assert!(score_pair(&a, &b).is_none());
+}
+#[test]
+fn related_interests_are_explained_and_thresholded() {
+    let a = person("cat", "cat");
+    let b = person("dog", "dog");
+    let s = score_pair(&a, &b).unwrap();
+    assert_eq!(s.match_percent, 75.0);
+    assert_eq!(s.tier, "primary");
+    assert_eq!(s.components[0].status, "related");
+    assert!(wu_palmer(&ontology_path("wine"), &ontology_path("beer")) > 0.0);
+    assert_eq!(
+        wu_palmer(&ontology_path("wine"), &ontology_path("running")),
+        0.0
+    );
+}
+#[test]
+fn taste_vibe_refines_related_interest_scores() {
+    let mut a = person("cat", "dog");
+    let mut b = person("dog", "pets");
+    let vibe = TasteVibeVector::from_array([0.9, 0.2, 0.8, 0.7]);
+    a.partner_preferences.criteria[0].preferred_vibe = Some(vibe.clone());
+    b.self_profile.traits[0].taste_vibe = Some(vibe);
+    let boosted = score_pair(&a, &b).unwrap();
+    // Taxonomy alone gives 75% for cat/dog; a matching 4-D vibe raises that direction.
+    assert!(boosted.forward_percent > 75.0);
+    assert!(boosted.match_percent > 75.0);
+}
+#[test]
+fn observable_dealbreakers_are_asymmetric_and_hard_filters_exclude() {
+    fn smoking_breaker(severity: FilterSeverity) -> MateCriterion {
+        MateCriterion {
+            attribute_name: "smoking".into(),
+            desired_value: "avoid".into(),
+            filter_type: severity,
+            importance_weight: 1.0,
+            asymmetric_penalty_multiplier: 3.0,
+            ..Default::default()
+        }
+    }
+    fn smoker() -> Persona {
+        let mut p = person("cat", "cat");
+        p.self_profile.traits.push(EvidenceTrait {
+            attribute: "smoking".into(),
+            value: "smoker".into(),
+            evidence: "smoker".into(),
+            confidence: 1.0,
+            ..Default::default()
+        });
+        p
+    }
+    let mut viewer = person("cat", "cat");
+    viewer.partner_preferences.dealbreakers =
+        vec![smoking_breaker(FilterSeverity::SoftDealbreaker)];
+
+    let penalized = score_pair(&viewer, &smoker()).unwrap();
+    // 100% forward alignment divided by the 3x asymmetric penalty.
+    assert!(penalized.forward_percent < 50.0);
+    assert!(penalized
+        .components
+        .iter()
+        .any(|c| c.status == "dealbreaker_violation"));
+
+    viewer.partner_preferences.dealbreakers[0].filter_type = FilterSeverity::HardDisqualifier;
+    assert!(score_pair(&viewer, &smoker()).is_none());
+    // Unknown hard dealbreaker facts are not assumed to match.
+    assert!(score_pair(&viewer, &person("cat", "cat")).is_none());
+}
+#[test]
+fn missing_soft_evidence_lowers_score_and_coverage() {
+    let a = person("cat", "cat");
+    let mut b = person("cat", "cat");
+    b.partner_preferences
+        .criteria
+        .push(criterion("occupation", "Engineer", "soft"));
+    let s = score_pair(&a, &b).unwrap();
+    assert_eq!(s.match_percent, 66.67);
+    assert_eq!(s.tier, "also_like");
+    assert!(s.coverage < 1.0);
+    assert!(s.components.iter().any(|c| c.status == "missing"));
+    b.partner_preferences.criteria.clear();
+    let s = score_pair(&a, &b).unwrap();
+    assert_eq!(s.match_percent, 0.0);
+    assert_eq!(s.reverse_percent, 0.0);
+}
+#[test]
+fn validation_enforces_source_ownership_and_replaces_graph_paths() {
+    let mut a = person("cat", "dog");
+    a.self_profile.age = None;
+    a.self_profile.traits[0].ontology_path = vec!["Malicious".into()];
+    validate_persona(&mut a, "I love my cat", "I would like someone with a dog").unwrap();
+    assert_eq!(a.self_profile.traits[0].ontology_path, ontology_path("cat"));
+    a.self_profile.traits[0].evidence = "dog".into();
+    assert!(validate_persona(&mut a, "I love my cat", "I would like someone with a dog").is_err());
+}
+#[test]
+fn negation_is_not_positive_affinity() {
+    let mut a = person("cat", "dog");
+    a.self_profile.age = None;
+    a.self_profile.traits[0].evidence = "ไม่ชอบแมว".into();
+    assert!(validate_persona(&mut a, "ฉันไม่ชอบแมว", "dog").is_err());
+    a.self_profile.traits[0].value = "avoid:cat".into();
+    validate_persona(&mut a, "ฉันไม่ชอบแมว", "dog").unwrap();
+    assert_eq!(
+        score_pair(&a, &person("dog", "cat"))
+            .unwrap()
+            .reverse_percent,
+        0.0
+    );
+}
+#[test]
+fn sensitive_inference_and_nonfinite_confidence_rejected() {
+    let mut a = person("cat", "dog");
+    a.self_profile.age = None;
+    a.self_profile.traits[0].attribute = "inferred_income".into();
+    assert!(validate_persona(&mut a, "cat", "dog").is_err());
+    a.self_profile.traits[0].attribute = "pet_affinity".into();
+    a.self_profile.traits[0].confidence = f64::NAN;
+    assert!(validate_persona(&mut a, "cat", "dog").is_err());
+}
+#[test]
+fn exact_age_and_aliases_need_evidence() {
+    let mut a = person("cat", "dog");
+    a.self_profile.gender = Some("female".into());
+    a.self_profile.country = Some("Thailand".into());
+    validate_persona(&mut a, "ผู้หญิง อายุ 30 อยู่ประเทศไทย cat", "dog").unwrap();
+    assert_eq!(a.self_profile.gender.as_deref(), Some("female"));
+    assert_eq!(a.self_profile.country.as_deref(), Some("thailand"));
+    a.self_profile.age = Some(31);
+    assert!(validate_persona(&mut a, "ผู้หญิง อายุ 30 อยู่ประเทศไทย cat", "dog").is_err());
+}
+#[test]
+fn values_cannot_be_invented_from_unrelated_evidence() {
+    let mut a = person("cat", "dog");
+    a.self_profile.age = None;
+    a.self_profile.traits[0].evidence = "I like dogs".into();
+    assert!(validate_persona(&mut a, "I like dogs", "dog").is_err());
+    assert!(!source_has("female", "male"));
+    assert!(!scalar_supported("gender", "male", "I am female"));
+    assert!(!source_has("cathedral", "cat"));
+}
+#[test]
+fn eligibility_alone_does_not_create_compatibility() {
+    let mut a = person("cat", "cat");
+    let mut b = person("cat", "cat");
+    a.partner_preferences.criteria[0].kind = "hard".into();
+    b.partner_preferences.criteria[0].kind = "hard".into();
+    let score = score_pair(&a, &b).unwrap();
+    assert_eq!(score.match_percent, 0.0);
+    assert_eq!(score.coverage, 0.0);
+    assert!(score
+        .components
+        .iter()
+        .all(|c| c.status == "required_pass" && c.weight == 0.0));
+}
+
+#[test]
+fn test_gumo_triples_durability_and_serde() {
+    assert!(Durability::Transient < Durability::Situational);
+    assert!(Durability::Situational < Durability::Persistent);
+
+    let json_str = r#"{
+            "auxiliary": "hasInterest",
+            "predicate_path": ["Lifestyle", "Beverage", "Wine", "NaturalWine"],
+            "leaf_detail": "Pet Nat",
+            "intensity": "HIGH",
+            "durability": "PERSISTENT",
+            "inference_type": "EXPLICIT",
+            "confidence": 0.95,
+            "evidence": "I love drinking natural wine"
+        }"#;
+    let triple: GumoTriple = serde_json::from_str(json_str).unwrap();
+    assert_eq!(triple.auxiliary, GumoAuxiliary::HasInterest);
+    assert_eq!(triple.durability, Durability::Persistent);
+    assert_eq!(triple.intensity, RangeIntensity::High);
+    assert_eq!(triple.leaf_detail.as_deref(), Some("Pet Nat"));
+}
+
+#[test]
+fn test_psychometrics_neo_pi_r_30_facets_and_hexaco() {
+    let profile = PsychometricsProfile {
+        neo_pi_r_facets: vec![
+            NeoFacetScore {
+                domain: NeoDomain::Openness,
+                facet: NeoFacet::Aesthetics,
+                direction: FacetDirection::High,
+                confidence: 0.9,
+                evidence: "love art galleries".into(),
+            },
+            NeoFacetScore {
+                domain: NeoDomain::Conscientiousness,
+                facet: NeoFacet::Order,
+                direction: FacetDirection::Moderate,
+                confidence: 0.8,
+                evidence: "keep things tidy".into(),
+            },
+        ],
+        hexaco_honesty_humility: vec![
+            HexacoFacetScore {
+                facet: HexacoFacet::Sincerity,
+                direction: FacetDirection::High,
+                confidence: 0.95,
+                evidence: "always honest".into(),
+            },
+            HexacoFacetScore {
+                facet: HexacoFacet::GreedAvoidance,
+                direction: FacetDirection::High,
+                confidence: 0.85,
+                evidence: "don't care for luxury cars".into(),
+            },
+        ],
+        relationship_readiness: Some(RelationshipReadiness {
+            mating_context: Some("LONG_TERM_COMMITTED".into()),
+            social_ratio: Some(0.4),
+            evidence: Some("seeking serious life partner".into()),
+        }),
+    };
+
+    let serialized = serde_json::to_string(&profile).unwrap();
+    let deserialized: PsychometricsProfile = serde_json::from_str(&serialized).unwrap();
+    assert_eq!(deserialized.neo_pi_r_facets.len(), 2);
+    assert_eq!(deserialized.hexaco_honesty_humility.len(), 2);
+    assert_eq!(deserialized.neo_pi_r_facets[0].facet, NeoFacet::Aesthetics);
+    assert_eq!(
+        deserialized.hexaco_honesty_humility[0].facet,
+        HexacoFacet::Sincerity
+    );
+}
+
+#[test]
+fn test_schwartz_19_values_angles_distance_and_stance() {
+    let v_act = SchwartzValueType::SelfDirectionAction;
+    let v_conf = SchwartzValueType::ConformityRules;
+    let v_tht = SchwartzValueType::SelfDirectionThought;
+
+    assert_eq!(v_act.angle_degrees(), 0.0);
+    assert_eq!(v_conf.angle_degrees(), 180.0);
+    assert_eq!(v_tht.angle_degrees(), 340.0);
+
+    // Circular distance between 0 and 180 is 180
+    assert_eq!(v_act.circular_distance(&v_conf), 180.0);
+    // Cosine compatibility is -1.0 (diametrically opposed)
+    assert!((v_act.circular_compatibility(&v_conf) - (-1.0)).abs() < 1e-6);
+
+    // Circular distance between 0 and 340 is 20
+    assert_eq!(v_act.circular_distance(&v_tht), 20.0);
+    // Cosine compatibility is positive (~0.9397)
+    assert!(v_act.circular_compatibility(&v_tht) > 0.93);
+
+    // Quadrants
+    assert_eq!(
+        v_act.higher_order_quadrant(),
+        HigherOrderValueQuadrant::OpennessToChange
+    );
+    assert_eq!(
+        v_conf.higher_order_quadrant(),
+        HigherOrderValueQuadrant::Conservation
+    );
+    assert_eq!(
+        SchwartzValueType::Achievement.higher_order_quadrant(),
+        HigherOrderValueQuadrant::SelfEnhancement
+    );
+    assert_eq!(
+        SchwartzValueType::UniversalismConcern.higher_order_quadrant(),
+        HigherOrderValueQuadrant::SelfTranscendence
+    );
+
+    // Stance
+    let score = SchwartzValueScore {
+        value_name: SchwartzValueType::SelfDirectionAction,
+        stance: ValueStance::Constrained,
+        confidence: 0.88,
+        evidence: "feeling restricted at my current job".into(),
+    };
+    assert_eq!(score.stance, ValueStance::Constrained);
+}
+
+#[test]
+fn test_taste_vibe_vector_and_dual_layer_relatedness() {
+    // Test array deserialization (from project spec)
+    let array_json = r#"[0.85, 0.25, 0.40, 0.85]"#;
+    let vibe_arr: TasteVibeVector = serde_json::from_str(array_json).unwrap();
+    assert_eq!(vibe_arr.aesthetic_craft, 0.85);
+    assert_eq!(vibe_arr.social_energy, 0.25);
+    assert_eq!(vibe_arr.status_luxury, 0.40);
+    assert_eq!(vibe_arr.omnivore_openness, 0.85);
+
+    // Test object deserialization
+    let obj_json = r#"{"aesthetic_craft": 0.80, "social_energy": 0.30, "status_luxury": 0.35, "omnivore_openness": 0.90}"#;
+    let vibe_obj: TasteVibeVector = serde_json::from_str(obj_json).unwrap();
+    assert_eq!(vibe_obj.aesthetic_craft, 0.80);
+
+    // Cosine similarity
+    let sim = vibe_arr.cosine_similarity(&vibe_obj);
+    assert!(
+        sim > 0.98,
+        "Highbrow/Omnivore craft taste vectors must have near-1.0 cosine similarity: {}",
+        sim
+    );
+
+    // Dual-layer relatedness (Natural Wine vs Craft Beer)
+    let wine_path = ontology_path("wine");
+    let beer_path = ontology_path("beer");
+    let wp = wu_palmer(&wine_path, &beer_path);
+    assert!(wp > 0.0);
+
+    let rel = TasteVibeVector::dual_layer_relatedness(wp, &vibe_arr, &vibe_obj, Some(0.60));
+    assert!(
+        rel > 0.70,
+        "Wine vs Beer vibe bridge should exceed 0.70 relatedness, got {}",
+        rel
+    );
+}
+
+#[test]
+fn test_mate_selection_criteria_and_asymmetric_penalty() {
+    let ism = IsmCriterion {
+        ism_category: IsmCategory::WarmthTrust,
+        attribute_name: "emotional_stability".into(),
+        desired_value: "calm and supportive".into(),
+        importance_weight: 1.0,
+        evidence: "want someone warm and supportive".into(),
+    };
+    assert_eq!(ism.ism_category, IsmCategory::WarmthTrust);
+
+    let factor_warmth = CsajbokFactor::Warmth;
+    assert!(factor_warmth.is_dealmaker());
+    assert!(!factor_warmth.is_dealbreaker());
+    assert!(!factor_warmth.is_red_flag());
+
+    let factor_abusive = CsajbokFactor::Abusive;
+    assert!(!factor_abusive.is_dealmaker());
+    assert!(factor_abusive.is_dealbreaker());
+    assert!(!factor_abusive.is_red_flag());
+
+    let factor_clingy = CsajbokFactor::Clingy;
+    assert!(!factor_clingy.is_dealmaker());
+    assert!(!factor_clingy.is_dealbreaker());
+    assert!(factor_clingy.is_red_flag());
+
+    // Asymmetric penalty multiplier
+    let db = MateCriterion {
+        target_dimension: "IsmMateCriteria".into(),
+        attribute_name: "temper".into(),
+        desired_value: "non-hostile".into(),
+        filter_type: FilterSeverity::SoftDealbreaker,
+        ism_category: Some(IsmCategory::WarmthTrust),
+        csajbok_factor: Some(CsajbokFactor::Hostile),
+        importance_weight: 1.0,
+        asymmetric_penalty_multiplier: 3.0,
+        evidence: "no angry or hostile people".into(),
+        ..Default::default()
+    };
+    assert_eq!(db.asymmetric_penalty_multiplier, 3.0);
+}
+
+#[test]
+fn test_strict_preference_ownership_isolation() {
+    let self_text = "ชื่อแอน ผู้หญิง อายุ 28 อยู่ประเทศไทย ชอบอ่านหนังสือและดื่มชา";
+    let partner_text = "อยากเจอผู้ชายอายุ 28 ถึง 35 ปี ที่รักสัตว์และชอบออกกำลังกาย";
+
+    // Case 1: Valid dual-prompt persona
+    let mut p = Persona {
+        schema_version: 2,
+        self_profile: SelfProfile {
+            display_name: Some("แอน".into()),
+            gender: Some("female".into()),
+            age: Some(28),
+            country: Some("Thailand".into()),
+            traits: vec![EvidenceTrait {
+                attribute: "hobby".into(),
+                value: "reading".into(),
+                evidence: "อ่านหนังสือ".into(),
+                confidence: 1.0,
+                ontology_path: vec![],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        partner_preferences: PartnerPreferences {
+            criteria: vec![
+                Criterion {
+                    attribute: "gender".into(),
+                    value: "male".into(),
+                    kind: "hard".into(),
+                    weight: 1.0,
+                    evidence: "ผู้ชาย".into(),
+                    ..Default::default()
+                },
+                Criterion {
+                    attribute: "pet_affinity".into(),
+                    value: "pets".into(),
+                    kind: "soft".into(),
+                    weight: 1.0,
+                    evidence: "รักสัตว์".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert!(validate_persona(&mut p, self_text, partner_text).is_ok());
+
+    // Case 2: Self profile has evidence appearing ONLY in partner narrative
+    let mut p_leak_partner_to_self = p.clone();
+    p_leak_partner_to_self
+        .self_profile
+        .traits
+        .push(EvidenceTrait {
+            attribute: "hobby".into(),
+            value: "exercise".into(),
+            evidence: "ออกกำลังกาย".into(), // Only in partner_text!
+            confidence: 1.0,
+            ontology_path: vec![],
+            ..Default::default()
+        });
+    let err = validate_persona(&mut p_leak_partner_to_self, self_text, partner_text).unwrap_err();
+    assert!(
+        err.contains(
+            "Preference ownership violation: partner narrative evidence found in self profile"
+        ),
+        "Expected partner->self violation, got: {}",
+        err
+    );
+
+    // Case 3: Partner preference has evidence appearing ONLY in self narrative
+    let mut p_leak_self_to_partner = p.clone();
+    p_leak_self_to_partner
+        .partner_preferences
+        .criteria
+        .push(Criterion {
+            attribute: "hobby".into(),
+            value: "reading".into(),
+            kind: "soft".into(),
+            weight: 1.0,
+            evidence: "อ่านหนังสือ".into(), // Only in self_text!
+            ..Default::default()
+        });
+    let err = validate_persona(&mut p_leak_self_to_partner, self_text, partner_text).unwrap_err();
+    assert!(
+        err.contains(
+            "Preference ownership violation: self narrative evidence found in partner preferences"
+        ),
+        "Expected self->partner violation, got: {}",
+        err
+    );
+}
+
+#[test]
+fn test_backward_compatibility_v1_and_v2_json() {
+    // Legacy v1 JSON (no 6-layer fields)
+    let v1_json = r#"{
+            "schema_version": 1,
+            "self_profile": {
+                "display_name": "Bob",
+                "age": 30,
+                "gender": "male",
+                "country": "Thailand",
+                "traits": [
+                    {
+                        "attribute": "pet_affinity",
+                        "value": "dog",
+                        "evidence": "I have a golden retriever",
+                        "confidence": 0.95
+                    }
+                ]
+            },
+            "partner_preferences": {
+                "criteria": [
+                    {
+                        "attribute": "pet_affinity",
+                        "value": "pets",
+                        "kind": "soft",
+                        "weight": 1.0,
+                        "evidence": "likes animals"
+                    }
+                ]
+            },
+            "follow_up_questions": []
+        }"#;
+
+    let persona_v1: Persona = serde_json::from_str(v1_json).unwrap();
+    assert_eq!(persona_v1.schema_version, 1);
+    assert_eq!(persona_v1.self_profile.display_name.as_deref(), Some("Bob"));
+    assert!(persona_v1.self_profile.gumo_triples.is_empty());
+    assert!(persona_v1.partner_preferences.dealbreakers.is_empty());
+
+    // V2 Persona
+    let mut persona_v2 = persona_v1.clone();
+    persona_v2.schema_version = 2;
+    persona_v2.self_profile.gumo_triples.push(GumoTriple {
+        auxiliary: GumoAuxiliary::HasInterest,
+        predicate_path: vec!["Lifestyle".into(), "Pets".into(), "Dog".into()],
+        leaf_detail: Some("Golden Retriever".into()),
+        intensity: RangeIntensity::High,
+        durability: Durability::Persistent,
+        inference_type: InferenceType::Explicit,
+        confidence: 0.95,
+        evidence: "I have a golden retriever".into(),
+    });
+
+    // score_pair succeeds across v1 and v2 personas
+    let pair_score = score_pair(&persona_v1, &persona_v2);
+    assert!(pair_score.is_some());
+}
+
+#[test]
+fn test_persona_to_user_profile_input_and_profile_chunks() {
+    let persona = Persona {
+        schema_version: 2,
+        self_profile: SelfProfile {
+            display_name: Some("Maya".into()),
+            age: Some(27),
+            gender: Some("female".into()),
+            country: Some("Bangkok, Thailand".into()),
+            mbti: Some("ENFP".into()),
+            traits: vec![EvidenceTrait {
+                attribute: "hobby".into(),
+                value: "climbing".into(),
+                evidence: "rock climbing".into(),
+                confidence: 0.95,
+                ontology_path: vec!["Lifestyle".into(), "Sports".into()],
+                ..Default::default()
+            }],
+            gumo_triples: vec![
+                GumoTriple {
+                    auxiliary: GumoAuxiliary::HasInterest,
+                    predicate_path: vec![
+                        "Lifestyle".into(),
+                        "Coffee".into(),
+                        "SpecialtyCoffee".into(),
+                    ],
+                    leaf_detail: Some("Drip Coffee".into()),
+                    intensity: RangeIntensity::High,
+                    durability: Durability::Persistent,
+                    inference_type: InferenceType::Explicit,
+                    confidence: 0.9,
+                    evidence: "drip coffee lover".into(),
+                },
+                GumoTriple {
+                    auxiliary: GumoAuxiliary::HasState,
+                    predicate_path: vec!["Mood".into(), "TiredToday".into()],
+                    leaf_detail: None,
+                    intensity: RangeIntensity::Low,
+                    durability: Durability::Transient, // Must be omitted from permanent chunks!
+                    inference_type: InferenceType::Explicit,
+                    confidence: 0.7,
+                    evidence: "a bit tired today".into(),
+                },
+            ],
+            schwartz_values: vec![SchwartzValueScore {
+                value_name: SchwartzValueType::SelfDirectionAction,
+                stance: ValueStance::Attained,
+                confidence: 0.9,
+                evidence: "freedom to explore".into(),
+            }],
+            lifestyle_aio: vec![AioItem {
+                category: AioCategory::Activity,
+                dimension: Some(AioDimension::Hobbies),
+                raw_mention: "Bouldering weekends".into(),
+                ontology_path: vec!["Sports".into(), "Climbing".into()],
+                vibe_vector: None,
+                evidence: "Bouldering weekends".into(),
+            }],
+            ..Default::default()
+        },
+        partner_preferences: PartnerPreferences {
+            criteria: vec![Criterion {
+                attribute: "gender".into(),
+                value: "male".into(),
+                kind: "hard".into(),
+                weight: 1.0,
+                evidence: "looking for a man".into(),
+                ..Default::default()
+            }],
+            ism_criteria: vec![IsmCriterion {
+                ism_category: IsmCategory::WarmthTrust,
+                attribute_name: "kindness".into(),
+                desired_value: "gentle and patient".into(),
+                importance_weight: 1.0,
+                evidence: "gentle and patient".into(),
+            }],
+            dealmakers: vec![MateCriterion {
+                target_dimension: "LifestyleAio".into(),
+                attribute_name: "active".into(),
+                desired_value: "likes outdoors".into(),
+                filter_type: FilterSeverity::SoftDealmaker,
+                importance_weight: 1.0,
+                evidence: "likes outdoors".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    // Conversion to UserProfileInput
+    let input = persona.to_user_profile_input();
+    assert_eq!(input.display_name, "Maya");
+    assert_eq!(input.age, 27);
+    assert_eq!(input.gender, Gender::Female);
+    assert!(input.lifestyle_hobbies.contains("SpecialtyCoffee"));
+    // Transient triple must NOT appear in lifestyle text
+    assert!(!input.lifestyle_hobbies.contains("TiredToday"));
+    assert!(input.personality_values.contains("ENFP"));
+    assert!(input.personality_values.contains("SelfDirectionAction"));
+    assert!(input.ideal_partner_criteria.contains("WarmthTrust"));
+
+    // Conversion to exactly 4 ProfileChunk instances
+    let chunks = persona.to_profile_chunks();
+    assert_eq!(chunks.len(), 4);
+    assert_eq!(
+        chunks[0].aspect,
+        crate::domain::rag_chunks::ChunkAspect::LifestyleHobbies
+    );
+    assert_eq!(
+        chunks[1].aspect,
+        crate::domain::rag_chunks::ChunkAspect::PersonalityValues
+    );
+    assert_eq!(
+        chunks[2].aspect,
+        crate::domain::rag_chunks::ChunkAspect::IdealPartnerCriteria
+    );
+    assert_eq!(
+        chunks[3].aspect,
+        crate::domain::rag_chunks::ChunkAspect::SynthesizedPersonaTags
+    );
+
+    // Verify contextual prefix formatting
+    assert!(chunks[0]
+        .contextual_text
+        .starts_with("[Aspect: Lifestyle & Hobbies | Profile: Maya, Age: 27, Gender: Female"));
+    assert!(chunks[3]
+        .contextual_text
+        .starts_with("[Aspect: Synthesized Persona Tags | Profile: Maya, Age: 27, Gender: Female"));
+}

@@ -18,6 +18,7 @@ services:
       - ../backend/migrations/003_rag_profile_chunks.sql:/docker-entrypoint-initdb.d/003_rag_profile_chunks.sql:ro
       - ../backend/migrations/004_match_impressions.sql:/docker-entrypoint-initdb.d/004_match_impressions.sql:ro
       - ../backend/migrations/005_media_assets.sql:/docker-entrypoint-initdb.d/005_media_assets.sql:ro
+      - ../backend/migrations/006_chat_ordering.sql:/docker-entrypoint-initdb.d/006_chat_ordering.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-hastag} -d $${POSTGRES_DB:-hastag}"]
       interval: 5s

@@ -1,33 +1,49 @@
-## 2026-11-06T03:52:00Z
-You are dispatched as teamwork_auditor (Role: Forensic Integrity Auditor) for Milestone 1 (Iteration 1).
-Your working directory is: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_auditor_m1
+# DISPATCH: Milestone 1 Forensic Integrity Auditor
 
-MANDATORY INSTRUCTIONS:
-1. Read the original request file FIRST: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
-2. Read the project scope document: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md
-3. Read the worker's handoff report: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_worker_m1/handoff.md
-4. Conduct forensic integrity verification on all code in:
-   - /Users/nammon/Documents/ChatGPT/New project/hastag/backend/src/domain/persona.rs
-   - /Users/nammon/Documents/ChatGPT/New project/hastag/backend/src/domain/rag_chunks.rs
-5. Forensic Checks:
-   - Check for hardcoded test outputs, rigged return values, or fake implementations.
-   - Verify that mathematical and psychological models are genuine implementations:
-     * GUMO triples and Durability enum ordering
-     * 30 NEO-PI-R facets across 5 domains + HEXACO Honesty-Humility
-     * Schwartz 19 Refined Values with actual circular angular formulas ($\cos(\Delta\theta)$)
-     * 4D taste vibe vector cosine calculation and dual-layer relatedness
-     * ISM criteria, Csajbok dealmakers/dealbreakers/red flags, and asymmetric penalty multipliers
-     * Strict preference ownership isolation in `validate_persona`
-     * 4-aspect chunk generation and `format_contextual_chunk`
-   - Run verification builds and tests independently:
-     `cargo test --manifest-path backend/Cargo.toml --lib`
-     `cargo test --manifest-path backend/Cargo.toml --test two_prompt_flow`
-     `cargo test --manifest-path backend/Cargo.toml --test rag_recall_benchmark`
-6. Write your forensic audit report to: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_auditor_m1/handoff.md
-   State an explicit verdict: CLEAN or INTEGRITY VIOLATION.
-7. When complete, send a message back to your orchestrator. Do NOT modify source code files.
+## Objective
+Perform independent forensic integrity auditing of Milestone 1:
+1. Verify genuine implementation:
+   - Check `scripts/lib/scraper.mjs`, `scripts/lib/r2-uploader.mjs`, `scripts/tests/test_m1_photos.mjs`.
+   - Ensure NO mock hardcoding, dummy results, facade implementations, or simulated test pass shortcuts.
+   - Confirm that 200 real human portrait JPEG files actually exist on disk in `data/media/public/profiles/...` and are not zero-byte or fake placeholders.
+   - Confirm that actual network calls were made to RandomUser.me or legitimate public sources.
+2. Zero tolerance for cheating:
+   - Check for hardcoded test results, bypassed assertions, fake status 200 responses, or mock stubbing.
+3. Deliver binary verdict: `CLEAN` or `INTEGRITY VIOLATION` in your `handoff.md`.
 
-## 2026-11-06T04:02:42Z
-[Message] timestamp=2026-11-06T04:02:42Z sender=76efe3e1-c312-4c06-8fe0-9630ff31bab6 priority=MESSAGE_PRIORITY_HIGH content=**Context**: Milestone 1 Forensic Audit Status Check
-**Content**: Status check on forensic audit for `backend/src/domain/persona.rs` and `backend/src/domain/rag_chunks.rs`. Are forensic checks and test verifications completing?
-**Action**: Please reply with a brief status update.
+## Mandatory Reading
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md`
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md`
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_worker_m1/handoff.md`
+
+## Working Directory
+`/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_auditor_m1`
+
+## Deliverables
+Write `audit_report.md` and `handoff.md` with explicit binary verdict (`CLEAN` or `INTEGRITY VIOLATION`).
+
+## 2026-11-07T10:15:15Z
+You are assigned as Milestone 1 Forensic Integrity Auditor.
+
+Your working directory is:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_auditor_m1
+
+MANDATORY FIRST STEP:
+Read the authoritative request file at:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
+Also read your assignment instructions in:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_auditor_m1/DISPATCH.md
+And the worker handoff report at:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_worker_m1/handoff.md
+
+Your Task:
+Perform independent forensic integrity auditing of Milestone 1:
+1. Verify genuine implementation:
+   - Check `scripts/lib/scraper.mjs`, `scripts/lib/r2-uploader.mjs`, `scripts/tests/test_m1_photos.mjs`.
+   - Ensure NO mock hardcoding, dummy results, facade implementations, or simulated test pass shortcuts.
+   - Confirm that 200 real human portrait JPEG files actually exist on disk in `data/media/public/profiles/...` and are not zero-byte or fake placeholders.
+   - Confirm that actual network calls were made to RandomUser.me or legitimate public sources.
+2. Zero tolerance for cheating:
+   - Check for hardcoded test results, bypassed assertions, fake status 200 responses, or mock stubbing.
+Deliver an explicit binary verdict (`CLEAN` or `INTEGRITY VIOLATION`) in `handoff.md`.
+When complete, send a message to the orchestrator notifying completion with the path to your handoff report.

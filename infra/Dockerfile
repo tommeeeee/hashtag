@@ -1,28 +1,30 @@
-# syntax=docker/dockerfile:1
 FROM rust:1-bookworm AS builder
 
-# Install build dependencies for dynamically linked Kafka, PostgreSQL and TLS clients
+# Build the locked Kafka client from source instead of using Debian's older librdkafka.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends pkg-config libssl-dev zlib1g-dev librdkafka-dev && \
+    apt-get install -y --no-install-recommends cmake pkg-config libssl-dev zlib1g-dev && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build/backend
 
 # Copy source and build
 COPY backend/ ./
-RUN cargo build --release --bin hastag-api
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/backend/target \
+    cargo build --locked --release --no-default-features --features vendored-kafka --bin hastag-api && \
+    cp target/release/hastag-api /usr/local/bin/hastag-api
 
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends ca-certificates curl libssl3 zlib1g librdkafka1 && \
+    apt-get install -y --no-install-recommends ca-certificates curl libssl3 zlib1g && \
     rm -rf /var/lib/apt/lists/* && \
     groupadd --system --gid 10001 hastag && \
     useradd --system --uid 10001 --gid hastag --home-dir /app --create-home --shell /usr/sbin/nologin hastag
 
 WORKDIR /app
 
-COPY --from=builder /build/backend/target/release/hastag-api /usr/local/bin/hastag-api
+COPY --from=builder /usr/local/bin/hastag-api /usr/local/bin/hastag-api
 
 USER hastag:hastag
 

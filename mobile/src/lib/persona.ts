@@ -1,4 +1,5 @@
 import {api} from './api';
+import type {Photo} from './media';
 
 export type AttributeFilterType = 'flexible' | 'soft_preference' | 'dealmaker' | 'dealbreaker';
 
@@ -58,6 +59,21 @@ export type Persona = {
   self_profile: SelfProfile;
   partner_preferences: PartnerPreferences;
   follow_up_questions: string[];
+  analysis?: {
+    self_summary: string;
+    partner_summary: string;
+    personality_observations: Array<{
+      trait_key: string;
+      interpretation: string;
+      basis: 'explicit' | 'inferred';
+      uncertainty: 'low' | 'medium' | 'high';
+      evidence: string[];
+      alternative_explanation: string;
+    }>;
+    unknowns: string[];
+    observations_reviewed: boolean;
+    provenance?: {mode: string; model: string; schema_version: string; processed_at: string};
+  } | null;
 };
 
 export type SavedPersona = {
@@ -65,6 +81,13 @@ export type SavedPersona = {
   partner_prompt: string;
   persona: Persona;
   mode?: string;
+  identity?: {
+    first_name: string;
+    last_name: string;
+    age: number | null;
+    location: string;
+    current_activity: string;
+  };
 };
 
 export type PersonaDraft = {
@@ -98,6 +121,7 @@ export type PersonaMatch = {
     occupation?: string | null;
     country?: string | null;
     traits: string[];
+    photos?: Photo[];
   };
   match_percent: number;
   forward_percent: number;
@@ -119,7 +143,7 @@ export type PersonaMatchResponse = {
   pool_size: number;
   mode?: string;
   search_id?: string;
-  match_history_saved?: boolean;
+  match_history_queued?: boolean;
 };
 
 export type MatchHistoryItem = PersonaMatch & {
@@ -169,13 +193,14 @@ export type MatchLanguage = 'en' | 'th';
 
 export const personaApi = {
   get: () => api<SavedPersona>('/v2/persona'),
-  extract: (self_prompt: string, partner_prompt: string = '') =>
+  extract: (self_prompt: string, partner_prompt: string = '', identity?: NonNullable<SavedPersona['identity']>) =>
     api<PersonaDraft>('/v2/persona/extract', 'POST', {
       self_prompt,
       partner_prompt,
       adult_confirmed: true,
+      ...(identity ? {identity} : {}),
     }),
-  confirm: (draft_id: string) => api<SavedPersona>('/v2/persona/confirm', 'POST', {draft_id}),
+  confirm: (draft_id: string, accept_personality_observations = false) => api<SavedPersona>('/v2/persona/confirm', 'POST', {draft_id, accept_personality_observations}),
   matches: (prompt?: string) => api<PersonaMatchResponse>('/v2/matches', 'POST', prompt ? {prompt} : {}),
   history: (lang: MatchLanguage = 'en', limit = 50) =>
     api<MatchHistoryResponse>(`/v2/match-history?lang=${lang}&limit=${limit}`),

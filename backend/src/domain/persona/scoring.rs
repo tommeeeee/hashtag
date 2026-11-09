@@ -1,0 +1,593 @@
+//! Reciprocal scoring and transparent score components.
+use super::validation::*;
+use super::*;
+use serde::{Deserialize, Serialize};
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ScoreComponent {
+    pub direction: String,
+    pub attribute: String,
+    pub desired: String,
+    pub actual: Option<String>,
+    pub status: String,
+    pub score: f64,
+    pub weight: f64,
+    pub evidence: Option<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ScoreThresholds {
+    pub primary: f64,
+    pub also_like: f64,
+}
+impl Default for ScoreThresholds {
+    fn default() -> Self {
+        Self {
+            primary: 70.0,
+            also_like: 40.0,
+        }
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PairScore {
+    pub match_percent: f64,
+    pub forward_percent: f64,
+    pub reverse_percent: f64,
+    pub coverage: f64,
+    pub reason: String,
+    pub components: Vec<ScoreComponent>,
+    pub thresholds: ScoreThresholds,
+    pub tier: String,
+}
+
+#[derive(Clone)]
+struct Actual {
+    value: String,
+    confidence: f64,
+    evidence: Option<String>,
+    vibe: Option<TasteVibeVector>,
+}
+fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
+    let scalar = match attribute {
+        "age" => p.age.map(|x| x.to_string()),
+        "gender" => p.gender.clone(),
+        "country" => p.country.clone(),
+        "education" => p.education.clone(),
+        "occupation" => p.occupation.clone(),
+        "mbti" => p.mbti.clone(),
+        _ => None,
+    };
+    if let Some(value) = scalar {
+        return vec![Actual {
+            value,
+            confidence: 1.0,
+            evidence: None,
+            vibe: None,
+        }];
+    }
+    let mut results: Vec<Actual> = p
+        .traits
+        .iter()
+        .filter(|t| t.attribute == attribute && t.confidence.is_finite() && t.confidence > 0.0)
+        .map(|t| Actual {
+            value: t.value.clone(),
+            confidence: t.confidence.clamp(0.0, 1.0),
+            evidence: Some(t.evidence.clone()),
+            vibe: t.taste_vibe.clone(),
+        })
+        .collect();
+    if results.is_empty() {
+        for a in &p.discovered_attributes {
+            let matches = a.dimension.eq_ignore_ascii_case(attribute)
+                || a.label.eq_ignore_ascii_case(attribute);
+            if matches && a.confidence.is_finite() && a.confidence > 0.0 {
+                results.push(Actual {
+                    value: a.value.clone(),
+                    confidence: a.confidence.clamp(0.0, 1.0),
+                    evidence: Some(a.evidence.clone()),
+                    vibe: a.vibe_vector.as_ref().map(|v| TasteVibeVector {
+                        aesthetic_craft: v.get(0).copied().unwrap_or(0.5) as f64,
+                        social_energy: v.get(1).copied().unwrap_or(0.5) as f64,
+                        status_luxury: v.get(2).copied().unwrap_or(0.5) as f64,
+                        omnivore_openness: v.get(3).copied().unwrap_or(0.5) as f64,
+                    }),
+                });
+            }
+        }
+    }
+    results
+}
+fn similarity(c: &Criterion, actual: &Actual, hard: bool) -> f64 {
+    if c.attribute == "age" {
+        let Ok(age) = actual.value.parse::<f64>() else {
+            return 0.0;
+        };
+        if c.min.is_some_and(|min| age < min) || c.max.is_some_and(|max| age > max) {
+            return 0.0;
+        }
+        if c.min.is_none() && c.max.is_none() {
+            return if c.value.parse::<f64>().ok() == Some(age) {
+                1.0
+            } else {
+                0.0
+            };
+        }
+        return 1.0;
+    }
+    let desired = normalize_value(&c.attribute, &c.value);
+    let observed = normalize_value(&c.attribute, &actual.value);
+    if desired == observed {
+        return 1.0;
+    }
+    if desired.starts_with("avoid:") || observed.starts_with("avoid:") {
+        return 0.0;
+    }
+    if !matches!(
+        c.attribute.as_str(),
+        "hobby" | "pet_affinity" | "exercise" | "drinking" | "food" | "travel" | "music"
+    ) {
+        return 0.0;
+    }
+    let a = ontology_path(&desired);
+    let b = ontology_path(&observed);
+    if hard {
+        // An explicitly broad requirement accepts descendants, never siblings.
+        return if !a.is_empty() && b.starts_with(&a) {
+            1.0
+        } else {
+            0.0
+        };
+    }
+    // Dual-layer relatedness: 0.60 * ontology (Wu & Palmer) + 0.40 * taste-vibe cosine
+    // whenever both sides carry a vibe vector.
+    dual_layer_relatedness(
+        &a,
+        c.preferred_vibe.as_ref(),
+        &b,
+        actual.vibe.as_ref(),
+        None,
+    )
+}
+fn discovered_attribute_similarity(pref: &DiscoveredAttribute, cand: &DiscoveredAttribute) -> f64 {
+    let p_val = clean(&pref.value);
+    let c_val = clean(&cand.value);
+
+    // 1. Exact or normalized value equality
+    if !p_val.is_empty() && !c_val.is_empty() {
+        if p_val == c_val {
+            return 1.0;
+        }
+        // Substring / token inclusion (e.g. "วิ่ง" and "วิ่งมาราธอน", or "แมว" and "รักแมว")
+        if (p_val.chars().count() >= 2 && c_val.chars().count() >= 2)
+            && (p_val.contains(&c_val) || c_val.contains(&p_val))
+        {
+            return 0.9;
+        }
+    }
+
+    // 2. Ontology path similarity (Wu & Palmer and dual-layer relatedness)
+    if let (Some(path_a_str), Some(path_b_str)) = (&pref.ontology_path, &cand.ontology_path) {
+        if path_a_str == path_b_str {
+            return 1.0;
+        }
+        let segs_a: Vec<String> = path_a_str
+            .split(['/', '>'])
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let segs_b: Vec<String> = path_b_str
+            .split(['/', '>'])
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+
+        if !segs_a.is_empty() && !segs_b.is_empty() {
+            let vibe_a = pref.vibe_vector.as_ref().map(|va| TasteVibeVector {
+                aesthetic_craft: va.get(0).copied().unwrap_or(0.5) as f64,
+                social_energy: va.get(1).copied().unwrap_or(0.5) as f64,
+                status_luxury: va.get(2).copied().unwrap_or(0.5) as f64,
+                omnivore_openness: va.get(3).copied().unwrap_or(0.5) as f64,
+            });
+            let vibe_b = cand.vibe_vector.as_ref().map(|vb| TasteVibeVector {
+                aesthetic_craft: vb.get(0).copied().unwrap_or(0.5) as f64,
+                social_energy: vb.get(1).copied().unwrap_or(0.5) as f64,
+                status_luxury: vb.get(2).copied().unwrap_or(0.5) as f64,
+                omnivore_openness: vb.get(3).copied().unwrap_or(0.5) as f64,
+            });
+            let score =
+                dual_layer_relatedness(&segs_a, vibe_a.as_ref(), &segs_b, vibe_b.as_ref(), None);
+            if score > 0.0 {
+                return score;
+            }
+        }
+    }
+
+    // 3. Label match with partial value overlap
+    let p_lbl = clean(&pref.label);
+    let c_lbl = clean(&cand.label);
+    if !p_lbl.is_empty() && p_lbl == c_lbl {
+        if !p_val.is_empty() && !c_val.is_empty() {
+            let p_words: Vec<&str> = p_val.split_whitespace().collect();
+            let c_words: Vec<&str> = c_val.split_whitespace().collect();
+            if p_words.iter().any(|w| c_words.contains(w)) {
+                return 0.8;
+            }
+        }
+        return 0.5;
+    }
+
+    0.0
+}
+
+struct Direction {
+    score: f64,
+    covered: f64,
+    total: f64,
+    components: Vec<ScoreComponent>,
+}
+
+fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> Option<Direction> {
+    let mut result = Direction {
+        score: 0.0,
+        covered: 0.0,
+        total: 0.0,
+        components: vec![],
+    };
+    for c in &prefs.criteria {
+        if !c.weight.is_finite()
+            || c.weight <= 0.0
+            || c.weight > 1.0
+            || !allowed(&c.attribute)
+            || !matches!(c.kind.as_str(), "hard" | "soft")
+        {
+            return None;
+        }
+        let values = actual_values(profile, &c.attribute);
+        let hard = c.kind == "hard";
+        let best = values
+            .iter()
+            .map(|a| (a, similarity(c, a, hard)))
+            .max_by(|(a, x), (b, y)| (x * a.confidence).total_cmp(&(y * b.confidence)));
+        if hard && best.is_none_or(|(a, s)| s < 1.0 || a.confidence < 0.8) {
+            return None;
+        }
+        let score = best.map(|(a, s)| s * a.confidence).unwrap_or(0.0);
+        // Missing evidence remains in denominator; adding vague criteria cannot inflate coverage.
+        let coverage = best.map(|(a, _)| a.confidence).unwrap_or(0.0);
+        // Hard requirements govern eligibility, never inflate alignment percentages.
+        if !hard {
+            result.total += c.weight;
+            result.covered += c.weight * coverage;
+            result.score += c.weight * score;
+        }
+        result.components.push(ScoreComponent {
+            direction: label.into(),
+            attribute: c.attribute.clone(),
+            desired: if c.value.is_empty() {
+                format!(
+                    "{}–{}",
+                    c.min.map(|n| n.to_string()).unwrap_or_else(|| "any".into()),
+                    c.max.map(|n| n.to_string()).unwrap_or_else(|| "any".into())
+                )
+            } else {
+                c.value.clone()
+            },
+            actual: best.map(|(a, _)| a.value.clone()),
+            status: if hard {
+                "required_pass"
+            } else if best.is_none() {
+                "missing"
+            } else if score == 0.0 {
+                "conflicting"
+            } else if score >= 0.999 {
+                "matched"
+            } else {
+                "related"
+            }
+            .into(),
+            score: round(score * 100.0),
+            weight: if hard { 0.0 } else { c.weight },
+            evidence: best.and_then(|(a, _)| a.evidence.clone()),
+        });
+    }
+
+    // 2. Process dynamic discovered_attributes (Schema v3 open-ended preference nodes)
+    for pref in &prefs.discovered_attributes {
+        if prefs
+            .criteria
+            .iter()
+            .any(|c| c.attribute.eq_ignore_ascii_case(&pref.label))
+        {
+            continue;
+        }
+
+        let best_node_match = profile
+            .discovered_attributes
+            .iter()
+            .filter(|c| c.confidence.is_finite() && c.confidence > 0.0)
+            .map(|c| {
+                let sim = discovered_attribute_similarity(pref, c);
+                (c, sim)
+            })
+            .max_by(|(c1, s1), (c2, s2)| {
+                let conf1 = c1.confidence.clamp(0.0, 1.0);
+                let conf2 = c2.confidence.clamp(0.0, 1.0);
+                (s1 * conf1).total_cmp(&(s2 * conf2))
+            });
+
+        let scalar_match = match pref.label.to_lowercase().as_str() {
+            "gender" | "เพศ" | "เพศที่มองหา" => {
+                profile.gender.as_ref().map(|g| {
+                    let sim = if clean(g) == clean(&pref.value) {
+                        1.0
+                    } else {
+                        0.0
+                    };
+                    (g.clone(), sim)
+                })
+            }
+            "age" | "อายุ" => profile.age.map(|a| {
+                let sim = if let Ok(desired) = pref.value.parse::<u32>() {
+                    if desired == a {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                } else {
+                    1.0
+                };
+                (a.to_string(), sim)
+            }),
+            _ => None,
+        };
+
+        let fallback_match = if best_node_match.is_none()
+            || best_node_match.map(|(_, s)| s <= 0.0).unwrap_or(true)
+        {
+            let actuals = actual_values(profile, &pref.label);
+            actuals
+                .into_iter()
+                .filter(|a| a.confidence > 0.0)
+                .map(|a| {
+                    let a_val = clean(&a.value);
+                    let p_val = clean(&pref.value);
+                    let val_sim = if a_val == p_val {
+                        1.0
+                    } else if a_val.len() >= 2
+                        && p_val.len() >= 2
+                        && (a_val.contains(&p_val) || p_val.contains(&a_val))
+                    {
+                        0.8
+                    } else {
+                        0.3
+                    };
+                    (a.value, a.evidence, val_sim, a.confidence)
+                })
+                .max_by(|(_, _, s1, c1), (_, _, s2, c2)| (s1 * c1).total_cmp(&(s2 * c2)))
+        } else {
+            None
+        };
+
+        let (cand_val, cand_evidence, similarity, cand_conf) = if let Some((c, s)) = best_node_match
+        {
+            if s > 0.0 {
+                (
+                    Some(c.value.clone()),
+                    Some(c.evidence.clone()),
+                    s,
+                    c.confidence.clamp(0.0, 1.0),
+                )
+            } else if let Some((s_val, s_sim)) = scalar_match {
+                (Some(s_val), None, s_sim, 1.0)
+            } else if let Some((fb_val, fb_ev, fb_sim, fb_conf)) = fallback_match {
+                (Some(fb_val), fb_ev, fb_sim, fb_conf.clamp(0.0, 1.0))
+            } else {
+                (None, None, 0.0, 0.0)
+            }
+        } else if let Some((s_val, s_sim)) = scalar_match {
+            (Some(s_val), None, s_sim, 1.0)
+        } else if let Some((fb_val, fb_ev, fb_sim, fb_conf)) = fallback_match {
+            (Some(fb_val), fb_ev, fb_sim, fb_conf.clamp(0.0, 1.0))
+        } else {
+            (None, None, 0.0, 0.0)
+        };
+
+        if pref.filter_type == AttributeFilterType::Dealbreaker {
+            let violated = similarity >= 0.8;
+            if violated {
+                result.score /= 3.0; // Asymmetric penalty
+                result.components.push(ScoreComponent {
+                    direction: label.into(),
+                    attribute: pref.label.clone(),
+                    desired: format!("avoid {}", pref.value),
+                    actual: cand_val,
+                    status: "dealbreaker_violation".into(),
+                    score: 0.0,
+                    weight: 3.0,
+                    evidence: cand_evidence,
+                });
+            } else {
+                result.components.push(ScoreComponent {
+                    direction: label.into(),
+                    attribute: pref.label.clone(),
+                    desired: format!("avoid {}", pref.value),
+                    actual: None,
+                    status: "required_pass".into(),
+                    score: 100.0,
+                    weight: 0.0,
+                    evidence: None,
+                });
+            }
+        } else {
+            let base_weight = if pref.confidence.is_finite() && pref.confidence > 0.0 {
+                pref.confidence.clamp(0.1, 1.0)
+            } else {
+                1.0
+            };
+            let weight = if pref.filter_type == AttributeFilterType::Dealmaker {
+                base_weight * 1.2
+            } else {
+                base_weight
+            };
+
+            let score = similarity * cand_conf;
+            let coverage = if similarity > 0.0 { cand_conf } else { 0.0 };
+
+            result.total += weight;
+            result.covered += weight * coverage;
+            result.score += weight * score;
+
+            let status = if score >= 0.99 {
+                "matched"
+            } else if score >= 0.4 {
+                "related"
+            } else if cand_val.is_none() || score == 0.0 {
+                "missing"
+            } else {
+                "conflicting"
+            };
+
+            result.components.push(ScoreComponent {
+                direction: label.into(),
+                attribute: pref.label.clone(),
+                desired: pref.value.clone(),
+                actual: cand_val,
+                status: status.into(),
+                score: round(score * 100.0),
+                weight: round(weight),
+                evidence: cand_evidence,
+            });
+        }
+    }
+
+    // Only dealbreakers whose attribute is actually observable from stated evidence can
+    // change eligibility. Unobservable red-flag labels never become silent inferences.
+    for breaker in &prefs.dealbreakers {
+        let Some(attribute) = observable_dealbreaker(&breaker.attribute_name) else {
+            continue;
+        };
+        let values = actual_values(profile, attribute);
+        let observed = values
+            .iter()
+            .filter(|a| a.confidence >= 0.8)
+            .max_by(|a, b| a.confidence.total_cmp(&b.confidence));
+        let violated = observed.is_some_and(|a| normalize_value(attribute, &a.value) == "yes");
+        match breaker.filter_type {
+            FilterSeverity::HardDisqualifier => {
+                if violated || observed.is_none() {
+                    return None;
+                }
+                result.components.push(ScoreComponent {
+                    direction: label.into(),
+                    attribute: attribute.into(),
+                    desired: format!("avoid {}", breaker.attribute_name),
+                    actual: observed.map(|a| a.value.clone()),
+                    status: "required_pass".into(),
+                    score: 0.0,
+                    weight: 0.0,
+                    evidence: observed.and_then(|a| a.evidence.clone()),
+                });
+            }
+            FilterSeverity::SoftDealbreaker if violated => {
+                // Prospect-theory asymmetry: a violation costs more than a matching
+                // positive is worth. The multiplier is bounded so one flag cannot zero a pair.
+                let multiplier = breaker.asymmetric_penalty_multiplier.clamp(1.0, 5.0);
+                result.score /= multiplier;
+                result.components.push(ScoreComponent {
+                    direction: label.into(),
+                    attribute: attribute.into(),
+                    desired: format!("avoid {}", breaker.attribute_name),
+                    actual: observed.map(|a| a.value.clone()),
+                    status: "dealbreaker_violation".into(),
+                    score: 0.0,
+                    weight: round(multiplier),
+                    evidence: observed.and_then(|a| a.evidence.clone()),
+                });
+            }
+            _ => {}
+        }
+    }
+
+    if result.total > 0.0 {
+        result.score /= result.total;
+    }
+    Some(result)
+}
+
+/// Map a dealbreaker label to a self-profile attribute the user can actually state.
+/// Labels such as "arrogance" or "hostility" are intentionally excluded: inferring them
+/// from prose would violate the anti-stereotype rule.
+fn observable_dealbreaker(name: &str) -> Option<&'static str> {
+    match name {
+        "smoking" => Some("smoking"),
+        _ => None,
+    }
+}
+fn round(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+/// A zero score in either direction yields zero reciprocal score.
+pub fn harmonic_mean(a: f64, b: f64) -> f64 {
+    if !a.is_finite() || !b.is_finite() || a <= 0.0 || b <= 0.0 {
+        0.0
+    } else {
+        2.0 * a * b / (a + b)
+    }
+}
+/// `None` means the pair is ineligible (including unknown hard requirements).
+/// Below-threshold eligible pairs remain inspectable but should not be recommended.
+pub fn score_pair(viewer: &Persona, candidate: &Persona) -> Option<PairScore> {
+    if !(1..=3).contains(&viewer.schema_version) || !(1..=3).contains(&candidate.schema_version) {
+        return None;
+    }
+    let forward = direction(
+        &viewer.partner_preferences,
+        &candidate.self_profile,
+        "you_to_them",
+    )?;
+    let reverse = direction(
+        &candidate.partner_preferences,
+        &viewer.self_profile,
+        "them_to_you",
+    )?;
+    let percent = if forward.total > 0.0 && reverse.total > 0.0 {
+        round(100.0 * harmonic_mean(forward.score, reverse.score))
+    } else {
+        0.0
+    };
+    let coverage = if forward.total + reverse.total > 0.0 {
+        (forward.covered + reverse.covered) / (forward.total + reverse.total)
+    } else {
+        0.0
+    };
+    let thresholds = ScoreThresholds::default();
+    let tier = if percent >= thresholds.primary {
+        "primary"
+    } else if percent >= thresholds.also_like {
+        "also_like"
+    } else {
+        "below_threshold"
+    };
+    let mut components = forward.components;
+    components.extend(reverse.components);
+    let positive = components
+        .iter()
+        .filter(|c| c.score > 0.0)
+        .map(|c| c.attribute.as_str())
+        .collect::<Vec<_>>();
+    let reason = if forward.total == 0.0 || reverse.total == 0.0 {
+        "More preference evidence is needed to assess both directions; no reciprocal preference was assumed.".into()
+    } else if positive.is_empty() {
+        "No supported preference overlap was found in these narratives.".into()
+    } else {
+        format!("Evidence-backed overlap: {}. Score combines both people's stated preferences; it is not a probability of relationship success.",positive.join(", "))
+    };
+    Some(PairScore {
+        match_percent: percent,
+        forward_percent: round(forward.score * 100.0),
+        reverse_percent: round(reverse.score * 100.0),
+        coverage: round(coverage),
+        reason,
+        components,
+        thresholds,
+        tier: tier.into(),
+    })
+}

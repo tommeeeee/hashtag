@@ -2,12 +2,14 @@ node_modules/
 target/
 dist/
 .expo/
+.tmp/
 .env
 *.db
 *.db-shm
 *.db-wal
 playwright-report/
 test-results/
+e2e/reports/
 
 # Sensitive AI & Local Secrets
 .env
@@ -19,3 +21,7 @@ secrets/
 # Generated browser reports
 playwright-*-report/
 e2e/artifacts/
+data/
+.agents/
+.artifacts/
+infra/chat-load-pairs.json

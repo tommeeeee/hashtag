@@ -1554,6 +1554,7 @@ fn create_20_benchmark_queries() -> Vec<BenchmarkQuery> {
 }
 
 #[test]
+#[ignore = "benchmark suite: run via npm run test:benchmark"]
 fn test_rag_recall_benchmark_exceeds_90_percent() {
     println!("\n==========================================================================");
     println!(" HIGH-RECALL MULTI-ASPECT RAG & MATCHMAKING RETRIEVAL BENCHMARK SUITE");

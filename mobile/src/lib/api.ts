@@ -1,4 +1,11 @@
 import { Platform } from 'react-native';
+import {
+  clearStoredAuth,
+  getStoredToken,
+  getStoredUser,
+  setStoredToken,
+  setStoredUser,
+} from '../platform/storage';
 
 export type Profile = {
   id?: string;
@@ -31,6 +38,9 @@ export type Interest = {
   recipient_id: string;
   status: string;
   sender_profile?: Candidate;
+  recipient_profile?: Candidate;
+  created_at?: string;
+  responded_at?: string;
 };
 
 export type Conversation = {
@@ -46,10 +56,19 @@ export type Conversation = {
 
 export type Message = {
   id: string;
+  client_message_id?: string | null;
+  delivery?: 'sending' | 'sent' | 'failed';
   conversation_id: string;
   sender_id: string;
   body: string;
   created_at: string;
+};
+
+export type MessagesPage = {
+  messages: Message[];
+  next_before?: string | null;
+  next_after?: string | null;
+  has_more?: boolean;
 };
 
 export type NotificationItem = {
@@ -75,71 +94,28 @@ const BASE =
   (typeof process !== 'undefined' && process.env.EXPO_PUBLIC_API_URL) ||
   (Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080');
 
-let authToken = '';
-let currentUserSession: any = null;
-
 export function getToken(): string {
-  if (!authToken && typeof window !== 'undefined' && window.localStorage) {
-    try {
-      authToken = window.localStorage.getItem('hastag_token') || '';
-    } catch {
-      // Ignore storage access errors in restricted environments
-    }
-  }
-  return authToken;
+  return getStoredToken();
 }
 
-export function setToken(value: string) {
-  authToken = value;
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      if (value) {
-        window.localStorage.setItem('hastag_token', value);
-      } else {
-        window.localStorage.removeItem('hastag_token');
-      }
-    } catch {
-      // Ignore storage access errors
-    }
-  }
+export function setToken(value: string): void {
+  setStoredToken(value);
 }
 
 export function getCurrentUser(): any {
-  if (!currentUserSession && typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const stored = window.localStorage.getItem('hastag_user');
-      if (stored) {
-        currentUserSession = JSON.parse(stored);
-      }
-    } catch {
-      // Ignore storage access errors
-    }
-  }
-  return currentUserSession;
+  return getStoredUser();
 }
 
-export function setCurrentUser(user: any) {
-  currentUserSession = user;
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      if (user) {
-        window.localStorage.setItem('hastag_user', JSON.stringify(user));
-      } else {
-        window.localStorage.removeItem('hastag_user');
-      }
-    } catch {
-      // Ignore storage access errors
-    }
-  }
+export function setCurrentUser(user: any): void {
+  setStoredUser(user);
 }
 
-export function clearAuth() {
-  setToken('');
-  setCurrentUser(null);
+export function clearAuth(): void {
+  clearStoredAuth();
 }
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const token = authToken || getToken();
+  const token = getToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),

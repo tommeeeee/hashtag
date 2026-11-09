@@ -10,3 +10,5 @@ pub mod store;
 
 pub mod media_worker;
 pub mod persona;
+
+pub mod config;

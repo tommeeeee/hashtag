@@ -1,20 +1,44 @@
-## 2026-11-06T03:51:29Z
+# DISPATCH: Milestone 1 Reviewer 2 (QA & Reliability)
 
-You are dispatched as teamwork_reviewer (Role: Domain Reviewer 2) for Milestone 1 (Iteration 1).
-Your working directory is: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_reviewer_m1_2
+## Objective
+Independently review the QA and reliability of Milestone 1:
+1. Verify dual-mode behavior (Live R2 mode vs local sandbox mode).
+2. Verify asynchronous HTTP status 200 reachability and `Content-Type: image/jpeg` header verification across all 200 URLs.
+3. Verify test coverage, edge cases, error handling, and zero npm dependency constraint.
+4. Execute test commands (`node --test scripts/tests/test_m1_photos.mjs`, `node scripts/lib/r2-uploader.mjs test`).
+5. Deliver verdict: `APPROVE` or `REQUEST_CHANGES` in your `handoff.md`.
 
-MANDATORY INSTRUCTIONS:
-1. Read the original request file FIRST: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
-2. Read the project scope document: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md
-3. Read the worker's handoff report: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_worker_m1/handoff.md
-4. Independently review the code changes in:
-   - /Users/nammon/Documents/ChatGPT/New project/hastag/backend/src/domain/persona.rs
-   - /Users/nammon/Documents/ChatGPT/New project/hastag/backend/src/domain/rag_chunks.rs
-5. Examine interface contracts, RAG chunk decomposition, serde compatibility with schema version 1 and 2, robustness against edge cases, and code quality.
-6. Run verification commands:
-   - `cargo test --manifest-path backend/Cargo.toml --lib`
-   - `cargo test --manifest-path backend/Cargo.toml --test two_prompt_flow`
-   - `cargo test --manifest-path backend/Cargo.toml --test rag_recall_benchmark`
-7. Write your review report to: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_reviewer_m1_2/handoff.md
-   Include an explicit verdict: APPROVE or REQUEST_CHANGES.
-8. When complete, send a message back to your orchestrator. Do NOT modify source code files.
+## Mandatory Reading
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md`
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md`
+- `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_worker_m1/handoff.md`
+
+## Working Directory
+`/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_reviewer_m1_2`
+
+## Deliverables
+Write `review.md` and `handoff.md` with explicit verdict (`APPROVE` or `REQUEST_CHANGES`).
+
+
+## 2026-11-07T10:14:54Z
+You are assigned as Milestone 1 Reviewer 2 (QA & Reliability).
+
+Your working directory is:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_reviewer_m1_2
+
+MANDATORY FIRST STEP:
+Read the authoritative request file at:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
+Also read your assignment instructions in:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_reviewer_m1_2/DISPATCH.md
+And the worker handoff report at:
+/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/teamwork_worker_m1/handoff.md
+
+Your Task:
+Independently review the QA and reliability of Milestone 1:
+- Dual-mode behavior (Live R2 vs. sandbox).
+- Async HTTP 200 verification across all 200 photo URLs.
+- Zero npm dependency compliance.
+Run tests via `node --test scripts/tests/test_m1_photos.mjs` and `node scripts/lib/r2-uploader.mjs test`.
+Deliver an explicit verdict (`APPROVE` or `REQUEST_CHANGES`) in `handoff.md`.
+When complete, send a message to the orchestrator notifying completion with the path to your handoff report.

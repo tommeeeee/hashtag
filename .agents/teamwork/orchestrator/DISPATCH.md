@@ -148,3 +148,88 @@ Model configuration update for Gemini AI Studio:
 Google Gemini has deprecated `gemini-2.5-flash` for new keys (returns 404). The current stable active model is `gemini-3.5-flash-lite` (verified working with user's key over `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`).
 Please make sure `AGENT_MODEL` default in `backend/src/infrastructure/persona.rs` and `.env.example` is set to `gemini-3.5-flash-lite`.
 This has been recorded in `ORIGINAL_REQUEST.md`.
+
+## 2026-11-07T09:41:41Z
+
+Scrape public human user photos and profile data to create 200 realistic mock user profiles, upload all photos to Cloudflare R2, generate detailed Persona / Prompt 1 inference profiles across all schema fields, and export the complete dataset to a .json file ready for future database seeding and match testing.
+
+Working directory: /Users/nammon/Documents/ChatGPT/New project/hastag
+Integrity mode: development
+
+## Requirements
+
+### R1. Public Profile Scraping and Cloudflare R2 Photo Storage
+Scrape public human user profile data and photos for 200 distinct individuals from a reliable public source. Upload all retrieved photos to Cloudflare R2 and attach publicly accessible R2 image URLs to each user record.
+
+### R2. Detailed Persona and Prompt 1 Inference Generation
+Generate rich, comprehensive Persona profiles and Prompt 1 / inference narratives for each of the 200 users, avoiding placeholder or generic mock text. Ensure all user profile schema fields required by the application are fully populated so that accounts can support future login swap, notification delivery, and WebSocket chat testing.
+
+### R3. JSON Dataset Export
+Export all 200 fully populated user profiles—including their profile fields, detailed Prompt 1 / inference narratives, and Cloudflare R2 photo URLs—into a structured `.json` file. Database feeding is deferred to a subsequent step.
+
+### R4. Automated Verification Script
+Provide a standalone verification script that validates the generated `.json` dataset for schema completeness and checks that every Cloudflare R2 image URL is reachable.
+
+## Acceptance Criteria
+
+### Data & Cloudflare R2 Storage
+- [ ] Exactly 200 distinct user profiles are present in the output `.json` file.
+- [ ] Every user profile has at least one valid Cloudflare R2 photo URL.
+- [ ] The verification script tests and confirms that all R2 photo URLs return HTTP status 200.
+
+### Schema Completeness & Persona Quality
+- [ ] Every user profile in the `.json` file contains complete, non-null values for all required schema fields.
+- [ ] Each user profile includes a detailed, multi-sentence Prompt 1 / inference narrative reflecting distinct traits and background.
+
+### Verification
+- [ ] Running the verification script against the output `.json` file exits successfully (exit code 0) and reports that all 200 records pass schema and image URL checks.
+
+
+## 2026-11-07T09:54:42Z
+
+Refactor the `mobile/` codebase to establish foundational architecture: remove duplicate screen files, decouple platform-specific storage from API communication, extract design tokens, and build reusable UI primitives using StyleSheet. Modularization of large screen components and migration to expo-router are deferred.
+
+Working directory: /Users/nammon/Documents/ChatGPT/New project/hastag
+Integrity mode: development
+
+## Requirements
+
+### R1. Duplicate Screen File Cleanup
+Remove the duplicate file `mobile/src/screens/SocialScreen 2.tsx`.
+
+### R2. Platform Storage Abstraction
+Decouple persistent storage from web-specific global objects (`localStorage`, `window`) in `mobile/src/lib/api.ts` by creating a platform-aware storage abstraction (`platform/storage`) that supports web environments and native persistent storage without breaking synchronous token retrieval or existing authentication flows.
+
+### R3. Centralized Design Tokens and Responsive Breakpoint Hook
+Relocate styling tokens from `mobile/src/lib/theme.ts` into a structured `src/design/` module (colors, typography, spacing, radius, breakpoints). Implement a responsive `useBreakpoint()` hook based on window dimensions to support adaptive layouts across screen sizes.
+
+### R4. Shared UI Primitives
+Implement reusable primitive UI components (such as `Button`, `Text`, `Card`, `Input`) using React Native primitives (`View`, `Text`, `Pressable`) and `StyleSheet` with design tokens. UI primitives must remain decoupled from domain/business logic and API calls.
+
+## Acceptance Criteria
+
+### File Hygiene & Storage
+- [ ] `mobile/src/screens/SocialScreen 2.tsx` no longer exists in the repository.
+- [ ] `mobile/src/lib/api.ts` does not directly reference `window.localStorage` without an abstracted platform storage layer.
+- [ ] Authentication token storage persists correctly across web and native platforms.
+
+### Design System & Primitives
+- [ ] Design tokens reside under `mobile/src/design/` and define standard colors, spacing, typography, and breakpoint values.
+- [ ] A `useBreakpoint()` hook is available and returns breakpoint categories (e.g. sm, md, lg) based on window dimensions.
+- [ ] Base UI primitive components (`Button`, `Text`, `Card`, `Input`) are implemented under `mobile/src/ui/` styled with `StyleSheet` and design tokens.
+- [ ] Screen modularization (`SocialScreen.tsx`, `DiscoverScreen.tsx`) and `expo-router` installation are deferred to subsequent phases.
+
+### Verification
+- [ ] Running `npm --prefix mobile run typecheck` exits with code 0 and reports no TypeScript errors.
+- [ ] Existing Playwright test suites execute and pass without regressions.
+
+---
+Working directory: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/orchestrator/
+Project root: /Users/nammon/Documents/ChatGPT/New project/hastag
+Authoritative original request: /Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md
+Your Identity: You are the Project Orchestrator (teamwork_orchestrator).
+
+
+## 2026-11-07T11:19:53Z
+
+macOS Full Disk Access permissions have been granted and verified working. Directory access to ~/Documents is fully restored. Please continue executing Milestone 2 (scripts/lib/persona-generator.mjs, scripts/lib/schema-builder.mjs, and scripts/tests/test_m2_persona.mjs), run verification, and proceed through remaining milestones to completion.

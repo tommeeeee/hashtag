@@ -10,6 +10,10 @@ use serde::Deserialize;
 use serde_json::json;
 
 /// Orchestrate prompt matching ensuring hard criteria filtering before vector similarity ranking.
+#[tracing::instrument(
+    skip(service, prompt, criteria),
+    fields(user_id, prompt_chars = prompt.chars().count())
+)]
 pub async fn prompt_match(
     service: &Services,
     user_id: &str,
@@ -62,6 +66,7 @@ pub async fn prompt_match(
         let _ = cache.set_search_results(&cache_key, &result, 900).await;
     }
 
+    tracing::info!(results = result.len(), "Prompt matching completed");
     Ok(result)
 }
 
@@ -70,9 +75,11 @@ pub struct Prompt {
     pub prompt: String,
 }
 
+#[tracing::instrument(skip(service, token, input), fields(user_id = tracing::field::Empty))]
 pub async fn matches(service: &Services, token: Option<&str>, input: Prompt) -> AppResult {
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     let results = prompt_match(service, &uid, &input.prompt, None).await?;
     Ok(json!({"matches": results}))
 }

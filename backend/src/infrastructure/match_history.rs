@@ -8,7 +8,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use sea_orm::{ConnectionTrait, DatabaseBackend, Statement, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
 use uuid::Uuid;
 
 fn storage(error: impl std::fmt::Display) -> AppError {
@@ -21,7 +21,11 @@ fn storage(error: impl std::fmt::Display) -> AppError {
 
 impl Store {
     fn placeholders(backend: DatabaseBackend, count: usize) -> Vec<String> {
-        (1..=count)
+        Self::placeholders_from(backend, 1, count)
+    }
+
+    fn placeholders_from(backend: DatabaseBackend, start: usize, count: usize) -> Vec<String> {
+        (start..start + count)
             .map(|index| match backend {
                 DatabaseBackend::Postgres => format!("${index}"),
                 _ => "?".to_owned(),
@@ -62,33 +66,34 @@ impl MatchHistoryPort for Store {
             return Ok(());
         }
         let backend = self.db.get_database_backend();
-        let placeholders = Self::placeholders(backend, 8);
-        let sql = format!(
-            "INSERT INTO match_impressions \
-             (id,viewer_id,candidate_id,search_id,tier,match_percent,snapshot,matched_at) \
-             VALUES({}) ON CONFLICT(viewer_id,search_id,candidate_id) DO NOTHING",
-            placeholders.join(",")
-        );
-        let tx = self.db.begin().await.map_err(storage)?;
-        for impression in impressions {
-            tx.execute(Statement::from_sql_and_values(
-                backend,
-                &sql,
-                vec![
-                    impression.id.to_string().into(),
-                    impression.viewer_id.clone().into(),
-                    impression.candidate_id.clone().into(),
-                    impression.search_id.to_string().into(),
-                    impression.tier.clone().into(),
-                    impression.match_percent.into(),
-                    impression.snapshot.to_string().into(),
-                    impression.matched_at.into(),
-                ],
-            ))
-            .await
-            .map_err(storage)?;
+        // Multi-row batch INSERT eliminates 32x per-row round-trips on every /v2/matches search.
+        for chunk in impressions.chunks(64) {
+            let mut row_clauses = Vec::with_capacity(chunk.len());
+            let mut values = Vec::with_capacity(chunk.len() * 8);
+            for (row_idx, impression) in chunk.iter().enumerate() {
+                let row_placeholders = Self::placeholders_from(backend, row_idx * 8 + 1, 8);
+                row_clauses.push(format!("({})", row_placeholders.join(",")));
+                values.push(impression.id.to_string().into());
+                values.push(impression.viewer_id.clone().into());
+                values.push(impression.candidate_id.clone().into());
+                values.push(impression.search_id.to_string().into());
+                values.push(impression.tier.clone().into());
+                values.push(impression.match_percent.into());
+                values.push(impression.snapshot.to_string().into());
+                values.push(impression.matched_at.into());
+            }
+            let sql = format!(
+                "INSERT INTO match_impressions \
+                 (id,viewer_id,candidate_id,search_id,tier,match_percent,snapshot,matched_at) \
+                 VALUES {} ON CONFLICT(viewer_id,search_id,candidate_id) DO NOTHING",
+                row_clauses.join(",")
+            );
+            self.db
+                .execute(Statement::from_sql_and_values(backend, &sql, values))
+                .await
+                .map_err(storage)?;
         }
-        tx.commit().await.map_err(storage)
+        Ok(())
     }
 
     async fn list_latest(

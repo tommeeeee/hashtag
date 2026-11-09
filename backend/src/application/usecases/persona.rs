@@ -4,7 +4,10 @@ use crate::{
     domain::{
         error::{AppError, ErrorKind},
         match_history::MatchImpression,
-        persona::{score_pair, validate_persona, Persona, SelfProfile},
+        persona::{
+            apply_identity_policy, score_pair, validate_persona, Persona, ProfileIdentity,
+            SelfProfile,
+        },
     },
 };
 use chrono::Utc;
@@ -24,11 +27,15 @@ pub struct ExtractRequest {
     #[serde(default)]
     pub partner_prompt: String,
     pub adult_confirmed: bool,
+    #[serde(default)]
+    pub identity: Option<ProfileIdentity>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConfirmRequest {
     pub draft_id: String,
+    #[serde(default)]
+    pub accept_personality_observations: bool,
 }
 fn invalid(message: &str) -> AppError {
     AppError(ErrorKind::Invalid, message.into())
@@ -37,12 +44,37 @@ fn internal(message: &str) -> AppError {
     AppError(ErrorKind::Internal, message.into())
 }
 
+#[tracing::instrument(
+    skip(service, token, input),
+    fields(
+        user_id = tracing::field::Empty,
+        self_chars = input.self_prompt.chars().count(),
+        partner_chars = input.partner_prompt.chars().count(),
+        has_identity = input.identity.is_some(),
+    )
+)]
 pub async fn extract(
     service: &PersonaServices,
     token: Option<&str>,
-    input: ExtractRequest,
+    mut input: ExtractRequest,
 ) -> Result<Value, AppError> {
     let uid = user(service.repository.as_ref(), token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    if let Some(proposed) = &input.identity {
+        let previous = service
+            .index
+            .get(&uid)
+            .await?
+            .as_ref()
+            .map(ProfileIdentity::from_record);
+        let checked =
+            apply_identity_policy(previous.as_ref(), proposed).map_err(|e| invalid(&e))?;
+        let prefix = checked.narrative();
+        if !prefix.is_empty() && !input.self_prompt.starts_with(&prefix) {
+            input.self_prompt = format!("{prefix}{}", input.self_prompt);
+        }
+        input.identity = Some(checked);
+    }
     if !input.adult_confirmed {
         return Err(invalid("Confirm that you are at least 18 years old"));
     }
@@ -56,27 +88,41 @@ pub async fn extract(
         .ai
         .extract(input.self_prompt.trim(), input.partner_prompt.trim())
         .await?;
+    if let Some(identity) = &input.identity {
+        if !identity.display_name().is_empty() {
+            persona.self_profile.display_name = Some(identity.display_name());
+        }
+        if identity.age.is_some() {
+            persona.self_profile.age = identity.age;
+        }
+    }
     validate_persona(&mut persona, &input.self_prompt, &input.partner_prompt)
         .map_err(|e| invalid(&e))?;
     if persona.self_profile.age.is_some_and(|age| age < 18) {
         return Err(invalid("Members must be at least 18 years old"));
     }
     let draft_id = Uuid::new_v4().to_string();
-    let draft = json!({"id":draft_id,"owner":uid,"self_prompt":input.self_prompt.trim(),"partner_prompt":input.partner_prompt.trim(),"persona":persona,"adult_confirmed":true,"expires_at":Utc::now().timestamp()+900,"mode":service.ai.mode()});
+    let draft = json!({"id":draft_id,"owner":uid,"self_prompt":input.self_prompt.trim(),"partner_prompt":input.partner_prompt.trim(),"persona":persona,"identity":input.identity,"adult_confirmed":true,"expires_at":Utc::now().timestamp()+900,"mode":service.ai.mode()});
     service
         .repository
         .put("persona_draft", &draft_id, &uid, "", draft.clone())
         .await?;
+    tracing::info!(draft_id = %draft_id, mode = service.ai.mode(), "Persona draft extracted");
     Ok(
         json!({"draft_id":draft_id,"persona":draft["persona"],"mode":service.ai.mode(),"expires_in":900}),
     )
 }
+#[tracing::instrument(
+    skip(service, token, input),
+    fields(user_id = tracing::field::Empty, draft_id = %input.draft_id)
+)]
 pub async fn confirm(
     service: &PersonaServices,
     token: Option<&str>,
     input: ConfirmRequest,
 ) -> Result<Value, AppError> {
     let uid = user(service.repository.as_ref(), token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     let draft = service
         .repository
         .get("persona_draft", &input.draft_id)
@@ -98,27 +144,42 @@ pub async fn confirm(
     if draft["expires_at"].as_i64().unwrap_or(0) <= Utc::now().timestamp() {
         return Err(invalid("Draft expired; understand your prompts again"));
     }
-    let persona: Persona =
+    let mut persona: Persona =
         serde_json::from_value(draft["persona"].clone()).map_err(|_| internal("Invalid draft"))?;
+    if let Some(analysis) = &mut persona.analysis {
+        analysis.observations_reviewed = input.accept_personality_observations;
+    }
     let texts = embedding_texts(&persona)?;
     let vectors = service.ai.embeddings(&texts).await?;
     if vectors.len() != 2 {
         return Err(internal("Expected separate self and preference embeddings"));
     }
-    let record = json!({"id":uid,"draft_id":input.draft_id,"self_prompt":draft["self_prompt"],"partner_prompt":draft["partner_prompt"],"persona":persona,"adult_confirmed":true,"schema_version":1,"mode":service.ai.mode(),"embedding_model":service.ai.embedding_model(),"confirmed_at":Utc::now().to_rfc3339()});
+    let record = json!({"id":uid,"draft_id":input.draft_id,"self_prompt":draft["self_prompt"],"partner_prompt":draft["partner_prompt"],"persona":persona,"identity":draft["identity"],"adult_confirmed":true,"schema_version":1,"mode":service.ai.mode(),"embedding_model":service.ai.embedding_model(),"confirmed_at":Utc::now().to_rfc3339()});
     service
         .index
         .publish(&uid, &record, &vectors[0], &vectors[1])
         .await?;
-    Ok(json!({"saved":true,"persona":record["persona"],"mode":service.ai.mode()}))
+    tracing::info!(
+        embedding_model = service.ai.embedding_model(),
+        mode = service.ai.mode(),
+        "Persona confirmed and indexed"
+    );
+    Ok(
+        json!({"saved":true,"persona":record["persona"],"self_prompt":record["self_prompt"],"partner_prompt":record["partner_prompt"],"mode":service.ai.mode()}),
+    )
 }
+#[tracing::instrument(skip(service, token), fields(user_id = tracing::field::Empty))]
 pub async fn get(service: &PersonaServices, token: Option<&str>) -> Result<Value, AppError> {
     let uid = user(service.repository.as_ref(), token).await?;
-    service
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    let mut record = service
         .index
         .get(&uid)
         .await?
-        .ok_or_else(|| AppError(ErrorKind::NotFound, "Tell us about yourself first".into()))
+        .ok_or_else(|| AppError(ErrorKind::NotFound, "Tell us about yourself first".into()))?;
+    record["identity"] = serde_json::to_value(ProfileIdentity::from_record(&record))
+        .map_err(|_| internal("Invalid identity"))?;
+    Ok(record)
 }
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -130,12 +191,21 @@ pub async fn matches(service: &PersonaServices, token: Option<&str>) -> Result<V
     search(service, token, MatchRequest::default()).await
 }
 
+#[tracing::instrument(
+    skip(service, token, input),
+    fields(
+        user_id = tracing::field::Empty,
+        refined_search = input.prompt.is_some(),
+        search_id = tracing::field::Empty,
+    )
+)]
 pub async fn search(
     service: &PersonaServices,
     token: Option<&str>,
     input: MatchRequest,
 ) -> Result<Value, AppError> {
     let uid = user(service.repository.as_ref(), token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
     let record = service
         .index
         .get(&uid)
@@ -229,7 +299,35 @@ pub async fn search(
     primary.truncate(20);
     also.truncate(12);
 
+    if let Some(ref media) = service.media {
+        let candidate_ids: Vec<String> = primary
+            .iter()
+            .chain(also.iter())
+            .filter_map(|v| v["profile"]["id"].as_str().map(str::to_owned))
+            .collect();
+        if !candidate_ids.is_empty() {
+            if let Ok(assets) = media.list_ready_assets_batch(&candidate_ids).await {
+                let mut photos_by_profile: std::collections::HashMap<String, Vec<Value>> =
+                    std::collections::HashMap::new();
+                for asset in &assets {
+                    if asset.status.is_public() {
+                        photos_by_profile
+                            .entry(asset.profile_id.clone())
+                            .or_default()
+                            .push(super::media::public_photo_json(asset));
+                    }
+                }
+                for item in primary.iter_mut().chain(also.iter_mut()) {
+                    let cid = item["profile"]["id"].as_str().unwrap_or_default();
+                    let photos = photos_by_profile.remove(cid).unwrap_or_default();
+                    item["profile"]["photos"] = Value::Array(photos);
+                }
+            }
+        }
+    }
+
     let search_id = Uuid::new_v4();
+    tracing::Span::current().record("search_id", tracing::field::display(&search_id));
     let matched_at = Utc::now();
     let impressions = primary
         .iter()
@@ -247,10 +345,60 @@ pub async fn search(
             ))
         })
         .collect::<Result<Vec<_>, AppError>>()?;
-    service.history.record(&impressions).await?;
+    let history_event = crate::domain::match_history::MatchImpressionsObserved::new(
+        uid.clone(),
+        search_id,
+        matched_at,
+        impressions,
+    );
+    let event_id = history_event.event_id.to_string();
+    let created_at = matched_at.to_rfc3339();
+    let request_id = crate::telemetry::current_request_id().unwrap_or_default();
+    let payload = serde_json::to_vec(&history_event)
+        .map_err(|_| internal("Cannot serialize match history event"))?;
+    let mut headers = vec![
+        ("event_id", event_id.as_str()),
+        (
+            "event_type",
+            crate::domain::match_history::MATCH_IMPRESSIONS_TOPIC,
+        ),
+        ("aggregate_type", "match_search"),
+        ("created_at", created_at.as_str()),
+    ];
+    if !request_id.is_empty() {
+        headers.push(("request_id", request_id.as_str()));
+    }
+    let match_history_queued = service
+        .event_bus
+        .publish_with_headers(
+            crate::domain::match_history::MATCH_IMPRESSIONS_TOPIC,
+            &uid,
+            &payload,
+            &headers,
+        )
+        .await
+        .map(|_| true)
+        .unwrap_or_else(|error| {
+            tracing::error!(
+                %error,
+                %event_id,
+                %search_id,
+                viewer_id = %uid,
+                "Match history event was not queued; returning computed matches"
+            );
+            false
+        });
 
+    tracing::info!(
+        pool_size,
+        scored_candidates,
+        primary = primary.len(),
+        also_like = also.len(),
+        mode = service.ai.mode(),
+        "Persona match search completed"
+    );
     Ok(
-        json!({"search_id":search_id,"match_history_saved":true,"matches":primary,"also_like":also,"thresholds":{"primary":70,"also_like":40},"score_label":"Criteria alignment from stated evidence, not a probability of relationship success","pool_size":pool_size,"scored_candidates":scored_candidates,"interpreted_preferences":interpreted_preferences,"search_persisted":false,"mode":service.ai.mode(),"warnings":["Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.","Scores are a transparent ranking heuristic, not validated psychological compatibility."]}),
+        json!({"search_id":search_id,"match_history_queued":match_history_queued,"matches":primary,"also_like":also,"thresholds":{"primary":70,"also_like":40},"score_label":"Criteria alignment from stated evidence, not a probability of relationship success","pool_size":pool_size,"scored_candidates":scored_candidates,"interpreted_preferences":interpreted_preferences,"search_persisted":false,"mode":service.ai.mode(),"warnings":["Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.","Scores are a transparent ranking heuristic, not validated psychological compatibility."]}),
     )
 }
 
@@ -278,7 +426,7 @@ fn embedding_texts(persona: &Persona) -> Result<Vec<String>, AppError> {
     let wanted=persona.partner_preferences.criteria.iter().map(|c|json!({"attribute":c.attribute,"value":c.value,"min":c.min,"max":c.max,"kind":c.kind})).collect::<Vec<_>>();
     let wanted_nodes = persona.partner_preferences.discovered_attributes.iter().map(|n|json!({"dimension":n.dimension,"label":n.label,"value":n.value,"filter_type":n.filter_type,"ontology_path":n.ontology_path})).collect::<Vec<_>>();
     Ok(vec![
-        format!("Person's stated attributes: {self_facts}"),
+        format!("Person's stated attributes: {self_facts}. Reviewed summary and observations: {}", persona.analysis.as_ref().map(|a| json!({"summary":a.self_summary,"observations":if a.observations_reviewed {a.personality_observations.clone()} else {vec![]}})).unwrap_or(Value::Null)),
         format!(
             "Desired partner criteria: {}",
             json!({"criteria":wanted,"nodes":wanted_nodes})
@@ -404,7 +552,21 @@ mod tests {
         };
 
         let shared = shared_attributes(&viewer, &candidate);
-        assert_eq!(shared.as_array().unwrap().len(), 2);
+        assert_eq!(shared.as_array().unwrap().len(), 3);
+        assert_eq!(
+            shared
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|item| item["kind"] == "trait" && item["value"] == "Coffee")
+                .count(),
+            1
+        );
+        assert!(shared
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["kind"] == "interest" && item["value"] == "latte"));
         assert!(shared.as_array().unwrap().iter().any(
             |item| item["kind"] == "education" && item["value"] == "Chulalongkorn   University"
         ));

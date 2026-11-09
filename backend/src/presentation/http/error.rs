@@ -37,12 +37,20 @@ impl IntoResponse for HttpError {
                     ErrorKind::Unavailable => StatusCode::BAD_GATEWAY,
                     ErrorKind::Timeout => StatusCode::GATEWAY_TIMEOUT,
                 };
+                // Server-side failures are actionable at error level; expected client
+                // rejections stay at debug so they do not drown out real incidents.
+                if status.is_server_error() {
+                    tracing::error!(status = status.as_u16(), error = %app_err.1, "Request failed");
+                } else {
+                    tracing::debug!(status = status.as_u16(), error = %app_err.1, "Request rejected");
+                }
                 (status, Json(json!({"error": app_err.1}))).into_response()
             }
             HttpError::RateLimited {
                 message,
                 retry_after_seconds,
             } => {
+                tracing::debug!(retry_after_seconds, "Rate limit enforced");
                 let mut res = (
                     StatusCode::TOO_MANY_REQUESTS,
                     Json(json!({

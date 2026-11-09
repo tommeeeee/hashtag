@@ -1,159 +1,117 @@
-import {Platform, StyleSheet} from 'react-native';
+import {StyleSheet} from 'react-native';
+import {
+  brutalShadow,
+  colors,
+  fontFamilies,
+  radius,
+  spacing,
+  typography,
+} from '../design';
 
-export const colors = {
-  bg: '#FAF8F5', // Warm Alabaster / Ivory
-  surface: '#FFFFFF',
-  surfaceSubtle: '#F4F1EA', // Soft Warm Stone
-  surfaceWarm: '#F9F6F0',
-  ink: '#18181B', // Deep Obsidian Charcoal
-  inkSecondary: '#52525B', // Warm Slate
-  muted: '#71717A', // Muted Taupe-Gray
-  primary: '#1C1917', // Luxury Obsidian Primary
-  primaryDark: '#09090B',
-  cobalt: '#3F3F46', // Refined Graphite
-  cobaltLight: '#F4F4F5',
-  mustard: '#F3EFE6', // Soft Champagne Surface
-  mustardLight: '#FAF7F0',
-  pink: '#F4F1EA',
-  pinkLight: '#FAF8F5',
-  turf: '#15803D', // Subtle Forest Green
-  crimson: '#991B1B',
-  accent: '#F5F2EB', // Champagne Tint
-  accentBorder: '#E4DFD3',
-  gold: '#9A7B3E', // Muted Champagne Gold
-  goldBg: '#FAF6EC',
-  goldBorder: '#E6DEC8',
-  line: '#E6E2DA', // Hairline Warm Border
-  lineSoft: '#EFECE6',
-  lineStrong: '#D6D1C7',
-  white: '#FFFFFF',
-  error: '#B91C1C',
-  errorBg: '#FEF2F2',
-  errorBorder: '#FECACA',
-  success: '#15803D',
-  successBg: '#F0FDF4',
-  successBorder: '#BBF7D0',
-};
-
-export const brutalShadow = Platform.select({
-  web: {
-    boxShadow: '0 4px 24px rgba(24, 24, 27, 0.04)',
-  } as Record<string, unknown>,
-  default: {
-    shadowColor: '#18181B',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.04,
-    shadowRadius: 16,
-    elevation: 1,
-  },
-});
-
-export const brutalShadowSm = Platform.select({
-  web: {
-    boxShadow: '0 1px 4px rgba(24, 24, 27, 0.03)',
-  } as Record<string, unknown>,
-  default: {
-    shadowColor: '#18181B',
-    shadowOffset: {width: 0, height: 1},
-    shadowOpacity: 0.03,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-});
+// Re-export all tokens, shadows, hooks, and types from the centralized design system
+export * from '../design';
 
 export const ui = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 16,
-    padding: 24,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
     marginBottom: 18,
     ...brutalShadow,
   },
   title: {
-    fontSize: 22,
-    lineHeight: 29,
-    fontWeight: '600',
-    letterSpacing: -0.4,
-    color: colors.ink,
+    fontFamily: fontFamilies.serif,
+    fontSize: typography.sizes.xl,
+    lineHeight: typography.lineHeights.xl,
+    fontWeight: typography.weights.medium,
+    letterSpacing: typography.letterSpacing.snug,
+    color: colors.text,
     marginBottom: 6,
   },
   subtitle: {
-    fontSize: 14,
-    lineHeight: 22,
-    color: colors.inkSecondary,
+    fontFamily: fontFamilies.sans,
+    fontSize: typography.sizes.sm,
+    lineHeight: typography.lineHeights.md,
+    color: colors.textSecondary,
     marginBottom: 18,
   },
   label: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.8,
+    fontFamily: fontFamilies.sans,
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.semibold,
+    letterSpacing: typography.letterSpacing.wider,
     textTransform: 'uppercase',
-    color: colors.inkSecondary,
-    marginBottom: 8,
+    color: colors.coralText,
+    marginBottom: spacing.sm,
     marginTop: 14,
   },
   input: {
+    fontFamily: fontFamilies.sans,
     borderWidth: 1,
-    borderColor: colors.lineStrong,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    fontSize: 15,
-    fontWeight: '400',
-    color: colors.ink,
-    backgroundColor: colors.bg,
+    borderColor: colors.borderStrong,
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    fontSize: typography.sizes.md,
+    fontWeight: typography.weights.regular,
+    color: colors.text,
+    backgroundColor: colors.background,
   },
   button: {
     paddingVertical: 14,
-    paddingHorizontal: 22,
+    paddingHorizontal: 24,
     backgroundColor: colors.primary,
-    borderRadius: 10,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 18,
   },
   buttonText: {
+    fontFamily: fontFamilies.sans,
     color: colors.white,
-    fontSize: 14,
-    fontWeight: '600',
-    letterSpacing: 0.3,
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.semibold,
+    letterSpacing: typography.letterSpacing.wide,
   },
   error: {
+    fontFamily: fontFamilies.sans,
     color: colors.error,
     backgroundColor: colors.errorBg,
     borderWidth: 1,
     borderColor: colors.errorBorder,
-    borderRadius: 10,
+    borderRadius: 14,
     paddingVertical: 10,
-    paddingHorizontal: 12,
-    fontSize: 13,
-    fontWeight: '500',
+    paddingHorizontal: 14,
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.medium,
     marginVertical: 10,
     overflow: 'hidden',
   },
   text: {
-    color: colors.ink,
-    fontSize: 15,
+    fontFamily: fontFamilies.sans,
+    color: colors.text,
+    fontSize: typography.sizes.md,
     lineHeight: 23,
   },
   row: {
     flexDirection: 'row',
-    gap: 8,
+    gap: spacing.sm,
     flexWrap: 'wrap',
   },
   chip: {
-    backgroundColor: colors.surfaceSubtle,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 999,
-    paddingVertical: 6,
-    paddingHorizontal: 13,
+    borderColor: colors.border,
+    borderRadius: radius.full,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
   },
   chipText: {
-    color: colors.inkSecondary,
+    fontFamily: fontFamilies.sans,
+    color: colors.textSecondary,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: typography.weights.medium,
   },
 });

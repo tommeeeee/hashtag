@@ -30,7 +30,12 @@ __d(function(g,r,i,a,m,e,d){
     get Pressable() { return (r(181).default || r(181)); },
     get StyleSheet() { return (r(44).default || r(44)); },
     get ActivityIndicator() { return (r(188).default || r(188)); },
-    get Platform() { return (r(96).default || r(96)); }
+    get Platform() { return (r(96).default || r(96)); },
+    useWindowDimensions() {
+      const w = typeof window !== "undefined" && window.innerWidth ? window.innerWidth : 900;
+      const h = typeof window !== "undefined" && window.innerHeight ? window.innerHeight : 800;
+      return { width: w, height: h, scale: 1, fontScale: 1 };
+    }
   };
   function require(id) {
     if (id === "react") { const R = r(36); return R.default ? Object.assign({}, R, { default: R.default }) : Object.assign({ default: R }, R); }
@@ -39,6 +44,8 @@ __d(function(g,r,i,a,m,e,d){
     if (id.endsWith("/lib/api") || id === "./api" || id === "../lib/api") return r(189);
     if (id.endsWith("/lib/theme") || id === "./theme" || id === "../lib/theme") return r(190);
     if (id.endsWith("/lib/persona") || id === "./persona" || id === "./lib/persona" || id === "../lib/persona") return r(197);
+    if (id.endsWith("/PhotoGallery") || id === "./PhotoGallery" || id === "../components/PhotoGallery") return r(206);
+    if (id.endsWith("/PersonaMatchCard") || id === "./PersonaMatchCard" || id === "../components/PersonaMatchCard") return r(205);
     if (id.endsWith("/InteractiveEditorialStage")) return r(196);
     if (id.endsWith("/ProfileScreen")) return r(191);
     if (id.endsWith("/DiscoverScreen")) return r(194);
@@ -62,6 +69,8 @@ const patches = [
   compileMod("./mobile/src/lib/api.ts", 189),
   compileMod("./mobile/src/lib/theme.ts", 190),
   compileMod("./mobile/src/lib/persona.ts", 197),
+  compileMod("./mobile/src/components/PhotoGallery.tsx", 206),
+  compileMod("./mobile/src/components/PersonaMatchCard.tsx", 205),
   compileMod("./mobile/src/screens/PersonaScreen.tsx", 198),
   compileMod("./mobile/src/screens/PersonaMatchesScreen.tsx", 199),
   compileMod("./mobile/src/screens/SocialScreen.tsx", 195),

@@ -1,18 +1,44 @@
-# Browser verification
+# AI-Automation & Browser Verification Suite (`e2e/`)
 
-Run from project root:
+## Unified Directory Layout
 
-```sh
-npm ci
-npm --prefix mobile ci
-npx playwright install chromium
-npm run test:e2e
+```text
+e2e/
+├── fixtures/
+│   └── test-helpers.ts              # Shared API seeding, OTP login, session injection & layout helpers
+├── manifest/
+│   └── functional-catalog.json      # V2.2 screen & spec manifest
+├── pages/                           # Page Object Models aligned with mobile/App.tsx (V2.2)
+│   ├── AuthPage.ts                  # Phone OTP sign-in & 4-tab navigation
+│   ├── PersonaProfilePage.ts        # Prompt 1 free-form story onboarding & node review
+│   ├── PersonaDiscoverPage.ts       # Prompt 2 conversational partner search & 5-Card Deck
+│   ├── MatchHistoryPage.ts          # Weekly match insights & EN/TH language toggle
+│   └── SocialPage.ts                # Interests, Realtime WebSocket chat, Notification Drawer & Block
+├── specs/                           # Core Deterministic Full-Stack E2E Specs (--project=e2e)
+│   ├── 01-auth-session.spec.ts
+│   ├── 02-persona-onboarding.spec.ts
+│   ├── 03-profile-photos.spec.ts
+│   ├── 04-discover-matching.spec.ts
+│   ├── 05-match-history.spec.ts
+│   ├── 06-social-chat-notifs.spec.ts
+│   └── 07-responsive-a11y.spec.ts
+└── suites/                          # Scale & Real-Provider Suites
+    ├── persona-1000.spec.ts         # (--project=persona-1000)
+    └── real-model.spec.ts           # (--project=real-model)
 ```
 
-The test runner starts a real Rust server at `127.0.0.1:8089` using persisted SQLite `e2e.db`, and the React Native Expo web app on `127.0.0.1:8081`. These ports must be free. Browser tests need permission to bind local ports and start Chromium in restricted environments.
+## Quick Commands (Run from Project Root)
 
-The main test registers two unique synthetic users through the actual UI, fills every profile field, finds a candidate by prompt, sends interest, sees recipient notification, accepts, exchanges messages in both directions, then verifies blocking removes contact. A second test checks the 390px mobile viewport for horizontal overflow. Test runs generate unique account emails; delete `e2e.db` between runs if a clean database is desired.
+```sh
+# 1. Fast Unit Tests (Rust lib + Mobile persona logic + Edge Worker)
+npm run test:unit
 
-`artifacts/mutual-chat.png` and `artifacts/mobile-welcome.png` are real browser screenshots. Native ScrollView content is scrollable inside the viewport; screenshots capture its visible region.
+# 2. Backend HTTP & Domain Integration Tests
+npm run test:integration
 
-Verified: Chromium, two tests passed (1.1 minutes). Native Android/iOS execution requires separate device/simulator verification.
+# 3. Full-Stack Playwright E2E Suite (Specs 01-07)
+npm run test:e2e
+
+# 4. Autonomous Agent Verifier (emits JSON + Markdown report to e2e/reports/)
+npm run test:e2e:verify
+```

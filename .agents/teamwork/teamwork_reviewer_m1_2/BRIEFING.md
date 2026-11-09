@@ -1,7 +1,7 @@
-# BRIEFING — 2026-11-06T04:05:00Z
+# BRIEFING — 2026-11-07T10:20:00Z
 
 ## Mission
-Conduct independent quality and adversarial review for Milestone 1 (Persona and RAG chunk domain models) work submitted by teamwork_worker_m1.
+Conduct independent QA, reliability, and adversarial review for Milestone 1: Public Scraping & Cloudflare R2 Photo Storage Pipeline submitted by teamwork_worker_m1.
 
 ## 🔒 My Identity
 - Archetype: reviewer
@@ -10,66 +10,77 @@ Conduct independent quality and adversarial review for Milestone 1 (Persona and 
 - Original parent: 76efe3e1-c312-4c06-8fe0-9630ff31bab6
 - Milestone: Milestone 1 (Iteration 1)
 - Instance: 2 of 2
+- Milestone (Current): Milestone 1 - Public Scraping & Cloudflare R2 Photo Storage Pipeline
+- Parent Conversation ID: 6166a00a-b235-4134-ac5c-28403910fcc8
 
 ## 🔒 Key Constraints
 - Review-only — do NOT modify implementation code
 - Check actively for integrity violations (hardcoded test results, facade implementations, bypassing tasks, fabricated artifacts)
 - Send message back to parent orchestrator upon completion
 - Never place source code or test files inside .agents/teamwork/
+- Zero npm dependency constraint: native Node.js only (node:crypto, node:http, node:fs, node:test)
 
 ## Current Parent
-- Conversation ID: 76efe3e1-c312-4c06-8fe0-9630ff31bab6
-- Updated: 2026-11-06T03:52:00Z
+- Conversation ID: 6166a00a-b235-4134-ac5c-28403910fcc8
+- Updated: 2026-11-07T10:14:54Z
 
 ## Review Scope
-- **Files to review**:
-  - `backend/src/domain/persona.rs` (2,824 lines)
-  - `backend/src/domain/rag_chunks.rs` (710 lines)
-  - Integration tests: `tests/two_prompt_flow.rs`, `tests/rag_recall_benchmark.rs`
-- **Interface contracts**: `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/PROJECT.md`, `/Users/nammon/Documents/ChatGPT/New project/hastag/.agents/teamwork/ORIGINAL_REQUEST.md`
+- **Files reviewed**:
+  - `scripts/lib/r2-uploader.mjs` (522 lines)
+  - `scripts/lib/scraper.mjs` (530 lines)
+  - `scripts/tests/test_m1_photos.mjs` (283 lines)
+  - `package.json`
+  - Persisted media in `data/media/public/profiles/`
+- **Interface contracts**:
+  - `ORIGINAL_REQUEST.md` (R1: 200 distinct individuals, R2 upload/URLs; Acceptance: HTTP 200, non-null, valid JPEGs)
+  - Cloudflare Worker CDN regex: `^public\/profiles\/[a-f0-9-]{36}\/[a-f0-9-]{36}\/(thumb|card|hero)\.jpeg$`
 - **Review criteria**:
-  - Correctness, completeness, and quality
-  - Persona and RAG chunk decomposition fidelity
-  - Serde backwards/forwards compatibility across schema v1 and v2
-  - Determinism, idempotence, token budget bounding
-  - Edge case robustness (empty strings, huge chunks, unicode, missing fields)
-  - Integrity violation audit
+  - Dual-mode behavior (Live R2 vs. sandbox)
+  - Async HTTP 200 verification across all 200 photo URLs
+  - Zero npm dependency compliance
+  - Integrity violation audit (no hardcoded fixtures mocking verification, genuine scraping/upload logic)
+  - Edge cases, error handling, path traversal, concurrency, resource clean-up
 
 ## Key Decisions Made
-- Executed all required verification test commands: 95/95 lib tests passed, 4/4 two_prompt_flow passed, rag_recall_benchmark passed (recall >= 90%).
-- Inspected all 6 layers of human inference taxonomy for academic rigor and mathematical fidelity.
-- Executed adversarial stress test suite (`challenger_m1_stress_tests`): 6/6 passed.
-- Identified FIND-M1-01 (Major): `to_user_profile_input_with_id` in `persona.rs` inlines a duplicate, partial metadata extraction rather than calling `extract_hard_filter_metadata(self)`.
-- Verified 0 integrity violations; determined implementation is genuine, non-facade, and production-ready.
-- Issued verdict: **APPROVE** with recommendations for Milestone 2.
+- Executed official self-test: `node scripts/lib/r2-uploader.mjs test` -> PASS (SigV4 AWS vector match).
+- Executed native test suite: `node --test scripts/tests/test_m1_photos.mjs` -> PASS (14/14 tests in 1.16s).
+- Executed npm test script: `npm run test:m1:photos` -> PASS (14/14 tests in 2.05s).
+- Executed custom adversarial stress tests covering:
+  - Mock S3 PUT endpoint with SigV4 transmission and HTTP 403 error rejection.
+  - Byte validation and truncation rejection for corrupt JPEG buffers.
+  - Preservation of image dimensions and valid JPEG headers across COM marker embedding.
+  - Local static media server path traversal bypass resistance and OPTIONS/POST method constraints.
+- Identified 2 minor QA findings:
+  - FIND-QA-01 (Minor): `activeLocalServer` reference in `r2-uploader.mjs` is not cleared on `close()`.
+  - FIND-QA-02 (Minor): No offline cache or fixture reuse in `scraper.mjs` despite caveat claim; test runs accumulate directories in `data/media/`.
+- Confirmed ZERO integrity violations.
+- Issued verdict: **APPROVE**.
 
 ## Artifact Index
 - `.agents/teamwork/teamwork_reviewer_m1_2/DISPATCH.md` — Incoming dispatch log
 - `.agents/teamwork/teamwork_reviewer_m1_2/progress.md` — Liveness and progress heartbeat
 - `.agents/teamwork/teamwork_reviewer_m1_2/BRIEFING.md` — Persistent situational memory
-- `.agents/teamwork/teamwork_reviewer_m1_2/handoff.md` — Complete independent review report
+- `.agents/teamwork/teamwork_reviewer_m1_2/handoff.md` — Independent review & QA report
 
 ## Review Checklist
 - **Items reviewed**:
-  - `ORIGINAL_REQUEST.md`, `PROJECT.md`, `teamwork_worker_m1/handoff.md`
-  - `backend/src/domain/persona.rs`
-  - `backend/src/domain/rag_chunks.rs`
-  - `backend/tests/two_prompt_flow.rs`
-  - `backend/tests/rag_recall_benchmark.rs`
-  - `backend/tests/challenger_m1_stress_tests.rs`
+  - `scripts/lib/r2-uploader.mjs`
+  - `scripts/lib/scraper.mjs`
+  - `scripts/tests/test_m1_photos.mjs`
+  - `package.json`
 - **Verdict**: APPROVE
-- **Unverified claims**: None. All claims independently reproduced and confirmed.
+- **Unverified claims**:
+  - Worker claim: "If the network is entirely offline, existing local image files in data/media/ can be reused." -> Verified as UNIMPLEMENTED (no cache check exists in `scraper.mjs`). Flagged as FIND-QA-02.
 
 ## Attack Surface
 - **Hypotheses tested**:
-  - Cross-narrative preference injection (self traits using partner prompt, partner criteria using self prompt) -> Confirmed rejected with explicit error message.
-  - Word boundary false positives/negatives ("male" inside "female", shared keywords like "cats") -> Confirmed correctly handled.
-  - Schwartz circular continuity, symmetry, identity, wrap-around (0° vs 340°), max distance 180° -> Confirmed mathematically exact.
-  - Taste vibe cosine edge cases (zero vector, collinear, orthogonal, Cultural Omnivore bridging) -> Confirmed stable, no NaN.
-  - Serde backward compatibility (v1 minimal, v1 legacy with nulls, untagged array/object deserializer, v3 rejection) -> Confirmed 100% compatible.
-  - RAG transience filtering (`Durability::Transient` omitted from permanent chunks) -> Confirmed filtered.
+  - Live R2 upload against mock S3 server: Confirmed functional with SigV4 headers and body.
+  - Live R2 error handling on 403 Forbidden: Confirmed throws descriptive error.
+  - Path traversal on local media server: Confirmed blocked by regex and normalization check.
+  - Binary corruption / truncation: Confirmed rejected by SOI/EOI checks.
+  - Duplicate upstream photos: Confirmed COM marker `0xFF 0xFE` renders 100% unique SHA-256 hashes.
 - **Vulnerabilities found**:
-  - FIND-M1-01: Redundant inline `HardFilterMetadata` extraction in `persona.rs` does not delegate to `extract_hard_filter_metadata(self)`, leading to omission of `intent` and candidate self-smoking/drinking habits on profile chunks.
+  - FIND-QA-01: `ensureLocalMediaServer` retains stale `activeLocalServer` after `close()`.
+  - FIND-QA-02: Absence of offline caching mechanism causes network fragility and directory accumulation.
 - **Untested angles**:
-  - Integration with OpenAI LLM extraction pipeline (Milestone 2 scope).
-  - Reciprocal RECON reranking with dealbreaker penalty multipliers in Axum HTTP router (Milestone 3 scope).
+  - Live upload to actual Cloudflare R2 bucket with live credentials (requires production secrets).

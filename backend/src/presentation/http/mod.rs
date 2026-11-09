@@ -10,6 +10,11 @@
 
 pub mod error;
 mod handlers;
+mod realtime_hub;
+pub(crate) use realtime_hub::register_controlled_realtime_client;
+pub use realtime_hub::{
+    dispatch_realtime_event, register_realtime_client, unregister_realtime_client,
+};
 pub(crate) mod middleware;
 
 pub use error::HttpError;
@@ -22,7 +27,7 @@ use axum::{
     Json, Router,
 };
 use serde_json::{json, Value};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 use handlers::{auth, match_history, matching, media, notifications, persona, profile, social, ws};
@@ -37,7 +42,7 @@ pub(crate) fn token(headers: &HeaderMap) -> Option<&str> {
         .and_then(|s| s.strip_prefix("Bearer "))
 }
 
-pub fn router(services: Services) -> Router {
+pub fn router(services: impl Into<Arc<Services>>) -> Router {
     let origins = std::env::var("CORS_ORIGINS").unwrap_or_else(|_| {
         "http://localhost:8081,http://localhost:19006,http://127.0.0.1:8081".into()
     });
@@ -45,78 +50,87 @@ pub fn router(services: Services) -> Router {
         .split(',')
         .filter_map(|s| s.trim().parse().ok())
         .collect();
-    let services = Arc::new(services);
-    crate::infrastructure::media_worker::spawn(&services);
-    Router::new()
-        .route("/v1/profile/photos", get(media::list).post(media::intents))
-        .route(
-            "/v1/profile/photos/order",
-            axum::routing::put(media::reorder),
-        )
-        .route("/v1/profile/photos/{id}/finalize", post(media::finalize))
-        .route(
-            "/v1/profile/photos/{id}",
-            axum::routing::delete(media::delete),
-        )
-        .route("/v1/profiles/{id}/photos", get(media::public))
-        .route(
-            "/v1/media-sandbox/{*key}",
-            get(media::sandbox_get)
-                .put(media::sandbox_put)
-                .layer(DefaultBodyLimit::max(12 * 1024 * 1024)),
-        )
-        .route("/health", get(|| async { Json(json!({"status":"ok"})) }))
-        .route("/api/auth/otp/request", post(auth::otp_request))
-        .route("/api/auth/otp/verify", post(auth::otp_verify))
-        .route("/v1/auth/otp/request", post(auth::otp_request))
-        .route("/v1/auth/otp/verify", post(auth::otp_verify))
-        .route("/v1/auth/register", post(auth::register))
-        .route("/v1/auth/login", post(auth::login))
-        .route(
-            "/v1/profile",
-            get(profile::profile_get).put(profile::profile_put),
-        )
-        .route(
-            "/v1/profile/birth-chart/interpret",
-            post(profile::birth_chart_interpret).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
-        )
-        .route(
-            "/api/profile/birth-chart/interpret",
-            post(profile::birth_chart_interpret).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
-        )
-        .route("/v1/matches", post(matching::matches))
-        .route("/v2/persona", get(persona::persona_get))
-        .route("/v2/persona/extract", post(persona::persona_extract))
-        .route("/v2/persona/confirm", post(persona::persona_confirm))
-        .route("/v2/matches", post(persona::persona_matches))
-        .route("/v2/match-history", get(match_history::history))
-        .route("/v2/match-insights", get(match_history::insights))
-        .route(
-            "/v1/interests",
-            get(social::interests).post(social::interest_create),
-        )
-        .route("/v1/interests/{id}/respond", post(social::interest_respond))
-        .route("/v1/conversations", get(social::conversations))
-        .route(
-            "/v1/conversations/{id}/messages",
-            get(social::messages).post(social::message_create),
-        )
-        .route(
-            "/v1/conversations/{id}/read",
-            post(social::conversation_read),
-        )
-        .route("/api/notifications", get(notifications::notifications_get))
-        .route(
-            "/api/notifications/read",
-            post(notifications::notifications_read),
-        )
-        .route("/v1/notifications", get(social::notifications))
-        .route(
-            "/v1/notifications/read",
-            post(notifications::notifications_read),
-        )
-        .route("/ws", get(ws::ws_handler))
-        .route("/v1/blocks", post(social::block))
+    let services = services.into();
+    let http_role = std::env::var("HTTP_ROLE")
+        .unwrap_or_else(|_| "all".into())
+        .to_lowercase();
+    let mut routes = Router::new().route("/health", get(|| async { Json(json!({"status":"ok"})) }));
+
+    if !matches!(http_role.as_str(), "chat" | "worker") {
+        routes = routes
+            .route("/v1/profile/photos", get(media::list).post(media::intents))
+            .route(
+                "/v1/profile/photos/order",
+                axum::routing::put(media::reorder),
+            )
+            .route("/v1/profile/photos/{id}/finalize", post(media::finalize))
+            .route(
+                "/v1/profile/photos/{id}",
+                axum::routing::delete(media::delete),
+            )
+            .route("/v1/profiles/{id}/photos", get(media::public))
+            .route(
+                "/v1/media-sandbox/{*key}",
+                get(media::sandbox_get)
+                    .put(media::sandbox_put)
+                    .layer(DefaultBodyLimit::max(12 * 1024 * 1024)),
+            )
+            .route("/api/auth/otp/request", post(auth::otp_request))
+            .route("/api/auth/otp/verify", post(auth::otp_verify))
+            .route("/v1/auth/otp/request", post(auth::otp_request))
+            .route("/v1/auth/otp/verify", post(auth::otp_verify))
+            .route("/v1/auth/register", post(auth::register))
+            .route("/v1/auth/login", post(auth::login))
+            .route(
+                "/v1/profile",
+                get(profile::profile_get).put(profile::profile_put),
+            )
+            .route(
+                "/v1/profile/birth-chart/interpret",
+                post(profile::birth_chart_interpret).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
+            )
+            .route(
+                "/api/profile/birth-chart/interpret",
+                post(profile::birth_chart_interpret).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
+            )
+            .route("/v1/matches", post(matching::matches))
+            .route("/v2/persona", get(persona::persona_get))
+            .route("/v2/persona/extract", post(persona::persona_extract))
+            .route("/v2/persona/confirm", post(persona::persona_confirm))
+            .route("/v2/matches", post(persona::persona_matches))
+            .route("/v2/match-history", get(match_history::history))
+            .route("/v2/match-insights", get(match_history::insights))
+            .route(
+                "/v1/interests",
+                get(social::interests).post(social::interest_create),
+            )
+            .route("/v1/interests/{id}/respond", post(social::interest_respond))
+            .route("/v1/conversations", get(social::conversations))
+            .route(
+                "/v1/conversations/{id}/messages",
+                get(social::messages).post(social::message_create),
+            )
+            .route(
+                "/v1/conversations/{id}/read",
+                post(social::conversation_read),
+            )
+            .route("/api/notifications", get(notifications::notifications_get))
+            .route(
+                "/api/notifications/read",
+                post(notifications::notifications_read),
+            )
+            .route("/v1/notifications", get(social::notifications))
+            .route(
+                "/v1/notifications/read",
+                post(notifications::notifications_read),
+            )
+            .route("/v1/blocks", post(social::block));
+    }
+    if matches!(http_role.as_str(), "all" | "chat") {
+        routes = routes.route("/ws", get(ws::ws_handler));
+    }
+
+    routes
         .with_state(services)
         .layer(DefaultBodyLimit::max(32 * 1024))
         .layer(
@@ -131,20 +145,31 @@ pub fn router(services: Services) -> Router {
                 .allow_headers([
                     axum::http::header::AUTHORIZATION,
                     axum::http::header::CONTENT_TYPE,
-                ]),
+                    axum::http::HeaderName::from_static(middleware::REQUEST_ID_HEADER),
+                ])
+                .expose_headers([axum::http::HeaderName::from_static(
+                    middleware::REQUEST_ID_HEADER,
+                )]),
         )
-        .layer(TraceLayer::new_for_http())
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(|request: &axum::http::Request<axum::body::Body>| {
+                    let request_id = request
+                        .headers()
+                        .get(middleware::REQUEST_ID_HEADER)
+                        .and_then(|value| value.to_str().ok())
+                        .unwrap_or("-");
+                    tracing::info_span!(
+                        "http_request",
+                        method = %request.method(),
+                        path = %request.uri().path(),
+                        request_id,
+                    )
+                })
+                .on_response(
+                    tower_http::trace::DefaultOnResponse::new().level(tracing::Level::INFO),
+                ),
+        )
         .layer(axum::middleware::from_fn(middleware::load_shed))
-}
-
-static REALTIME_BROADCAST: OnceLock<tokio::sync::broadcast::Sender<(String, String)>> =
-    OnceLock::new();
-
-pub fn get_realtime_sender() -> tokio::sync::broadcast::Sender<(String, String)> {
-    REALTIME_BROADCAST
-        .get_or_init(|| {
-            let (tx, _) = tokio::sync::broadcast::channel(1024);
-            tx
-        })
-        .clone()
+        .layer(axum::middleware::from_fn(middleware::request_id))
 }

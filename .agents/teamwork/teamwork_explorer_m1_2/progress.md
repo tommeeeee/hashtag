@@ -1,16 +1,15 @@
 # Progress
 
-- Last visited: 2026-11-06T03:17:00Z
-- Status: Investigation and analysis complete. Writing comprehensive handoff report.
+- Last visited: 2026-11-07T10:02:00Z
+- Status: Investigation and architectural design complete for Cloudflare R2 Uploader (`scripts/lib/r2-uploader.mjs`). Writing analysis and handoff reports.
 - Completed:
-  1. Read ORIGINAL_REQUEST.md, PROJECT.md, survey specification handoff.
-  2. Analyzed `backend/src/domain/rag_chunks.rs` and its interactions with `backend/src/domain/persona.rs`, `backend/src/application/query_planner.rs`, `backend/src/infrastructure/hybrid_rag.rs`, and `backend/src/infrastructure/matching.rs`.
-  3. Inspected `backend/tests/rag_recall_benchmark.rs` and verified baseline test pass (85 unit tests + 7 api flow tests + 1 rag recall benchmark test + 4 two prompt flow tests).
-  4. Designed 6-layer Persona to 4 multi-aspect profile chunks decomposition:
-     - LifestyleHobbies (GUMO triples + AIO activities/interests + Bourdieu taste nodes)
-     - PersonalityValues (30 NEO-PI-R facets + HEXACO Honesty-Humility + Schwartz 19 Values with stance)
-     - IdealPartnerCriteria (ISM dimensions + 7 Dealmakers + 7 Dealbreakers + 6 Red Flags)
-     - SynthesizedPersonaTags (Comprehensive synthesis of traits and hashtag cloud)
-  5. Validated contextual chunk prefix formatting (`format_contextual_chunk`) without vector dilution.
-  6. Designed bidirectional `HardFilterMetadata` extraction from Persona (target gender, min/max age, location, smoking, drinking, intent).
-  7. Formulated zero-breakage backward compatibility strategy for `backend/tests/rag_recall_benchmark.rs`.
+  1. Recorded dispatch message and updated mission identity.
+  2. Read `ORIGINAL_REQUEST.md`, `PROJECT.md`, `teamwork_explorer_survey_r2/r2_survey.md`, `teamwork_explorer_survey_sources/sources_survey.md`.
+  3. Inspected `backend/src/infrastructure/storage.rs`, `backend/src/infrastructure/sigv4.rs`, `infra/media-cdn/worker.mjs`, `infra/media-cdn/worker.test.mjs`, and `docs/MEDIA.md`.
+  4. Discovered package environment: `@aws-sdk/client-s3` is not installed; Node.js is v24.11.1 with native `crypto`, `fetch`, and `process.loadEnvFile`.
+  5. Validated pure Node.js SigV4 signing against official AWS published test vector (`f0e8bdb8...`) achieving 100% exact hex match.
+  6. Designed dual-mode storage pipeline:
+     - Real Cloudflare R2 mode: AWS SigV4 / S3-compatible PUT to `public/profiles/{user_id}/{asset_id}/card.jpeg`, returning CDN URL `https://${MEDIA_CDN_BASE_URL}/...`.
+     - Local sandbox mode: Local filesystem write to `data/media/public/profiles/{user_id}/{asset_id}/card.jpeg`, paired with in-process static HTTP server returning HTTP 200 with `image/jpeg` and immutable cache-control headers.
+  7. Verified local static HTTP server in Node.js with successful HEAD/GET returning HTTP 200 and JPEG magic bytes.
+  8. Writing `m1_r2_analysis.md` and `handoff.md`.

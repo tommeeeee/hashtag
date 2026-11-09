@@ -8,7 +8,7 @@ use crate::application::{
 use crate::domain::error::{AppError, ErrorKind};
 use axum::{
     extract::Request,
-    http::StatusCode,
+    http::{HeaderValue, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
     Json,
@@ -18,49 +18,111 @@ use serde_json::json;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::Semaphore;
 
+pub(crate) const REQUEST_ID_HEADER: &str = "x-request-id";
+
+/// Accepts a caller-supplied `x-request-id` (validated) or generates one, echoes it on the
+/// response, and scopes the whole request so use cases and outbox writes can correlate events.
+/// Runs outside the TraceLayer so the span and every nested log carry the same id.
+pub(crate) async fn request_id(mut request: Request, next: Next) -> Response {
+    let request_id = request
+        .headers()
+        .get(REQUEST_ID_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| {
+            !value.is_empty() && value.len() <= 64 && value.chars().all(|c| c.is_ascii_graphic())
+        })
+        .map(str::to_owned)
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let header_value =
+        HeaderValue::from_str(&request_id).expect("request id validated as header-safe");
+    request
+        .headers_mut()
+        .insert(REQUEST_ID_HEADER, header_value.clone());
+    let mut response = crate::telemetry::scope_request_id(request_id, next.run(request)).await;
+    response
+        .headers_mut()
+        .insert(REQUEST_ID_HEADER, header_value);
+    response
+}
+
 // Bound concurrent requests and expensive password work per API process. A shared
 // ingress rate limiter is still required for distributed abuse protection.
 pub(crate) async fn load_shed(request: Request, next: Next) -> Response {
     static REQUESTS: OnceLock<Arc<Semaphore>> = OnceLock::new();
     static AUTH: OnceLock<Arc<Semaphore>> = OnceLock::new();
-    let Ok(_request_permit) = REQUESTS
-        .get_or_init(|| Arc::new(Semaphore::new(1024)))
-        .clone()
-        .try_acquire_owned()
-    else {
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(json!({"error":"Server busy; retry shortly"})),
-        )
-            .into_response();
+    let max_requests = || {
+        std::env::var("MAX_INFLIGHT_REQUESTS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(4096)
+    };
+    let max_auth = || {
+        std::env::var("MAX_INFLIGHT_AUTH")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(256)
+    };
+    let req_sem = REQUESTS
+        .get_or_init(|| Arc::new(Semaphore::new(max_requests())))
+        .clone();
+    let _request_permit = match req_sem.clone().try_acquire_owned() {
+        Ok(permit) => permit,
+        Err(_) => {
+            match tokio::time::timeout(std::time::Duration::from_secs(2), req_sem.acquire_owned())
+                .await
+            {
+                Ok(Ok(permit)) => permit,
+                _ => {
+                    tracing::warn!(path = %request.uri().path(), "Load shedder rejected request: too many inflight requests");
+                    return (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        Json(json!({"error":"Server busy; retry shortly"})),
+                    )
+                        .into_response();
+                }
+            }
+        }
     };
     let _auth_permit = if request.uri().path().starts_with("/v1/auth/")
         || request.uri().path().starts_with("/api/auth/")
     {
-        match AUTH
-            .get_or_init(|| Arc::new(Semaphore::new(128)))
-            .clone()
-            .try_acquire_owned()
-        {
+        let auth_sem = AUTH
+            .get_or_init(|| Arc::new(Semaphore::new(max_auth())))
+            .clone();
+        match auth_sem.clone().try_acquire_owned() {
             Ok(permit) => Some(permit),
             Err(_) => {
-                return (
-                    StatusCode::TOO_MANY_REQUESTS,
-                    Json(json!({"error":"Authentication busy; retry shortly"})),
+                match tokio::time::timeout(
+                    std::time::Duration::from_secs(3),
+                    auth_sem.acquire_owned(),
                 )
-                    .into_response()
+                .await
+                {
+                    Ok(Ok(permit)) => Some(permit),
+                    _ => {
+                        tracing::warn!(path = %request.uri().path(), "Load shedder rejected auth request: auth concurrency exhausted");
+                        return (
+                            StatusCode::TOO_MANY_REQUESTS,
+                            Json(json!({"error":"Authentication busy; retry shortly"})),
+                        )
+                            .into_response();
+                    }
+                }
             }
         }
     } else {
         None
     };
-    match tokio::time::timeout(std::time::Duration::from_secs(45), next.run(request)).await {
+    match tokio::time::timeout(std::time::Duration::from_secs(90), next.run(request)).await {
         Ok(response) => response,
-        Err(_) => (
-            StatusCode::GATEWAY_TIMEOUT,
-            Json(json!({"error":"Request timed out"})),
-        )
-            .into_response(),
+        Err(_) => {
+            tracing::error!("Request exceeded the 90s admission timeout");
+            (
+                StatusCode::GATEWAY_TIMEOUT,
+                Json(json!({"error":"Request timed out"})),
+            )
+                .into_response()
+        }
     }
 }
 

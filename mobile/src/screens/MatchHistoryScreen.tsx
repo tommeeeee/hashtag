@@ -1,5 +1,9 @@
 import React, {useEffect, useState} from 'react';
-import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Image, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Interest, mediaUrl} from '../lib/api';
+import InterestActivity, {interestTime} from '../components/InterestActivity';
+import {interestStatusLabel} from '../lib/interestHistory';
+import {refreshInbox, useRealtime} from '../lib/realtime';
 import {
   errorText,
   MatchHistoryResponse,
@@ -9,27 +13,30 @@ import {
   personaApi,
   percentage,
 } from '../lib/persona';
-import {colors, ui} from '../lib/theme';
+import {colors, fontFamilies, ui} from '../lib/theme';
 
 type Props = {userId: string; onDiscover: () => void};
 
-const copy: Record<MatchLanguage, {
-  eyebrow: string;
-  heading: string;
-  loading: string;
-  search: string;
-  retry: string;
-  people: (count: number) => string;
-  empty: string;
-  week: string;
-  impressions: (count: number) => string;
-  sharedTitle: string;
-  reviewTitle: string;
-  lastSeen: string;
-}> = {
+const copy: Record<
+  MatchLanguage,
+  {
+    eyebrow: string;
+    heading: string;
+    loading: string;
+    search: string;
+    retry: string;
+    people: (count: number) => string;
+    empty: string;
+    week: string;
+    impressions: (count: number) => string;
+    sharedTitle: string;
+    reviewTitle: string;
+    lastSeen: string;
+  }
+> = {
   en: {
-    eyebrow: 'PERSONAL ANALYTICS',
-    heading: 'Your matches, saved for review',
+    eyebrow: 'YOUR CONNECTIONS · PERSONAL ANALYTICS',
+    heading: 'Match history.',
     loading: 'Loading your weekly insights…',
     search: 'Find more people',
     retry: 'Try again',
@@ -43,7 +50,7 @@ const copy: Record<MatchLanguage, {
   },
   th: {
     eyebrow: 'ข้อมูลวิเคราะห์เฉพาะคุณ',
-    heading: 'บันทึกคนที่ match ไว้ให้กลับมาดูทีหลัง',
+    heading: 'ประวัติการเชื่อมต่อ',
     loading: 'กำลังโหลดข้อมูลประจำสัปดาห์…',
     search: 'หาคนเพิ่ม',
     retry: 'ลองอีกครั้ง',
@@ -67,23 +74,18 @@ function formatDate(value: string, language: MatchLanguage) {
   });
 }
 
-function formatDateTime(value: string, language: MatchLanguage) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(language === 'th' ? 'th-TH' : 'en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 export default function MatchHistoryScreen({userId, onDiscover}: Props) {
   const [language, setLanguage] = useState<MatchLanguage>('en');
   const [history, setHistory] = useState<MatchHistoryResponse | null>(null);
   const [insights, setInsights] = useState<MatchInsightsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const realtime = useRealtime();
+  const interests = realtime.interests;
+  const interestLoading = realtime.loading;
+  const interestError = realtime.error;
+  const [showInsights, setShowInsights] = useState(false);
+  const [historyVisibleCount, setHistoryVisibleCount] = useState(6);
   const text = copy[language];
 
   useEffect(() => {
@@ -134,9 +136,13 @@ export default function MatchHistoryScreen({userId, onDiscover}: Props) {
         </View>
       </View>
 
+      <InterestActivity interests={interests} userId={userId} language={language} loading={interestLoading} error={interestError} onRefresh={() => void refreshInbox()} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Toggle weekly insights" accessibilityState={{expanded: showInsights}} style={s.insightsToggle} onPress={() => setShowInsights(value => !value)}>
+        <Text style={s.insightKind}>{showInsights ? '−' : '+'} {language === 'th' ? 'ข้อมูลเชิงลึกประจำสัปดาห์' : 'Weekly matching insights'}</Text>
+      </Pressable>
       {loading && (
         <View style={ui.card}>
-          <ActivityIndicator color={colors.primary} />
+          <ActivityIndicator color={colors.coral} />
           <Text accessibilityLiveRegion="polite" style={{padding: 24, alignItems: 'center'}}>
             {text.loading}
           </Text>
@@ -154,7 +160,7 @@ export default function MatchHistoryScreen({userId, onDiscover}: Props) {
         </View>
       )}
 
-      {!loading && !error && insights && (
+      {showInsights && !loading && !error && insights && (
         <View testID="match-insights-card" style={[ui.card, s.insightCard]}>
           <Text style={s.insightTitle}>{insights.title}</Text>
           <Text testID="match-insight-headline" style={s.headline}>
@@ -202,52 +208,77 @@ export default function MatchHistoryScreen({userId, onDiscover}: Props) {
           <Text style={s.sectionTitle}>{text.reviewTitle}</Text>
           <Text style={s.note}>{history.note}</Text>
           {!history.items.length && <Text style={s.empty}>{text.empty}</Text>}
-          {history.items.map(item => (
-            <HistoryCard key={item.id} item={item} language={language} />
+          {history.items.slice(0, historyVisibleCount).map(item => (
+            <HistoryCard key={item.id} item={item} language={language} userId={userId} interest={!interestLoading && !interestError ? interests.find(interest => interest.sender_id === item.candidate_id || interest.recipient_id === item.candidate_id) : undefined} />
           ))}
+
+          {historyVisibleCount < history.items.length && <Pressable accessibilityRole="button" style={s.insightsToggle} onPress={() => setHistoryVisibleCount(value => value + 6)}>
+            <Text style={s.insightKind}>{language === 'th' ? 'ดูรายชื่อเพิ่มเติม' : 'Show more candidates'} ({history.items.length - historyVisibleCount}) ↓</Text>
+          </Pressable>}
+          <View style={s.qualityNoteRow}>
+            <Text style={s.qualitySpark}>✦</Text>
+            <Text style={s.qualityText}>
+              We choose quality over quantity.{'\n'}Your next thoughtful introduction is always grounded in your story.
+            </Text>
+          </View>
         </View>
       )}
     </View>
   );
 }
 
-function HistoryCard({item, language}: {item: MatchHistoryItem; language: MatchLanguage}) {
+function HistoryCard({item, language, userId, interest}: {item: MatchHistoryItem; language: MatchLanguage; userId: string; interest?: Interest}) {
   const name = item.profile?.display_name || item.candidate_id.slice(0, 8);
+  const subtitleParts = [
+    item.profile?.occupation,
+    item.profile?.country,
+    `${percentage(item.match_percent)} aligned`,
+  ].filter(Boolean);
+  const photoUrl = item.profile?.photos?.find(p => p.urls?.thumb || p.urls?.card);
+
   return (
-    <View testID={`match-history-item-${item.candidate_id}`} style={ui.card}>
+    <View testID={`match-history-item-${item.candidate_id}`} style={[ui.card, s.historyItemCard]}>
       <View style={s.cardHeader}>
         <View style={s.identity}>
-          <View style={s.avatar}>
-            <Text style={s.avatarLetter}>{Array.from(name)[0]?.toUpperCase() || '✦'}</Text>
+          <View style={s.avatarSquare}>
+            {photoUrl ? (
+              <Image
+                accessibilityLabel={`${name}, saved match photo`}
+                source={{uri: mediaUrl(photoUrl.urls.thumb || photoUrl.urls.card || '')}}
+                style={s.avatarPhoto}
+              />
+            ) : (
+              <Text style={s.avatarLetter}>{Array.from(name)[0]?.toUpperCase() || '✦'}</Text>
+            )}
           </View>
           <View style={s.identityText}>
-            <Text style={s.name}>{name}</Text>
-            <Text style={s.meta}>
-              {percentage(item.match_percent)} · {item.tier}
+            <Text style={s.statusEyebrow}>
+              {formatDate(item.matched_at, language).toUpperCase()} ·{' '}
+              {language === 'th' ? 'บันทึกแล้ว' : 'SAVED'}
             </Text>
+            <Text style={s.name}>{name}</Text>
+            <Text style={s.meta} numberOfLines={1}>{subtitleParts.join(' · ')}</Text>
           </View>
         </View>
-        <Text style={s.savedBadge}>
-          {language === 'th' ? 'บันทึกแล้ว' : 'Saved'}
-        </Text>
-      </View>
-      {!!item.shared_attributes?.length && (
-        <View style={s.tags}>
-          {item.shared_attributes.slice(0, 6).map(attribute => (
-            <View key={`${attribute.attribute}-${attribute.value}`} style={s.tag}>
-              <Text style={s.tagText}>{attribute.value}</Text>
-            </View>
-          ))}
+
+        <View style={s.rightActionCol}>
+          <View style={s.heartCircleBadge}>
+            <Text style={s.heartCircleIcon}>♥</Text>
+          </View>
+
         </View>
-      )}
-      <Text style={s.lastSeen}>
-        {copy[language].lastSeen} {formatDateTime(item.matched_at, language)}
-      </Text>
+      </View>
+      {interest && <View style={s.interestBadge}>
+        <Text style={s.insightKind}>{interestStatusLabel(interest.status, interest.sender_id === userId, language)}</Text>
+        <Text style={s.note}>{interest.sender_id === userId ? (language === 'th' ? 'คุณส่งเมื่อ ' : 'You sent interest '): (language === 'th' ? 'ได้รับเมื่อ ' : 'Received ')}{interestTime(interest.created_at, language)}</Text>
+      </View>}
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  interestBadge: {marginTop: 12, borderTopWidth: 1, borderColor: colors.lineSoft, paddingTop: 10},
+  insightsToggle: {paddingVertical: 14},
   wrap: {width: '100%', maxWidth: 880, alignSelf: 'center'},
   header: {
     flexDirection: 'row',
@@ -255,51 +286,89 @@ const s = StyleSheet.create({
     gap: 14,
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 16,
+    marginBottom: 20,
   },
   headerText: {flexShrink: 1},
   eyebrow: {
-    fontSize: 10,
-    letterSpacing: 2,
-    color: colors.gold,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    color: colors.coralText,
     fontWeight: '600',
     marginBottom: 8,
   },
   heading: {
-    fontSize: 26,
-    lineHeight: 36,
+    fontFamily: fontFamilies.serif,
+    fontSize: 38,
+    lineHeight: 44,
     color: colors.ink,
-    fontWeight: '600',
-    letterSpacing: -0.5,
+    fontWeight: '500',
+    letterSpacing: -0.6,
   },
   languageSwitch: {
     flexDirection: 'row',
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 9,
-    padding: 3,
+    borderRadius: 999,
+    padding: 4,
     backgroundColor: colors.surfaceSubtle,
   },
   languageTab: {
-    borderRadius: 7,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
   },
   languageTabActive: {backgroundColor: colors.surface},
   languageText: {fontSize: 12, fontWeight: '600', color: colors.muted},
   languageTextActive: {color: colors.ink},
-  insightCard: {backgroundColor: colors.surfaceWarm, borderColor: colors.goldBorder},
-  insightTitle: {fontSize: 14, fontWeight: '600', color: colors.ink, marginBottom: 8},
-  headline: {fontSize: 24, lineHeight: 34, fontWeight: '600', color: colors.gold},
-  summary: {fontSize: 13, lineHeight: 22, color: colors.inkSecondary, marginTop: 8},
+  insightCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.line,
+    borderRadius: 24,
+  },
+  insightTitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+    color: colors.coralText,
+    marginBottom: 8,
+  },
+  headline: {
+    fontFamily: fontFamilies.serif,
+    fontSize: 28,
+    lineHeight: 36,
+    fontWeight: '500',
+    color: colors.ink,
+  },
+  summary: {fontSize: 14, lineHeight: 22, color: colors.inkSecondary, marginTop: 8},
   statRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 16},
-  stat: {flex: 1, minWidth: 170, padding: 12, backgroundColor: colors.surface, borderRadius: 10},
-  statValue: {fontSize: 14, fontWeight: '600', color: colors.ink},
+  stat: {
+    flex: 1,
+    minWidth: 170,
+    padding: 14,
+    backgroundColor: colors.surfaceWarm,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.lineSoft,
+  },
+  statValue: {
+    fontFamily: fontFamilies.serif,
+    fontSize: 18,
+    fontWeight: '500',
+    color: colors.ink,
+  },
   statLabel: {fontSize: 11, color: colors.muted, marginTop: 3},
   period: {fontSize: 12, color: colors.muted, marginTop: 14},
   note: {fontSize: 12, lineHeight: 20, color: colors.muted, marginTop: 8},
   section: {marginTop: 20},
-  sectionTitle: {fontSize: 17, fontWeight: '600', color: colors.ink, marginTop: 20, marginBottom: 8},
+  sectionTitle: {
+    fontFamily: fontFamilies.serif,
+    fontSize: 22,
+    fontWeight: '500',
+    color: colors.ink,
+    marginTop: 20,
+    marginBottom: 8,
+  },
   insightRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -309,41 +378,94 @@ const s = StyleSheet.create({
     borderColor: colors.lineSoft,
   },
   insightCopy: {flex: 1},
-  insightKind: {fontSize: 11, color: colors.gold, fontWeight: '600'},
+  insightKind: {fontSize: 11, color: colors.coralText, fontWeight: '600'},
   insightValue: {fontSize: 13, lineHeight: 21, color: colors.inkSecondary, marginTop: 3},
-  insightCount: {fontSize: 18, fontWeight: '600', color: colors.ink},
+  insightCount: {
+    fontFamily: fontFamilies.serif,
+    fontSize: 20,
+    fontWeight: '500',
+    color: colors.ink,
+  },
+  historyItemCard: {
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 10,
+  },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    flexWrap: 'wrap',
-    marginBottom: 12,
   },
-  identity: {flexDirection: 'row', alignItems: 'center', gap: 11, flex: 1, minWidth: 180},
+  identity: {flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 180},
   identityText: {flex: 1},
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  avatarSquare: {
+    width: 54,
+    height: 54,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: colors.line,
+    backgroundColor: '#C59B8C',
+    overflow: 'hidden',
   },
-  avatarLetter: {fontSize: 18, fontWeight: '600', color: colors.gold},
-  name: {fontSize: 16, fontWeight: '600', color: colors.ink},
-  meta: {fontSize: 11, color: colors.muted, marginTop: 3},
-  savedBadge: {fontSize: 11, fontWeight: '600', color: colors.success},
-  tags: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
-  tag: {
+  avatarPhoto: {width: '100%', height: '100%'},
+  avatarLetter: {
+    fontFamily: fontFamilies.serif,
+    fontSize: 24,
+    fontWeight: '500',
+    color: colors.white,
+  },
+  statusEyebrow: {
+    fontSize: 9,
+    fontWeight: '600',
+    letterSpacing: 1.1,
+    color: colors.coralText,
+    marginBottom: 2,
+  },
+  name: {
+    fontFamily: fontFamilies.serif,
+    fontSize: 19,
+    lineHeight: 24,
+    fontWeight: '500',
+    color: colors.ink,
+  },
+  meta: {fontSize: 11, color: colors.muted, marginTop: 2},
+  rightActionCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  heartCircleBadge: {
+    width: 36,
+    height: 36,
     borderRadius: 18,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: colors.coralSoft,
+    backgroundColor: colors.coralTint,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  tagText: {fontSize: 11, color: colors.inkSecondary},
-  lastSeen: {fontSize: 11, color: colors.muted, marginTop: 12},
+  heartCircleIcon: {
+    fontSize: 14,
+    color: colors.coralText,
+  },
+  chevron: {fontSize: 20, color: colors.muted, marginTop: -2},
   empty: {fontSize: 13, color: colors.muted},
+  qualityNoteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 18,
+    paddingHorizontal: 8,
+  },
+  qualitySpark: {
+    fontSize: 14,
+    color: colors.coralText,
+  },
+  qualityText: {
+    fontFamily: fontFamilies.serif,
+    fontSize: 14,
+    lineHeight: 21,
+    color: colors.muted,
+  },
 });

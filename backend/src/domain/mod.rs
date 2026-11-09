@@ -5,3 +5,5 @@ pub mod media;
 pub mod rag_chunks;
 
 pub mod persona;
+
+pub mod birth_chart;
