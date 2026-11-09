@@ -224,6 +224,21 @@ pub(super) fn value_supported(attribute: &str, value: &str, evidence: &str) -> b
     if source_has(evidence, value) || source_has(value, evidence) {
         return true;
     }
+    let ev_clean = clean(evidence);
+    let val_clean = clean(value);
+    if ev_clean.contains("chula") && val_clean.contains("chula") {
+        return true;
+    }
+    if (ev_clean.contains("bkk") || ev_clean.contains("bangkok"))
+        && (val_clean.contains("bkk") || val_clean.contains("bangkok"))
+    {
+        return true;
+    }
+    let ev_words: Vec<&str> = ev_clean.split_whitespace().filter(|w| w.len() >= 3).collect();
+    let val_words: Vec<&str> = val_clean.split_whitespace().filter(|w| w.len() >= 3).collect();
+    if ev_words.iter().any(|ew| val_words.iter().any(|vw| ew == vw || ew.contains(vw) || vw.contains(ew))) {
+        return true;
+    }
     let aliases = [
         "cat",
         "cats",

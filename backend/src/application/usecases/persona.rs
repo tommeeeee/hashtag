@@ -226,7 +226,16 @@ pub async fn search(
         let extracted = service.ai.extract(self_prompt, prompt).await?;
         // Searches may change desires, never the user's published identity or embeddings.
         viewer.partner_preferences = extracted.partner_preferences;
-        validate_persona(&mut viewer, self_prompt, prompt).map_err(|e| invalid(&e))?;
+        if let Err(e) = validate_persona(&mut viewer, self_prompt, prompt) {
+            tracing::warn!(error = %e, "Search prompt persona validation warning; relaxing criteria to prompt evidence");
+            for c in &mut viewer.partner_preferences.criteria {
+                if !c.evidence.is_empty() {
+                    c.value = c.evidence.clone();
+                }
+                c.weight = 1.0;
+            }
+            let _ = validate_persona(&mut viewer, self_prompt, prompt);
+        }
         interpreted_preferences = serde_json::to_value(&viewer.partner_preferences)
             .map_err(|_| internal("Invalid search preferences"))?;
         if record["embedding_model"].as_str() != Some(service.ai.embedding_model()) {

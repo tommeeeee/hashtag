@@ -330,6 +330,7 @@ async fn test_deterministic_explain_matches_hybrid_rag() {
         agent_key: "k".into(),
         agent_model: "gpt-4.1-mini".into(),
         demo: false, // Ensure non-demo mode still uses 0ms deterministic explain
+        is_gemini: false,
         client: reqwest::Client::new(),
     });
 
