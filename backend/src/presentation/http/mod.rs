@@ -99,7 +99,10 @@ pub fn router(services: impl Into<Arc<Services>>) -> Router {
             .route("/v2/persona", get(persona::persona_get))
             .route("/v2/persona/extract", post(persona::persona_extract))
             .route("/v2/persona/confirm", post(persona::persona_confirm))
-            .route("/v2/persona/batch-publish", post(persona::persona_batch_publish))
+            .route(
+                "/v2/persona/batch-publish",
+                post(persona::persona_batch_publish).layer(DefaultBodyLimit::max(16 * 1024 * 1024)),
+            )
             .route("/v2/matches", post(persona::persona_matches).get(persona::persona_matches))
             .route("/v2/match-history", get(match_history::history))
             .route("/v2/match-insights", get(match_history::insights))

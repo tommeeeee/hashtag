@@ -117,10 +117,7 @@ pub(crate) async fn persona_batch_publish(
         let (self_emb, pref_emb) = if item.self_embedding.len() == 1536 && item.preference_embedding.len() == 1536 {
             (item.self_embedding, item.preference_embedding)
         } else {
-            let persona_obj: crate::domain::persona::Persona = serde_json::from_value(item.persona.clone())
-                .map_err(|_| AppError(ErrorKind::Invalid, "Invalid persona".into()))?;
-            let texts = crate::application::usecases::persona::embedding_texts(&persona_obj)?;
-            let mut vecs = p_svc.ai.embeddings(&texts).await?;
+            let mut vecs = p_svc.ai.embeddings(&[item.self_prompt.clone(), item.partner_prompt.clone()]).await?;
             if vecs.len() != 2 {
                 return Err(HttpError::App(AppError(ErrorKind::Internal, "Expected 2 embeddings".into())));
             }
