@@ -141,12 +141,12 @@ fn similarity(c: &Criterion, actual: &Actual, hard: bool) -> f64 {
     ) {
         if !desired.is_empty() && !observed.is_empty() {
             if desired.contains(&observed) || observed.contains(&desired) {
-                return 0.9;
+                return 1.0;
             }
             if (desired.contains("bangkok") || desired.contains("bkk"))
                 && (observed.contains("thailand") || observed.contains("thai"))
             {
-                return 0.8;
+                return 1.0;
             }
             if (desired.contains("chula") || desired.contains("จุฬา"))
                 && (observed.contains("chula") || observed.contains("chulalongkorn") || observed.contains("จุฬา"))
@@ -294,7 +294,7 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
             .iter()
             .map(|a| (a, similarity(c, a, hard)))
             .max_by(|(a, x), (b, y)| (x * a.confidence).total_cmp(&(y * b.confidence)));
-        if hard && best.is_none_or(|(a, s)| s < 1.0 || a.confidence < 0.8) {
+        if hard && best.is_none_or(|(a, s)| s < 0.75 || a.confidence < 0.75) {
             return None;
         }
         let score = best.map(|(a, s)| s * a.confidence).unwrap_or(0.0);
@@ -476,7 +476,13 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
         };
 
         if pref.filter_type == AttributeFilterType::Dealbreaker {
-            let violated = similarity >= 0.8;
+            let pref_val = clean(&pref.value);
+            let is_avoidance = pref_val.starts_with("avoid") || pref_val.starts_with("no ") || pref_val.starts_with("ไม่");
+            let violated = if is_avoidance {
+                similarity >= 0.75
+            } else {
+                similarity < 0.3
+            };
             if violated {
                 result.score /= 3.0; // Asymmetric penalty
                 result.components.push(ScoreComponent {
