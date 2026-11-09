@@ -25,6 +25,11 @@
           "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "48bb39b8-6a8a-4062-adf4-42e97e8f3012"
+      }
+    }
   }
 }
