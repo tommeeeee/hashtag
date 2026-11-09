@@ -43,10 +43,11 @@ pub(crate) fn token(headers: &HeaderMap) -> Option<&str> {
 }
 
 pub fn router(services: impl Into<Arc<Services>>) -> Router {
-    let origins = std::env::var("CORS_ORIGINS").unwrap_or_else(|_| {
+    let origins_raw = std::env::var("CORS_ORIGINS").unwrap_or_else(|_| {
         "http://localhost:8081,http://localhost:19006,http://127.0.0.1:8081".into()
     });
-    let origins: Vec<HeaderValue> = origins
+    let is_wildcard = origins_raw.trim() == "*";
+    let origins: Vec<HeaderValue> = origins_raw
         .split(',')
         .filter_map(|s| s.trim().parse().ok())
         .collect();
@@ -130,27 +131,31 @@ pub fn router(services: impl Into<Arc<Services>>) -> Router {
         routes = routes.route("/ws", get(ws::ws_handler));
     }
 
+    let cors = if is_wildcard {
+        CorsLayer::permissive()
+    } else {
+        CorsLayer::new()
+            .allow_origin(origins)
+            .allow_methods([
+                axum::http::Method::GET,
+                axum::http::Method::POST,
+                axum::http::Method::PUT,
+                axum::http::Method::DELETE,
+            ])
+            .allow_headers([
+                axum::http::header::AUTHORIZATION,
+                axum::http::header::CONTENT_TYPE,
+                axum::http::HeaderName::from_static(middleware::REQUEST_ID_HEADER),
+            ])
+            .expose_headers([axum::http::HeaderName::from_static(
+                middleware::REQUEST_ID_HEADER,
+            )])
+    };
+
     routes
         .with_state(services)
         .layer(DefaultBodyLimit::max(32 * 1024))
-        .layer(
-            CorsLayer::new()
-                .allow_origin(origins)
-                .allow_methods([
-                    axum::http::Method::GET,
-                    axum::http::Method::POST,
-                    axum::http::Method::PUT,
-                    axum::http::Method::DELETE,
-                ])
-                .allow_headers([
-                    axum::http::header::AUTHORIZATION,
-                    axum::http::header::CONTENT_TYPE,
-                    axum::http::HeaderName::from_static(middleware::REQUEST_ID_HEADER),
-                ])
-                .expose_headers([axum::http::HeaderName::from_static(
-                    middleware::REQUEST_ID_HEADER,
-                )]),
-        )
+        .layer(cors)
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(|request: &axum::http::Request<axum::body::Body>| {
