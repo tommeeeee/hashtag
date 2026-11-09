@@ -9,6 +9,8 @@ test.describe('01 - Phone OTP Authentication & Session Lifecycle', () => {
       window.localStorage.clear();
     });
     await page.reload();
+    await expect(page.getByTestId('intro-screen')).toBeVisible();
+    await page.getByTestId('intro-skip').click();
   });
 
   test('Test 1: Phone Input Validation & OTP Step Transition', async ({ page }) => {

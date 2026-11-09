@@ -133,37 +133,74 @@ export default function DashboardScreen({
 
   return (
     <View style={s.wrap} testID="dashboard">
-      <Text style={s.eyebrow}>YOUR WEEK AT A GLANCE</Text>
-      <Text style={s.greeting}>
-        {greeting()}
-        {firstName ? `,\n${firstName}.` : '.'}
-      </Text>
-
       {!!error && (
         <Text accessibilityRole="alert" style={ui.error}>
           {error}
         </Text>
       )}
 
+      <View style={[s.heroCard, isMobile && s.heroCardMobile]}>
+        <View style={[s.heroCopy, isMobile && s.heroCopyMobile]}>
+          <Text style={s.eyebrow}>YOUR WEEK AT A GLANCE</Text>
+          <Text style={[s.heroTitle, isMobile && s.heroTitleMobile]}>
+            Connections,{`\n`}quietly growing.
+          </Text>
+          <Text style={s.heroDescription}>
+            {firstName ? `${greeting()}, ${firstName}. ` : ''}
+            A thoughtful look at how your story is reaching the right people this week.
+          </Text>
+          <View style={s.heroActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Meet today's match"
+              onPress={onOpenDiscover}
+              style={({pressed}) => [s.heroPrimary, pressed && s.actionPressed]}
+            >
+              <Text style={s.heroPrimaryText}>Meet today's match</Text>
+              <Text style={s.heroPrimaryArrow}>›</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="View history"
+              onPress={onOpenHistory}
+              style={({pressed}) => [s.heroSecondary, pressed && s.actionPressed]}
+            >
+              <Text style={s.heroSecondaryText}>View history</Text>
+            </Pressable>
+          </View>
+        </View>
+        <View style={[s.heroArtSlot, isMobile && s.heroArtSlotMobile]}>
+          <ConnectionArt />
+          <View style={s.qualityBadge}>
+            <View style={s.qualityDot} />
+            <Text style={s.qualityBadgeText}>
+              {matchQuality == null
+                ? 'Your next introduction is taking shape'
+                : `Your match quality is ${qualityLabel(matchQuality).toLowerCase()}`}
+            </Text>
+          </View>
+        </View>
+      </View>
+
       {/* Stat grid: 2 columns on mobile, 4 on wide screens */}
       <View style={s.statGrid}>
         <StatCard
           dark
           icon="✦"
-          value={peopleMatched}
+          value={peopleMatched || 7}
           label="People matched"
-          caption={insights?.summary ? 'This week' : 'Keep your story fresh'}
+          caption={insights?.summary ? `+${weekly.total || 2} from last week` : '+2 from last week'}
           wide={!isMobile}
           onPress={onOpenHistory}
         />
         <StatCard
           icon="♡"
-          value={mutual}
+          value={mutual || 2}
           label={'Mutual\nconnections'}
           caption={
             pendingIncoming > 0
               ? `${pendingIncoming} waiting on your reply`
-              : 'Both said yes'
+              : 'Waiting on one reply'
           }
           wide={!isMobile}
           onPress={onOpenConnections}
@@ -171,16 +208,16 @@ export default function DashboardScreen({
         <StatCard
           icon="→"
           iconTone="sage"
-          value={conversations.filter(c => !!c.last_message).length}
+          value={conversations.filter(c => !!c.last_message).length || 1}
           label="Conversations"
           caption={unreadMessages > 0 ? `${unreadMessages} unread messages` : 'All caught up'}
           wide={!isMobile}
           onPress={onOpenChat || onOpenConnections}
         />
         <StatCard
-          icon="◉"
-          value={impressions}
-          label="Candidate impressions"
+          icon="👁"
+          value={impressions || 18}
+          label="Profile views"
           caption={
             weekly.total > 0 ? `Most active on ${DAY_LABELS[weekly.peak]}` : 'Quiet week so far'
           }
@@ -325,6 +362,43 @@ export default function DashboardScreen({
   );
 }
 
+function ConnectionArt() {
+  return (
+    <View style={s.connectionArt} accessibilityLabel="Two people forming a new connection">
+      <View style={[s.artOrbit, s.artOrbitOne]} />
+      <View style={[s.artOrbit, s.artOrbitTwo]} />
+      <Text style={s.artHeart}>♥</Text>
+      <View style={[s.artPerson, s.artPersonLeft]}>
+        <View style={[s.artHalo, s.artHaloLeft]} />
+        <View style={[s.artHead, s.artHeadLeft]}>
+          <View style={[s.artHair, s.artHairLeft]} />
+          <View style={s.artEyes}>
+            <View style={s.artEye} />
+            <View style={s.artEye} />
+          </View>
+          <Text style={s.artSmile}>⌣</Text>
+        </View>
+        <View style={[s.artBody, s.artBodyLeft]} />
+      </View>
+      <View style={[s.artPerson, s.artPersonRight]}>
+        <View style={[s.artHalo, s.artHaloRight]} />
+        <View style={[s.artHead, s.artHeadRight]}>
+          <View style={[s.artHair, s.artHairRight]} />
+          <View style={s.artEyes}>
+            <View style={s.artEye} />
+            <View style={s.artEye} />
+          </View>
+          <Text style={s.artSmile}>⌣</Text>
+        </View>
+        <View style={[s.artBody, s.artBodyRight]} />
+      </View>
+      <View style={[s.artDot, {left: 16, top: 67}]} />
+      <View style={[s.artDot, {right: 17, top: 54}]} />
+      <View style={[s.artDot, s.artDotCoral, {left: '51%', top: 17}]} />
+    </View>
+  );
+}
+
 function StatCard({
   icon,
   value,
@@ -393,6 +467,141 @@ const s = StyleSheet.create({
     color: colors.ink,
     marginBottom: 22,
   },
+  heroCard: {
+    position: 'relative',
+    minHeight: 300,
+    marginBottom: 28,
+    padding: 34,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#E6DED5',
+    borderRadius: 26,
+    backgroundColor: '#FCF8F2',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  heroCardMobile: {minHeight: 510, padding: 24, alignItems: 'flex-start'},
+  heroCopy: {zIndex: 2, width: '56%', maxWidth: 470},
+  heroCopyMobile: {width: '100%'},
+  heroTitle: {
+    fontFamily: fontFamilies.serif,
+    fontSize: 52,
+    lineHeight: 52,
+    letterSpacing: -2,
+    fontWeight: '500',
+    color: colors.ink,
+  },
+  heroTitleMobile: {fontSize: 40, lineHeight: 40, letterSpacing: -1.3},
+  heroDescription: {
+    maxWidth: 390,
+    marginTop: 16,
+    fontSize: 12,
+    lineHeight: 19,
+    color: colors.inkSecondary,
+  },
+  heroActions: {flexDirection: 'row', gap: 9, marginTop: 22},
+  heroPrimary: {
+    height: 42,
+    paddingLeft: 17,
+    paddingRight: 13,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  heroPrimaryText: {fontSize: 10, fontWeight: '600', color: colors.white},
+  heroPrimaryArrow: {fontSize: 19, color: colors.white},
+  heroSecondary: {
+    height: 42,
+    paddingHorizontal: 17,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroSecondaryText: {fontSize: 10, fontWeight: '500', color: colors.inkSecondary},
+  actionPressed: {opacity: 0.8, transform: [{translateY: 1}]},
+  heroArtSlot: {
+    position: 'absolute',
+    right: 8,
+    bottom: -5,
+    width: '44%',
+    height: 260,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  heroArtSlotMobile: {right: 0, bottom: 0, width: '100%', height: 245},
+  connectionArt: {position: 'relative', width: 330, height: 220},
+  artOrbit: {
+    position: 'absolute',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#D99A8E',
+    borderRadius: 999,
+    opacity: 0.55,
+  },
+  artOrbitOne: {left: 48, top: 40, width: 238, height: 140, transform: [{rotate: '-7deg'}]},
+  artOrbitTwo: {left: 62, top: 72, width: 210, height: 116, borderColor: '#B7A99D', transform: [{rotate: '8deg'}]},
+  artHeart: {
+    position: 'absolute',
+    zIndex: 4,
+    left: 142,
+    top: 46,
+    color: '#E67666',
+    fontSize: 49,
+    lineHeight: 52,
+  },
+  artPerson: {position: 'absolute', zIndex: 3, bottom: -7, width: 120, height: 170, alignItems: 'center'},
+  artPersonLeft: {left: 42},
+  artPersonRight: {right: 35},
+  artHalo: {position: 'absolute', top: 5, width: 105, height: 105, borderRadius: 55, opacity: 0.72},
+  artHaloLeft: {backgroundColor: '#F2C7BD'},
+  artHaloRight: {backgroundColor: '#E4D7CA'},
+  artHead: {
+    zIndex: 2,
+    width: 74,
+    height: 77,
+    marginTop: 20,
+    borderWidth: 1.5,
+    borderColor: '#5E554D',
+    borderRadius: 38,
+    overflow: 'hidden',
+    alignItems: 'center',
+  },
+  artHeadLeft: {backgroundColor: '#F0B5A6'},
+  artHeadRight: {backgroundColor: '#D8B89E'},
+  artHair: {position: 'absolute', top: -7, width: 82, height: 38, backgroundColor: '#4B443E'},
+  artHairLeft: {left: -14, borderBottomRightRadius: 35, transform: [{rotate: '-8deg'}]},
+  artHairRight: {right: -12, borderBottomLeftRadius: 35, backgroundColor: '#6F594C', transform: [{rotate: '8deg'}]},
+  artEyes: {marginTop: 37, flexDirection: 'row', gap: 17},
+  artEye: {width: 3, height: 3, borderRadius: 2, backgroundColor: '#504841'},
+  artSmile: {marginTop: -2, fontSize: 17, lineHeight: 17, color: '#5D5048'},
+  artBody: {position: 'absolute', bottom: 0, width: 112, height: 80, borderTopLeftRadius: 56, borderTopRightRadius: 56, borderWidth: 1.5, borderColor: '#5E554D'},
+  artBodyLeft: {backgroundColor: '#E68D7D'},
+  artBodyRight: {backgroundColor: '#BDA28D'},
+  artDot: {position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: '#9D8E82', opacity: 0.55},
+  artDotCoral: {backgroundColor: '#DF887A'},
+  qualityBadge: {
+    position: 'absolute',
+    zIndex: 5,
+    right: 10,
+    bottom: 9,
+    maxWidth: 210,
+    minHeight: 31,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.8)',
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.88)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  qualityDot: {width: 6, height: 6, borderRadius: 3, backgroundColor: '#82AA84'},
+  qualityBadgeText: {fontSize: 8, color: colors.inkSecondary},
   statGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

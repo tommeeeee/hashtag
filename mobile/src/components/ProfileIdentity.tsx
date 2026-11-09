@@ -28,14 +28,18 @@ export default function ProfileIdentity({value, onChange, locked}: Props) {
   useEffect(() => {
     mounted.current = true;
     void refresh().catch(() => {});
-    const timer = setInterval(() => {
-      void refresh().catch(() => {});
-    }, 4000);
     return () => {
       mounted.current = false;
-      clearInterval(timer);
     };
   }, []);
+
+  useEffect(() => {
+    if (!busy && !photos.some(p => p.status === 'pending' || p.status === 'processing')) return;
+    const timer = setInterval(() => {
+      void refresh().catch(() => {});
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [busy, photos]);
 
   const mainPhoto = photos.find(p => p.urls.card || p.urls.thumb);
 

@@ -90,9 +90,30 @@ export type UserSession = {
   [key: string]: unknown;
 };
 
-const BASE =
-  (typeof process !== 'undefined' && process.env.EXPO_PUBLIC_API_URL) ||
-  (Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080');
+export const DEFAULT_API_URL = 'https://hastag-api-production.up.railway.app';
+export const DEFAULT_WS_URL = 'wss://hastag-chat-production.up.railway.app/ws';
+
+export function resolveApiBase(): string {
+  if (typeof window !== 'undefined') {
+    try {
+      const local =
+        window.localStorage.getItem('API_URL') ||
+        window.localStorage.getItem('EXPO_PUBLIC_API_URL');
+      if (local) return local.replace(/\/$/, '');
+    } catch {}
+  }
+  const env =
+    typeof process !== 'undefined' ? process.env.EXPO_PUBLIC_API_URL : undefined;
+  if (env && env !== 'http://localhost:8080' && env !== 'http://127.0.0.1:8080') {
+    return env.replace(/\/$/, '');
+  }
+  if (Platform.OS === 'android') {
+    return 'http://10.0.2.2:8080';
+  }
+  return env || DEFAULT_API_URL;
+}
+
+const BASE = resolveApiBase();
 
 export function getToken(): string {
   return getStoredToken();
@@ -121,7 +142,8 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
-  const response = await fetch(`${BASE}${path}`, {
+  const base = resolveApiBase();
+  const response = await fetch(`${base}${path}`, {
     method,
     headers,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -234,10 +256,32 @@ export async function markConversationRead(
   );
 }
 
-export const getApiBaseUrl = () => BASE;
+export const getApiBaseUrl = () => resolveApiBase();
 export const getWsUrl = (token?: string, since?: string) => {
+  let wsBase = DEFAULT_WS_URL;
+  if (typeof window !== 'undefined') {
+    try {
+      const local =
+        window.localStorage.getItem('WS_URL') ||
+        window.localStorage.getItem('EXPO_PUBLIC_WS_URL');
+      if (local) wsBase = local;
+    } catch {}
+  }
   const envWs = typeof process !== 'undefined' && process.env.EXPO_PUBLIC_WS_URL;
-  const wsBase = envWs ? envWs.replace(/\/ws\/?$/, '') : BASE.replace(/^http/, 'ws');
+  if (envWs && envWs !== 'ws://localhost:8080/ws' && envWs !== 'ws://127.0.0.1:8080/ws') {
+    wsBase = envWs;
+  } else {
+    const base = resolveApiBase();
+    if (base.startsWith('https://')) {
+      wsBase = base.replace(/^https:/, 'wss:');
+      if (wsBase.includes('hastag-api-production')) {
+        wsBase = wsBase.replace('hastag-api-production', 'hastag-chat-production');
+      }
+    } else if (base.startsWith('http://')) {
+      wsBase = base.replace(/^http:/, 'ws:');
+    }
+  }
+  wsBase = wsBase.replace(/\/ws\/?$/, '');
   const params = new URLSearchParams();
   if (token) params.append('token', token);
   if (since) params.append('since', since);
@@ -249,5 +293,6 @@ export const getWsUrl = (token?: string, since?: string) => {
 export function mediaUrl(url: string): string {
   const marker = '/v1/media-sandbox/';
   const offset = url.indexOf(marker);
-  return offset >= 0 ? `${BASE}${url.slice(offset)}` : url;
+  const base = resolveApiBase();
+  return offset >= 0 ? `${base}${url.slice(offset)}` : url;
 }

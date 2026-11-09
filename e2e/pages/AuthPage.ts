@@ -55,6 +55,8 @@ export class AuthPage {
 
   async goto(): Promise<void> {
     await this.page.goto('/');
+    const skipIntro = this.page.getByTestId('intro-skip');
+    if (await skipIntro.isVisible().catch(() => false)) await skipIntro.click();
   }
 
   async requestOtp(phone: string): Promise<void> {

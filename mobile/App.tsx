@@ -25,7 +25,9 @@ import SocialScreen from './src/screens/SocialScreen';
 import MatchHistoryScreen from './src/screens/MatchHistoryScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
 import ChatScreen from './src/screens/ChatScreen';
+import IntroScreen from './src/screens/IntroScreen';
 import NotificationBell from './src/components/NotificationBell';
+import {storage} from './src/platform/storage';
 import {personaApi} from './src/lib/persona';
 import {
   bindRealtimeUser,
@@ -41,25 +43,37 @@ function getStoredUserId() {
 }
 
 type PageKey = 'Discover' | 'Home' | 'History' | 'Chat' | 'Connections' | 'Profile';
+const INTRO_SEEN_KEY = 'hastag_intro_seen_v1';
 
-const NAV_ITEMS: Array<{key: PageKey; icon: string}> = [
+const MOBILE_NAV_ITEMS: Array<{key: PageKey; icon: string}> = [
   {key: 'Discover', icon: '♥'},
   {key: 'Home', icon: '⌂'},
+  {key: 'Connections', icon: '✦'},
   {key: 'History', icon: '↺'},
+  {key: 'Profile', icon: ''},
+];
+
+const DESKTOP_NAV_ITEMS: Array<{key: PageKey; icon: string}> = [
+  {key: 'Discover', icon: '♥'},
+  {key: 'Home', icon: '⌂'},
+  {key: 'Connections', icon: '✦'},
   {key: 'Chat', icon: '✉'},
-  {key: 'Connections', icon: '→'},
+  {key: 'History', icon: '↺'},
   {key: 'Profile', icon: ''},
 ];
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return '';
+  if (!parts.length) return 'AE';
   return (parts[0][0] + (parts[1]?.[0] || '')).toUpperCase();
 }
 
 export default function App() {
-  const {isMobile} = useBreakpoint();
+  const {isMobile, isDesktop} = useBreakpoint();
   const [userId, setUserId] = useState(getStoredUserId);
+  const [showIntro, setShowIntro] = useState(
+    () => !getStoredUserId() && storage.getItemSync(INTRO_SEEN_KEY) !== 'true',
+  );
   const [page, setPage] = useState<PageKey>('Discover');
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
@@ -183,6 +197,15 @@ export default function App() {
     setPage('Discover');
   }
 
+  function completeIntro() {
+    storage.setItemSync(INTRO_SEEN_KEY, 'true');
+    setShowIntro(false);
+  }
+
+  if (!userId && showIntro) {
+    return <IntroScreen onComplete={completeIntro} />;
+  }
+
   return (
     <SafeAreaView style={s.root}>
       {/* Ambient Warm Coral & Stone Background Glows */}
@@ -194,13 +217,11 @@ export default function App() {
       {/* Editorial Single-Row Header */}
       <View style={s.topBarWrap}>
         <View style={s.topBar}>
-          <View style={s.logoGroup}>
+          <View style={s.logoGroup} accessibilityLabel="luma home">
             <View style={s.brandHeartCircle}>
               <Text style={s.brandHeartIcon}>♥</Text>
             </View>
-            <Text style={s.logo}>
-              hastag<Text style={s.logoMark}>#</Text>
-            </Text>
+            <Text style={s.logo}>luma</Text>
           </View>
           {!userId ? (
             <View style={s.stepHeaderRight}>
@@ -232,7 +253,11 @@ export default function App() {
       ) : (
       <ScrollView
         style={s.scroll}
-        contentContainerStyle={[s.page, isMobile && s.pageMobile]}
+        contentContainerStyle={[
+          s.page,
+          isMobile && s.pageMobile,
+          !!userId && isDesktop && s.pageDesktopSignedIn,
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         {!userId ? (
@@ -481,11 +506,20 @@ function SignedInNav({
   displayName: string;
   onChangePage: (page: PageKey) => void;
 }) {
+  const {isDesktop} = useBreakpoint();
   const {pendingIncoming, unreadMessageCount} = useRealtime();
+  const navItems = isDesktop ? DESKTOP_NAV_ITEMS : MOBILE_NAV_ITEMS;
+
   return (
-    <View style={s.bottomBarWrap}>
-      <View style={s.bottomBar}>
-        {NAV_ITEMS.map(({key: p, icon}) => {
+    <View style={[s.bottomBarWrap, isDesktop && s.sideBarWrap]}>
+      {isDesktop && (
+        <View style={s.sideBrand} accessibilityLabel="luma navigation">
+          <View style={s.sideBrandMark}><Text style={s.sideBrandHeart}>♥</Text></View>
+          <Text style={s.sideBrandName}>luma</Text>
+        </View>
+      )}
+      <View style={[s.bottomBar, isDesktop && s.sideBar]}>
+        {navItems.map(({key: p, icon}) => {
           const active = page === p;
           if (p === 'Discover') {
             return (
@@ -496,11 +530,12 @@ function SignedInNav({
                 accessibilityState={{selected: active}}
                 testID="tab-discover"
                 onPress={() => onChangePage(p)}
-                style={s.heartTabWrap}
+                style={[s.heartTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
               >
                 <View style={[s.heartTabCircle, active && s.heartTabCircleActive]}>
                   <Text style={s.heartTabIcon}>♥</Text>
                 </View>
+                {isDesktop && <Text style={[s.sideNavText, active && s.sideNavTextActive]}>Discover</Text>}
               </Pressable>
             );
           }
@@ -514,11 +549,12 @@ function SignedInNav({
                 accessibilityState={{selected: active}}
                 testID="tab-profile"
                 onPress={() => onChangePage(p)}
-                style={s.heartTabWrap}
+                style={[s.heartTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
               >
                 <View style={[s.avatarTabCircle, active && s.avatarTabCircleActive]}>
-                  <Text style={s.avatarTabText}>{abbr || '👤'}</Text>
+                  <Text style={s.avatarTabText}>{abbr}</Text>
                 </View>
+                {isDesktop && <Text style={[s.sideNavText, active && s.sideNavTextActive]}>Profile</Text>}
               </Pressable>
             );
           }
@@ -530,7 +566,7 @@ function SignedInNav({
               accessibilityState={{selected: active}}
               testID={`tab-${p.toLowerCase()}`}
               onPress={() => onChangePage(p)}
-              style={s.iconTabWrap}
+              style={[s.iconTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
             >
               <View style={[s.iconTabBox, active && s.iconTabBoxActive]}>
                 <Text style={[s.iconTabGlyph, active && s.iconTabGlyphActive]}>
@@ -550,7 +586,13 @@ function SignedInNav({
                     </Text>
                   </View>
                 )}
+                {p === 'History' && (
+                  <View style={s.tabCountBadge}>
+                    <Text style={s.tabCountText}>3</Text>
+                  </View>
+                )}
               </View>
+              {isDesktop && <Text style={[s.sideNavText, active && s.sideNavTextActive]}>{p}</Text>}
             </Pressable>
           );
         })}
@@ -694,6 +736,11 @@ const s = StyleSheet.create({
   pageMobile: {
     paddingHorizontal: 16,
     paddingTop: 20,
+  },
+  pageDesktopSignedIn: {
+    maxWidth: 1180,
+    paddingLeft: 235,
+    paddingRight: 30,
   },
   hero: {
     paddingTop: 12,
@@ -841,6 +888,24 @@ const s = StyleSheet.create({
     borderTopColor: colors.lineSoft,
     backgroundColor: 'rgba(248, 246, 241, 0.96)',
   },
+  sideBarWrap: {
+    position: 'absolute',
+    zIndex: 20,
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: 205,
+    paddingTop: 24,
+    paddingHorizontal: 18,
+    borderTopWidth: 0,
+    borderRightWidth: 1,
+    borderRightColor: colors.lineSoft,
+    backgroundColor: '#FBF9F5',
+  },
+  sideBrand: {flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 9},
+  sideBrandMark: {width: 31, height: 31, borderRadius: 16, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center'},
+  sideBrandHeart: {fontSize: 15, color: colors.white},
+  sideBrandName: {fontSize: 21, fontWeight: '600', letterSpacing: -0.7, color: colors.ink},
   bottomBar: {
     maxWidth: 860,
     width: '100%',
@@ -851,6 +916,31 @@ const s = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 10,
   },
+  sideBar: {
+    width: '100%',
+    maxWidth: 205,
+    marginTop: 56,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    alignSelf: 'stretch',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    justifyContent: 'flex-start',
+    gap: 7,
+  },
+  sideNavItem: {
+    width: '100%',
+    minHeight: 48,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  sideNavItemActive: {backgroundColor: colors.surfaceSubtle},
+  sideNavText: {fontSize: 12, fontWeight: '500', color: colors.muted},
+  sideNavTextActive: {color: colors.ink},
   heartTabWrap: {
     padding: 4,
   },

@@ -7,8 +7,8 @@ RUN npm ci
 
 COPY mobile/ ./
 
-ARG EXPO_PUBLIC_API_URL=http://localhost:8080
-ARG EXPO_PUBLIC_WS_URL=ws://localhost:8080/ws
+ARG EXPO_PUBLIC_API_URL=https://hastag-api-production.up.railway.app
+ARG EXPO_PUBLIC_WS_URL=wss://hastag-chat-production.up.railway.app/ws
 ENV EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL} \
     EXPO_PUBLIC_WS_URL=${EXPO_PUBLIC_WS_URL} \
     CI=1 \

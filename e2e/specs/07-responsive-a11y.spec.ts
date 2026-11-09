@@ -19,6 +19,9 @@ test.describe('07 - Multi-Viewport Responsive Layout & Accessibility Gatekeeper 
   }) => {
     // 1. Unauthenticated Sign-In across all 3 viewports
     await page.goto('/');
+    if (await page.getByTestId('intro-skip').isVisible().catch(() => false)) {
+      await page.getByTestId('intro-skip').click();
+    }
     await expect(page.getByText('Sign in with Phone')).toBeVisible();
 
     for (const vp of VIEWPORTS) {
