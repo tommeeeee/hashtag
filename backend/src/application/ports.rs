@@ -518,6 +518,18 @@ pub trait Repository: Send + Sync {
             "Unimplemented".into(),
         ))
     }
+    async fn ensure_user(
+        &self,
+        _id: Uuid,
+        _phone: &str,
+        _display_name: &str,
+        _email: Option<&str>,
+    ) -> Result<User, AppError> {
+        Err(AppError(
+            crate::domain::error::ErrorKind::Internal,
+            "Unimplemented".into(),
+        ))
+    }
     async fn list_notifications(
         &self,
         _user_id: Uuid,

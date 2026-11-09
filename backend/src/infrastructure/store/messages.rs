@@ -2,15 +2,16 @@
 //! unread counts. These replace the old "load every message" scans so inbox and history
 //! cost stays flat as conversations grow. Ordering key is `(created_at, id)` backed by
 //! `records_kind_owner_created_id`; the same keyset SQL runs on Postgres and SQLite.
-use super::{record, Store};
+use super::{notification, record, Store};
 use crate::application::ports::MessageCursor;
 use chrono::{DateTime, Utc};
 use sea_orm::{
     sea_query::Expr, ColumnTrait, ConnectionTrait, DatabaseBackend, DbErr, EntityTrait,
     QueryFilter, Statement,
 };
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::HashMap;
+use uuid::Uuid;
 
 fn decode_row(data: &str) -> Result<Value, DbErr> {
     serde_json::from_str(data).map_err(|error| DbErr::Custom(format!("invalid stored JSON: {error}")))
@@ -223,6 +224,77 @@ impl Store {
             let data: String = row.try_get("", "data")?;
             out.push(decode_row(&data)?);
         }
+
+        // Unify with relational `notifications` table (FCM / Outbox push readiness)
+        if let Ok(uid_uuid) = Uuid::parse_str(user_id) {
+            use sea_orm::{QueryOrder, QuerySelect};
+            let mut query = notification::Entity::find()
+                .filter(notification::Column::UserId.eq(uid_uuid));
+            if let Some(since_dt) = since {
+                query = query.filter(notification::Column::CreatedAt.gt(since_dt));
+            }
+            if let Ok(relational_rows) = query
+                .order_by_desc(notification::Column::CreatedAt)
+                .limit(limit.max(1) as u64)
+                .all(&self.db)
+                .await
+            {
+                for nr in relational_rows {
+                    let nr_id = nr.id.to_string();
+                    let title_lower = nr.title.to_lowercase();
+                    let body_lower = nr.body.to_lowercase();
+                    let kind = if title_lower.contains("interest") || body_lower.contains("interest") || body_lower.contains("noticed") {
+                        "interest"
+                    } else if title_lower.contains("match") || body_lower.contains("connected") {
+                        "accepted"
+                    } else if title_lower.contains("message") || body_lower.contains("message") {
+                        "message"
+                    } else {
+                        "activity"
+                    };
+
+                    let existing_idx = out.iter().position(|item| {
+                        item.get("id").and_then(|v| v.as_str()) == Some(&nr_id)
+                            || (item.get("kind").and_then(|v| v.as_str()) == Some(kind)
+                                && item.get("actor_id").is_some())
+                    });
+
+                    if let Some(pos) = existing_idx {
+                        if let Some(obj) = out[pos].as_object_mut() {
+                            if !obj.contains_key("title") {
+                                obj.insert("title".into(), json!(nr.title));
+                            }
+                            if !obj.contains_key("body") {
+                                obj.insert("body".into(), json!(nr.body));
+                            }
+                            if let Some(read_dt) = nr.read_at {
+                                obj.insert("read_at".into(), json!(read_dt.to_rfc3339()));
+                                obj.insert("read".into(), json!(true));
+                            }
+                        }
+                    } else {
+                        out.push(json!({
+                            "id": nr_id,
+                            "kind": kind,
+                            "type": kind,
+                            "title": nr.title,
+                            "body": nr.body,
+                            "read_at": nr.read_at.map(|dt| dt.to_rfc3339()),
+                            "read": nr.read_at.is_some(),
+                            "created_at": nr.created_at.to_rfc3339(),
+                        }));
+                    }
+                }
+            }
+        }
+
+        out.sort_by(|a, b| {
+            let ta = a.get("created_at").and_then(|v| v.as_str()).unwrap_or("");
+            let tb = b.get("created_at").and_then(|v| v.as_str()).unwrap_or("");
+            tb.cmp(ta)
+        });
+        out.truncate(limit);
+
         Ok(out)
     }
 

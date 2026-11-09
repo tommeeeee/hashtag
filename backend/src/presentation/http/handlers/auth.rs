@@ -78,7 +78,7 @@ pub(crate) async fn otp_request(
     // Store-backed fallback when no OTP port is wired (offline tests).
     let issued_code = {
         let store = service.repository.as_ref();
-        if !demo {
+        if !demo && !is_mock_phone {
             if let Some(existing) = store.get("otp_cooldown", &phone).await? {
                 let expires_at = existing["expires_at"].as_i64().unwrap_or(0);
                 if expires_at > now {
@@ -282,11 +282,43 @@ pub(crate) async fn otp_verify(
     }
 
     let store = service.repository.as_ref();
-    let user_id = match store.get("phone_account", &phone).await? {
-        Some(acc) => acc["id"].as_str().unwrap_or("").to_string(),
-        None => {
+    let mock_user = crate::mock_users::find_mock_user_by_phone(&phone);
+
+    // Canonical identity resolution:
+    // 1. If it's a known mock user from the catalog, strictly bind to their canonical seeded UUID
+    //    and self-heal any prior ghost/diverged phone_account records.
+    // 2. Otherwise, check the relational `users` table for an existing user registered with this phone.
+    // 3. Otherwise, check `phone_account` record.
+    // 4. Otherwise, generate a fresh canonical UUID.
+    let user_id = if let Some(ref m) = mock_user {
+        let canonical_id = m.id.clone();
+        let _ = store
+            .put(
+                "phone_account",
+                &phone,
+                &canonical_id,
+                "",
+                json!({ "id": canonical_id, "phone": phone }),
+            )
+            .await;
+        canonical_id
+    } else if let Ok(Some(u)) = store.get_user_by_phone(&phone).await {
+        let uid = u.id.to_string();
+        let _ = store
+            .put(
+                "phone_account",
+                &phone,
+                &uid,
+                "",
+                json!({ "id": uid, "phone": phone }),
+            )
+            .await;
+        uid
+    } else if let Ok(Some(acc)) = store.get("phone_account", &phone).await {
+        let uid = acc["id"].as_str().unwrap_or("").to_string();
+        if uid.is_empty() {
             let new_id = Uuid::new_v4().to_string();
-            let created = store
+            let _ = store
                 .create(
                     "phone_account",
                     &phone,
@@ -294,22 +326,54 @@ pub(crate) async fn otp_verify(
                     "",
                     json!({ "id": new_id, "phone": phone }),
                 )
-                .await?;
-            if !created {
-                store
-                    .get("phone_account", &phone)
-                    .await?
-                    .and_then(|a| a["id"].as_str().map(str::to_owned))
-                    .unwrap_or(new_id)
-            } else {
-                new_id
-            }
+                .await;
+            new_id
+        } else {
+            uid
         }
-    };
-    if let Ok(uid_uuid) = Uuid::parse_str(&user_id) {
+    } else {
+        let new_id = Uuid::new_v4().to_string();
         let _ = store
-            .create_phone_user(&crate::domain::entities::User::with_id(uid_uuid, &phone))
+            .create(
+                "phone_account",
+                &phone,
+                &new_id,
+                "",
+                json!({ "id": new_id, "phone": phone }),
+            )
             .await;
+        new_id
+    };
+
+    if let Ok(uid_uuid) = Uuid::parse_str(&user_id) {
+        let display_name = mock_user.as_ref().map(|m| m.display_name.as_str()).unwrap_or("");
+        let email = mock_user.as_ref().map(|m| m.email.as_str());
+        let _ = store.ensure_user(uid_uuid, &phone, display_name, email).await;
+    }
+
+    // Ensure mock user profile exists in records table so /v1/profile returns complete data
+    if let Some(ref m) = mock_user {
+        if let Ok(None) = store.get("profile", &user_id).await {
+            let profile_val = json!({
+                "id": user_id,
+                "display_name": m.display_name,
+                "status": m.status,
+                "education": m.education,
+                "birth_date": m.birth_date,
+                "gender": m.gender,
+                "occupation": m.occupation,
+                "hobbies": m.hobbies,
+                "preferences": "",
+                "country": m.country,
+                "birth_chart": "",
+                "photos": m.photos.iter().map(|p| json!({
+                    "id": p.id,
+                    "url": p.url,
+                    "is_primary": p.is_primary
+                })).collect::<Vec<_>>()
+            });
+            let _ = store.put("profile", &user_id, &user_id, "", profile_val).await;
+        }
     }
     tracing::Span::current().record("user_id", tracing::field::display(&user_id));
 
@@ -375,8 +439,10 @@ fn generate_otp_code() -> String {
 
 #[derive(Deserialize)]
 pub(crate) struct BindPhoneItem {
-    pub email: String,
     pub phone: String,
+    pub user_id: Option<String>,
+    pub email: Option<String>,
+    pub display_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -395,25 +461,39 @@ pub(crate) async fn bind_phones(
             Ok(p) => p,
             Err(_) => continue,
         };
-        let email = item.email.trim().to_lowercase();
-        if let Ok(Some(account)) = store.get("account", &email).await {
-            if let Some(uid_str) = account["id"].as_str() {
-                let _ = store
-                    .put(
-                        "phone_account",
-                        &phone,
-                        uid_str,
-                        "",
-                        json!({ "id": uid_str, "phone": phone }),
-                    )
-                    .await;
-                if let Ok(uid_uuid) = Uuid::parse_str(uid_str) {
-                    let _ = store
-                        .create_phone_user(&crate::domain::entities::User::with_id(uid_uuid, &phone))
-                        .await;
-                }
-                bound_count += 1;
+
+        let resolved_id = if let Some(uid_str) = item.user_id {
+            Some(uid_str)
+        } else if let Some(mock) = crate::mock_users::find_mock_user_by_phone(&phone) {
+            Some(mock.id)
+        } else if let Some(ref email_str) = item.email {
+            let email = email_str.trim().to_lowercase();
+            if let Ok(Some(account)) = store.get("account", &email).await {
+                account["id"].as_str().map(str::to_owned)
+            } else {
+                None
             }
+        } else {
+            None
+        };
+
+        if let Some(uid_str) = resolved_id {
+            let _ = store
+                .put(
+                    "phone_account",
+                    &phone,
+                    &uid_str,
+                    "",
+                    json!({ "id": uid_str, "phone": phone }),
+                )
+                .await;
+            if let Ok(uid_uuid) = Uuid::parse_str(&uid_str) {
+                let name = item.display_name.as_deref().unwrap_or("");
+                let _ = store
+                    .ensure_user(uid_uuid, &phone, name, item.email.as_deref())
+                    .await;
+            }
+            bound_count += 1;
         }
     }
     Ok(Json(json!({ "status": "ok", "bound": bound_count })))

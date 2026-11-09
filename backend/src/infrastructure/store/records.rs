@@ -330,6 +330,51 @@ impl Store {
         Ok(user.clone())
     }
 
+    pub async fn ensure_user(
+        &self,
+        id: Uuid,
+        phone: &str,
+        display_name: &str,
+        email: Option<&str>,
+    ) -> Result<User, StoreError> {
+        let now = Utc::now();
+        // Remove any orphaned ghost user rows that previously claimed this phone
+        let _ = user::Entity::delete_many()
+            .filter(user::Column::Phone.eq(phone))
+            .filter(user::Column::Id.ne(id))
+            .exec(&self.db)
+            .await;
+
+        use sea_orm::sea_query::OnConflict;
+        let user_model = user::ActiveModel {
+            id: Set(id),
+            phone: Set(phone.to_string()),
+            display_name: Set(display_name.to_string()),
+            email: Set(email.map(|e| e.to_string())),
+            created_at: Set(now),
+            updated_at: Set(Some(now)),
+        };
+        user::Entity::insert(user_model)
+            .on_conflict(
+                OnConflict::column(user::Column::Id)
+                    .update_columns([
+                        user::Column::Phone,
+                        user::Column::DisplayName,
+                        user::Column::Email,
+                        user::Column::UpdatedAt,
+                    ])
+                    .to_owned(),
+            )
+            .exec_without_returning(&self.db)
+            .await?;
+        Ok(User {
+            id,
+            phone: phone.to_string(),
+            created_at: now,
+            updated_at: Some(now),
+        })
+    }
+
     // --- PostgreSQL Relational Notification Operations ---
 
     pub async fn create_notification(&self, item: &NotificationItem) -> Result<(), StoreError> {
@@ -496,18 +541,35 @@ impl Store {
     ) -> Result<(), StoreError> {
         use sea_orm::sea_query::OnConflict;
         let tx = self.db.begin().await?;
+        let mock = crate::mock_users::find_mock_user_by_id(&notification.user_id);
+        let placeholder_phone = mock
+            .as_ref()
+            .map(|m| m.phone.clone())
+            .unwrap_or_else(|| notification.user_id.simple().to_string());
+        let placeholder_name = mock
+            .as_ref()
+            .map(|m| m.display_name.clone())
+            .unwrap_or_default();
+        let placeholder_email = mock.as_ref().map(|m| m.email.clone());
+
         let user_placeholder = user::ActiveModel {
             id: Set(notification.user_id),
-            // Legacy recipients may not have a users row. Keep the unique fallback
-            // within PostgreSQL's VARCHAR(32), even when the id already exists.
-            phone: Set(notification.user_id.simple().to_string()),
-            display_name: Set(String::new()),
-            email: Set(None),
+            phone: Set(placeholder_phone),
+            display_name: Set(placeholder_name),
+            email: Set(placeholder_email),
             created_at: Set(notification.created_at),
             updated_at: Set(None),
         };
         user::Entity::insert(user_placeholder)
-            .on_conflict(OnConflict::column(user::Column::Id).do_nothing().to_owned())
+            .on_conflict(
+                OnConflict::column(user::Column::Id)
+                    .update_columns([
+                        user::Column::Phone,
+                        user::Column::DisplayName,
+                        user::Column::Email,
+                    ])
+                    .to_owned(),
+            )
             .exec_without_returning(&tx)
             .await?;
 

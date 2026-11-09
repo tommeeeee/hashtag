@@ -157,6 +157,17 @@ impl Repository for Store {
     ) -> Result<crate::domain::entities::User, AppError> {
         Store::create_user(self, user).await.map_err(Into::into)
     }
+    async fn ensure_user(
+        &self,
+        id: uuid::Uuid,
+        phone: &str,
+        display_name: &str,
+        email: Option<&str>,
+    ) -> Result<crate::domain::entities::User, AppError> {
+        Store::ensure_user(self, id, phone, display_name, email)
+            .await
+            .map_err(Into::into)
+    }
     async fn list_notifications(
         &self,
         user_id: uuid::Uuid,

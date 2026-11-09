@@ -129,39 +129,56 @@ pub async fn verify_phone_otp(
     }
 
     // Find or create user
-    let user = match store.get_user_by_phone(&normalized).await {
-        Ok(Some(u)) => u,
-        _ => {
-            // Check fallback store records
-            if let Ok(Some(val)) = store.get("user", &normalized).await {
-                serde_json::from_value(val).unwrap_or_else(|_| User::new(&normalized))
-            } else if let Ok(Some(val)) = store.get("phone_account", &normalized).await {
-                let uid = val["id"]
-                    .as_str()
-                    .and_then(|s| Uuid::parse_str(s).ok())
-                    .unwrap_or_else(Uuid::new_v4);
-                User::with_id(uid, &normalized)
-            } else {
-                let new_user = User::new(&normalized);
-                match store.create_phone_user(&new_user).await {
-                    Ok(u) => u,
-                    Err(_) => {
-                        // Persist to records table fallback
-                        let user_val = serde_json::to_value(&new_user)
-                            .map_err(|e| DomainError::storage(e.to_string()))?;
-                        let _ = store
-                            .create("user", &normalized, &new_user.id.to_string(), "", user_val)
-                            .await;
-                        let _ = store
-                            .create(
-                                "phone_account",
-                                &normalized,
-                                &new_user.id.to_string(),
-                                "",
-                                json!({"id": new_user.id.to_string(), "phone": normalized}),
-                            )
-                            .await;
-                        new_user
+    let user = if let Some(m) = crate::mock_users::find_mock_user_by_phone(&normalized) {
+        let uid = Uuid::parse_str(&m.id).unwrap_or_else(|_| Uuid::new_v4());
+        let _ = store
+            .ensure_user(uid, &normalized, &m.display_name, Some(&m.email))
+            .await;
+        let _ = store
+            .put(
+                "phone_account",
+                &normalized,
+                &m.id,
+                "",
+                json!({ "id": m.id, "phone": normalized }),
+            )
+            .await;
+        User::with_id(uid, &normalized)
+    } else {
+        match store.get_user_by_phone(&normalized).await {
+            Ok(Some(u)) => u,
+            _ => {
+                // Check fallback store records
+                if let Ok(Some(val)) = store.get("user", &normalized).await {
+                    serde_json::from_value(val).unwrap_or_else(|_| User::new(&normalized))
+                } else if let Ok(Some(val)) = store.get("phone_account", &normalized).await {
+                    let uid = val["id"]
+                        .as_str()
+                        .and_then(|s| Uuid::parse_str(s).ok())
+                        .unwrap_or_else(Uuid::new_v4);
+                    User::with_id(uid, &normalized)
+                } else {
+                    let new_user = User::new(&normalized);
+                    match store.create_phone_user(&new_user).await {
+                        Ok(u) => u,
+                        Err(_) => {
+                            // Persist to records table fallback
+                            let user_val = serde_json::to_value(&new_user)
+                                .map_err(|e| DomainError::storage(e.to_string()))?;
+                            let _ = store
+                                .create("user", &normalized, &new_user.id.to_string(), "", user_val)
+                                .await;
+                            let _ = store
+                                .create(
+                                    "phone_account",
+                                    &normalized,
+                                    &new_user.id.to_string(),
+                                    "",
+                                    json!({"id": new_user.id.to_string(), "phone": normalized}),
+                                )
+                                .await;
+                            new_user
+                        }
                     }
                 }
             }
