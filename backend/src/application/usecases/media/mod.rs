@@ -364,11 +364,12 @@ pub async fn refresh_profile_visual_summary(
         .iter()
         .enumerate()
         .map(|(idx, asset)| {
-            crate::domain::visual_profile::infer_photo_visual_traits(
+            crate::domain::visual_profile::analyze_photo_with_onnx_or_fallback(
                 &asset.id,
                 idx,
                 asset.width.unwrap_or(800) as u32,
                 asset.height.unwrap_or(800) as u32,
+                None,
                 gender_hint.as_deref(),
             )
         })

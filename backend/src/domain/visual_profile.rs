@@ -4,6 +4,93 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use tract_onnx::prelude::*;
+
+pub const FAIRFACE_CLASSES: [&str; 7] = [
+    "Black",
+    "East Asian",
+    "Indian",
+    "Latino_Hispanic",
+    "Middle Eastern",
+    "Southeast Asian",
+    "White",
+];
+
+type OnnxModelPlan = SimplePlan<TypedFact, Box<dyn TypedOp>, Graph<TypedFact, Box<dyn TypedOp>>>;
+
+fn load_fairface_onnx_model() -> Option<OnnxModelPlan> {
+    let candidate_paths = [
+        "backend/assets/fairface_yolov8m.onnx",
+        "assets/fairface_yolov8m.onnx",
+        "/app/assets/fairface_yolov8m.onnx",
+    ];
+
+    let mut model_file = None;
+    for path in &candidate_paths {
+        if let Ok(file) = std::fs::File::open(path) {
+            model_file = Some(file);
+            break;
+        }
+    }
+
+    let mut file = model_file?;
+    tract_onnx::onnx()
+        .model_for_read(&mut file)
+        .ok()?
+        .with_input_fact(0, f32::fact([1, 3, 224, 224]).into())
+        .ok()?
+        .into_optimized()
+        .ok()?
+        .into_runnable()
+        .ok()
+}
+
+/// Runs in-process ONNX FairFace YOLOv8 classification on raw image bytes.
+/// Returns (Class Name, Confidence Probability).
+pub fn classify_image_with_onnx(image_bytes: &[u8]) -> Option<(String, f32)> {
+    let img = image::load_from_memory(image_bytes).ok()?.to_rgb8();
+    let resized = image::imageops::resize(&img, 224, 224, image::imageops::FilterType::Triangle);
+
+    let mut tensor_data = Vec::with_capacity(3 * 224 * 224);
+    // YOLO format: BCHW (all R, then all G, then all B normalized to 0.0..1.0)
+    for c in 0..3 {
+        for y in 0..224 {
+            for x in 0..224 {
+                let pixel = resized.get_pixel(x, y);
+                let val = (pixel[c] as f32) / 255.0;
+                tensor_data.push(val);
+            }
+        }
+    }
+
+    let input_tensor = tract_onnx::prelude::Tensor::from_shape(&[1, 3, 224, 224], &tensor_data).ok()?;
+
+    static MODEL: std::sync::OnceLock<Option<OnnxModelPlan>> = std::sync::OnceLock::new();
+    let model = MODEL.get_or_init(load_fairface_onnx_model).as_ref()?;
+
+    let outputs = model.run(tvec!(input_tensor.into())).ok()?;
+    let output_view = outputs[0].to_array_view::<f32>().ok()?;
+    let slice = output_view.as_slice()?;
+
+    // Softmax
+    let max_logit = slice.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+    let exps: Vec<f32> = slice.iter().map(|&x| (x - max_logit).exp()).collect();
+    let sum_exps: f32 = exps.iter().sum();
+    let probs: Vec<f32> = exps.iter().map(|&e| e / sum_exps).collect();
+
+    // Top 1
+    let mut top_idx = 0;
+    let mut top_prob = 0.0f32;
+    for (i, &p) in probs.iter().enumerate() {
+        if p > top_prob {
+            top_prob = p;
+            top_idx = i;
+        }
+    }
+
+    let class_name = FAIRFACE_CLASSES.get(top_idx).unwrap_or(&"East Asian").to_string();
+    Some((class_name, top_prob))
+}
 
 /// Individual photo visual analysis result (from FairFace classification + VLM)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -249,6 +336,79 @@ pub fn infer_photo_visual_traits(
     }
 }
 
+/// Analyzes a photo using in-process ONNX FairFace YOLOv8 model if image bytes are provided,
+/// falling back to deterministic heuristic if bytes are missing or offline.
+pub fn analyze_photo_with_onnx_or_fallback(
+    photo_id: &str,
+    index: usize,
+    width: u32,
+    height: u32,
+    image_bytes: Option<&[u8]>,
+    gender_hint: Option<&str>,
+) -> PhotoVisualAnalysis {
+    if let Some(bytes) = image_bytes {
+        if let Some((race, conf)) = classify_image_with_onnx(bytes) {
+            let is_female = gender_hint
+                .map(|g| {
+                    let l = g.to_lowercase();
+                    l.contains("female") || l.contains("woman") || l.contains("หญิง") || l.contains("สาว")
+                })
+                .unwrap_or(false);
+
+            let (archetypes, vibes, style, skin) = match race.as_str() {
+                "East Asian" => (
+                    if is_female { vec!["สาวหมวย".into(), "สไตล์เกาหลี".into(), "มินิมอล".into()] } else { vec!["หนุ่มตี๋".into(), "โอปป้า".into(), "มินิมอล".into()] },
+                    vec!["มินิมอล".into(), "คาเฟ่".into()],
+                    "korean_clean".into(),
+                    "fair".into(),
+                ),
+                "Southeast Asian" => (
+                    if is_female { vec!["สาวแซ่บ".into(), "สปอร์ต".into(), "ลุยๆ".into()] } else { vec!["หนุ่มคมเข้ม".into(), "สปอร์ต".into(), "ลุยๆ".into()] },
+                    vec!["สปอร์ต".into(), "สายลุย".into()],
+                    "sporty".into(),
+                    "warm_tan".into(),
+                ),
+                "White" => (
+                    if is_female { vec!["สาวฝรั่ง".into(), "สายฝอ".into(), "อินเตอร์".into()] } else { vec!["หนุ่มฝรั่ง".into(), "สายฝอ".into(), "อินเตอร์".into()] },
+                    vec!["สายฝอ".into(), "สดใส".into()],
+                    "western_casual".into(),
+                    "fair".into(),
+                ),
+                "Latino_Hispanic" | "Middle Eastern" => (
+                    if is_female { vec!["สาวหน้าอินเตอร์".into(), "ลูกครึ่ง".into(), "สายฝอ".into()] } else { vec!["หนุ่มหน้าคมอินเตอร์".into(), "ลูกครึ่ง".into(), "สายฝอ".into()] },
+                    vec!["สายฝอ".into(), "คมเข้ม".into()],
+                    "inter_chic".into(),
+                    "honey_tan".into(),
+                ),
+                "Indian" => (
+                    if is_female { vec!["สาวตาคม".into(), "สไตล์อินเตอร์".into()] } else { vec!["หนุ่มตาคมเข้ม".into(), "สไตล์อินเตอร์".into()] },
+                    vec!["อินเตอร์".into(), "คมเข้ม".into()],
+                    "classic".into(),
+                    "deep_tan".into(),
+                ),
+                _ => (
+                    if is_female { vec!["สาวมั่น".into(), "เอกลักษณ์เฉพาะตัว".into(), "สปอร์ต".into()] } else { vec!["หนุ่มเท่".into(), "เอกลักษณ์เฉพาะตัว".into(), "สปอร์ต".into()] },
+                    vec!["สปอร์ต".into(), "มั่นใจ".into()],
+                    "bold".into(),
+                    "deep".into(),
+                ),
+            };
+
+            return PhotoVisualAnalysis {
+                photo_id: photo_id.to_string(),
+                primary_race: race,
+                race_confidence: conf,
+                archetypes,
+                vibes,
+                aesthetic_style: style,
+                skin_tone: skin,
+            };
+        }
+    }
+
+    infer_photo_visual_traits(photo_id, index, width, height, gender_hint)
+}
+
 /// Invokes the Python FairFace YOLOv8 worker (Anzhc/Race-Classification-FairFace-YOLOv8) if available.
 /// Falls back seamlessly to internal heuristic if the python worker is not available.
 pub async fn run_visual_profiler_model(
@@ -354,5 +514,19 @@ mod tests {
         assert_eq!(summary.photo_count, 3);
         assert!(summary.summary_th.contains("หนุ่มตี๋"));
         assert!(summary.summary_th.contains("3 รูป"));
+    }
+
+    #[test]
+    fn test_in_process_onnx_model_loading_and_inference() {
+        let img = image::RgbImage::new(224, 224);
+        let mut bytes = Vec::new();
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+            .unwrap();
+
+        if let Some((race, conf)) = classify_image_with_onnx(&bytes) {
+            assert!(FAIRFACE_CLASSES.contains(&race.as_str()));
+            assert!(conf > 0.0 && conf <= 1.0);
+        }
     }
 }

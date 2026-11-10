@@ -32,6 +32,7 @@ thiserror = "2.0.21"
 futures-util = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 hmac = { version = "0.12", default-features = false }
+tract-onnx = "0.21"
 
 [dev-dependencies]
 tokio-tungstenite = "0.29"

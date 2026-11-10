@@ -23,6 +23,7 @@ RUN apt-get update && \
 WORKDIR /app
 
 COPY --from=builder /usr/local/bin/hastag-api /usr/local/bin/hastag-api
+COPY --from=builder /build/backend/assets /app/assets
 
 USER hastag:hastag
 
