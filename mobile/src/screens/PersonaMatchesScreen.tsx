@@ -106,10 +106,13 @@ export default function PersonaMatchesScreen({ userId, onEdit }: Props) {
     setNoticedById(Object.fromEntries(Object.keys(statuses).map(id => [id, true])));
   }, [liveInterests, userId]);
 
+  const [currentIndex, setCurrentIndex] = useState(0);
+
   const initializeDecks = useCallback((result: PersonaMatchResponse) => {
     setShowAlso(false);
     setSearchEditorOpen(false);
     setAlsoFocusIndex(0);
+    setCurrentIndex(0);
     const primaryIds = (result.matches || []).map(m => m.profile.id);
     const initialActive = primaryIds.slice(0, VISIBLE_DECK_SIZE);
     const initialReserve = primaryIds.slice(VISIBLE_DECK_SIZE);
@@ -345,6 +348,33 @@ export default function PersonaMatchesScreen({ userId, onEdit }: Props) {
     }
   }, [userId]);
 
+  const matches = response?.matches || [];
+  const currentMatch = matches[currentIndex] || null;
+
+  const handlePrevCard = useCallback(() => {
+    if (!matches.length) return;
+    setCurrentIndex(i => (i > 0 ? i - 1 : matches.length - 1));
+  }, [matches.length]);
+
+  const handleNextCard = useCallback(() => {
+    if (!matches.length) return;
+    setCurrentIndex(i => (i < matches.length - 1 ? i + 1 : 0));
+  }, [matches.length]);
+
+  const handlePass = useCallback((id: string) => {
+    handleNextCard();
+  }, [handleNextCard]);
+
+  const handleNoticeClick = useCallback(async (id: string) => {
+    const success = await handleNotice(id);
+    if (success) {
+      setTimeout(() => {
+        handleNextCard();
+      }, 700);
+    }
+    return success;
+  }, [handleNotice, handleNextCard]);
+
   return (
     <View style={s.wrap}>
       <Modal visible={loading || searching} animationType="fade" onRequestClose={() => { }}>
@@ -364,17 +394,7 @@ export default function PersonaMatchesScreen({ userId, onEdit }: Props) {
           </View>
         </SafeAreaView>
       </Modal>
-      {!!response && !searchEditorOpen && (
-        <View style={s.searchSummary}>
-          <View style={s.headerText}>
-            <Text style={s.chatEyebrow}>YOU’RE LOOKING FOR</Text>
-            <Text style={s.searchSummaryText} numberOfLines={1}>{partnerPrompt || 'People who fit your preferences'}</Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Refine your search" style={s.secondary} onPress={() => setSearchEditorOpen(true)}>
-            <Text style={s.secondaryText}>Refine search</Text>
-          </Pressable>
-        </View>
-      )}
+
       {(!response || searchEditorOpen) && <>
         {/* Screen Header (Luma Screenshot 1 Style) */}
         <View style={s.header}>
@@ -495,400 +515,82 @@ export default function PersonaMatchesScreen({ userId, onEdit }: Props) {
         </View>
       )}
 
-      {/* Candidate Matches Deck */}
-      {!!response && (
+      {/* Candidate Matches Deck - Clean Single Card Mode */}
+      {!!response && !searchEditorOpen && (
         <>
-          {/* Primary Matches Section Header */}
-          <View style={s.sectionHeading}>
-            <View style={s.headerText}>
-              <Text style={s.sectionEyebrow}>✦ YOUR DAILY INTRODUCTION</Text>
-              <Text style={s.sectionTitle}>We found someone worth meeting.</Text>
-              <Text style={s.sectionHint}>
-                From {response.thresholds.primary}% · meet one person at a time. Interested, or pass?
-              </Text>
-            </View>
-            <View style={s.deckCountersCol}>
-              <Text style={s.countBadge}>
-                {activePrimaryMatches.length} active / {response.matches.length}{' '}
-                {response.matches.length === 1 ? 'match' : 'matches'}
-              </Text>
-              {reserveQueueIds.length > 0 && (
-                <Text style={s.reserveBadge}>
-                  +{reserveQueueIds.length} ready in Swap queue
-                </Text>
-              )}
-            </View>
-          </View>
-
-          {/* 5-Person Quick Selector Strip & Deck Controls */}
-          {deckMode === 'deck' && response.matches.length > 0 && (
-            <View style={s.deckStageHeader}>
-              <View style={s.deckToolbar}>
-                <Text style={s.deckToolbarLabel}>
-                  {reserveQueueIds.length > 0 ? `${reserveQueueIds.length} more people in your queue` : 'Take your time. One introduction at a time.'}
-                </Text>
-                <View style={s.deckToolbarActions}>
-                  {reserveQueueIds.length > 0 && (
-                    <Pressable
-                      testID="draw-next-btn"
-                      accessibilityRole="button"
-                      accessibilityLabel="ดูคนถัดไป"
-                      style={s.toolbarChipHighlight}
-                      onPress={handleDrawNext}
-                    >
-                      <Text style={s.toolbarChipHighlightText}>+ ดูคนถัดไป ({reserveQueueIds.length})</Text>
-                    </Pressable>
-                  )}
-                  {swapHistory.length > 0 && (
-                    <Pressable
-                      testID="undo-swap-btn"
-                      accessibilityRole="button"
-                      accessibilityLabel="Undo last swap"
-                      style={s.toolbarChip}
-                      onPress={handleUndoSwap}
-                    >
-                      <Text style={s.toolbarChipText}>↶ Undo Swap</Text>
-                    </Pressable>
-                  )}
-                  {swapHistory.length > 0 && (
-                    <Pressable
-                      testID="reset-deck-btn"
-                      accessibilityRole="button"
-                      accessibilityLabel="Reset top 5 cards"
-                      style={s.toolbarChip}
-                      onPress={handleResetDeck}
-                    >
-                      <Text style={s.toolbarChipText}>↻ Reset 5</Text>
-                    </Pressable>
-                  )}
-                </View>
-              </View>
-
-              {/* 5-Person Slot Strip */}
-              {deckMode === 'deck' && activePrimaryMatches.length > 0 && (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.slotStrip}
-                >
-                  {activePrimaryMatches.map((m, idx) => {
-                    const id = m.profile.id;
-                    const name = m.profile.display_name || `Match #${idx + 1}`;
-                    const selected =
-                      (selectedCardId || activePrimaryMatches[0]?.profile.id) === id;
-                    const noticed = Boolean(noticedById[id]);
-
-                    return (
-                      <Pressable
-                        key={id}
-                        testID={`deck-slot-${idx + 1}`}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Select slot ${idx + 1}: ${name}`}
-                        style={[
-                          s.slotMiniCard,
-                          selected && s.slotMiniCardActive,
-                          noticed && s.slotMiniCardNoticed,
-                        ]}
-                        onPress={() => handleSelectSlot(id)}
-                      >
-                        <View style={s.slotMiniTop}>
-                          <Text
-                            style={[
-                              s.slotMiniNumber,
-                              selected && s.slotMiniNumberActive,
-                            ]}
-                          >
-                            #{idx + 1}
-                          </Text>
-                          <Text
-                            style={[
-                              s.slotMiniScore,
-                              selected && s.slotMiniScoreActive,
-                            ]}
-                          >
-                            {percentage(m.match_percent)}
-                          </Text>
-                        </View>
-                        <View style={s.slotMiniIdentity}>
-                          <View
-                            style={[
-                              s.slotMiniAvatar,
-                              selected && s.slotMiniAvatarActive,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                s.slotMiniAvatarText,
-                                selected && s.slotMiniAvatarTextActive,
-                              ]}
-                            >
-                              {Array.from(name)[0]?.toUpperCase() || '✦'}
-                            </Text>
-                          </View>
-                          <View style={s.slotMiniNameCol}>
-                            <Text
-                              numberOfLines={1}
-                              style={[
-                                s.slotMiniName,
-                                selected && s.slotMiniNameActive,
-                              ]}
-                            >
-                              {name}
-                            </Text>
-                            <Text
-                              numberOfLines={1}
-                              style={[
-                                s.slotMiniMeta,
-                                selected && s.slotMiniMetaActive,
-                              ]}
-                            >
-                              {noticed
-                                ? '✦ Noticed'
-                                : m.profile.occupation ||
-                                m.profile.country ||
-                                'Tap to inspect'}
-                            </Text>
-                          </View>
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              )}
-            </View>
-          )}
-
-          {/* Empty State when no matches at all */}
-          {!response.matches.length && (
-            <View style={ui.card}>
-              <Text style={s.emptyTitle}>No one has reached the threshold yet</Text>
-              <Text style={s.methodText}>
-                We never lower your hard requirements on your behalf. Add more context to the AI chat above
-                to adjust your perspective or broaden the search.
-              </Text>
-            </View>
-          )}
-
-          {/* Empty State when all primary cards were swapped out */}
-          {response.matches.length > 0 && !activePrimaryMatches.length && (
-            <View style={[ui.card, s.allSwappedCard]}>
-              <Text style={s.emptyTitle}>
-                You’ve reviewed all {response.matches.length} matched cards in this batch
-              </Text>
-              <Text style={s.methodText}>
-                Want to bring back your top 5 matched cards or refine your search criteria above?
-              </Text>
-              <View style={s.allSwappedActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Reset top 5 cards"
-                  style={ui.button}
-                  onPress={handleResetDeck}
-                >
-                  <Text style={ui.buttonText}>Bring back Top 5 Cards ↻</Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
-
-          {/* Primary Active Cards: Show all 5 candidates simultaneously */}
-          {activePrimaryMatches.length === 0 ? (
-            <View style={s.emptyDeckCard}>
-              <Text style={s.emptyDeckTitle}>คุณดูคนในชุดนี้ครบแล้ว</Text>
-              <Text style={s.emptyDeckSubtitle}>
-                {reserveQueueIds.length > 0
-                  ? `ยังมีอีก ${reserveQueueIds.length} คนในคิวที่พร้อมแนะนำต่อ`
-                  : 'สามารถรีเซ็ตเพื่อดู 5 คนเดิมใหม่ หรือแก้ไขสเปกเพื่อหาคนใหม่ๆ'}
-              </Text>
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, justifyContent: 'center' }}>
-                {reserveQueueIds.length > 0 && (
-                  <Pressable style={s.drawNextBtnLarge} onPress={handleDrawNext}>
-                    <Text style={s.drawNextBtnText}>+ ดูคนถัดไป ({reserveQueueIds.length})</Text>
-                  </Pressable>
-                )}
-                <Pressable style={s.resetDeckBtnLarge} onPress={handleResetDeck}>
-                  <Text style={s.resetDeckBtnText}>↻ ดู 5 คนแรกใหม่</Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : (
-            <View style={[s.cardsDeckContainer, isWideWeb && s.cardsDeckGridWeb]}>
-              {activePrimaryMatches.map((match, idx) => {
-                const id = match.profile.id;
-                const isSelected =
-                  (selectedCardId || activePrimaryMatches[0]?.profile.id) === id;
-                const isExpanded = Boolean(expandedById[id]);
-
-                return (
-                  <View
-                    key={id}
-                    style={[
-                      s.cardWrapper,
-                      isWideWeb && s.cardWrapperHalfWeb,
-                    ]}
-                  >
-                    <PersonaMatchCard
-                      match={match}
-                      slotIndex={idx}
-                      totalSlots={activePrimaryMatches.length}
-                      isSelected={isSelected}
-                      isExpanded={isExpanded}
-                      isSending={Boolean(sendingById[id])}
-                      isNoticed={Boolean(noticedById[id])}
-                      interestStatus={interestStatusById[id]}
-                      error={cardErrorById[id]}
-                      reserveCount={reserveQueueIds.length}
-                      compactWidth={isCompactMobile}
-                      onSelectCard={() => setSelectedCardId(id)}
-                      onToggleExpand={() => handleToggleExpand(id)}
-                      onNotice={() => handleNotice(id)}
-                      onSwap={() => handleSwapPrimary(id)}
-                    />
-                  </View>
-                );
-              })}
-            </View>
-          )}
-
-          {/* "You Might Also Like" Section */}
-          <View style={[s.sectionHeading, s.alsoHeading]}>
-            <View style={s.headerText}>
-              <Text style={s.sectionEyebrow}>EXPLORE BEYOND THRESHOLD</Text>
-              <Text style={s.sectionTitle}>You might also like</Text>
-              <Text style={s.sectionHint}>
-                From {response.thresholds.also_like}% · something connects you even if the overall score is lower
-              </Text>
-            </View>
-            <View style={s.deckCountersCol}>
-              <Text style={s.countBadge}>
-                {activeAlsoMatches.length} active / {response.also_like.length}{' '}
-                {response.also_like.length === 1 ? 'person' : 'people'}
-              </Text>
-              {alsoReserveIds.length > 0 && (
-                <Text style={s.reserveBadge}>
-                  +{alsoReserveIds.length} in Swap queue
-                </Text>
-              )}
-            </View>
-          </View>
-
-          <Text style={s.alsoNote}>
-            Room for difference, while still honoring both people’s Dealbreaker criteria.
-          </Text>
-          {activeAlsoMatches.length > 0 && (
-            <Pressable accessibilityRole="button" accessibilityLabel={showAlso ? 'Hide additional suggestions' : 'Show additional suggestions'} style={s.secondary} onPress={() => setShowAlso(value => !value)}>
-              <Text style={s.secondaryText}>{showAlso ? 'Hide suggestions ↑' : `Explore ${response.also_like.length} more suggestions ↓`}</Text>
-            </Pressable>
-          )}
-
-          {!response.also_like.length && (
-            <View style={[ui.card, s.alsoEmpty]}>
-              <Text style={s.methodText}>
-                No one is in this score range yet. We’ll show people here when they meet the criteria and share a connection with you.
-              </Text>
-            </View>
-          )}
-
-          {showAlso && activeAlsoMatches.length > 0 && (
-            <View style={[s.cardsDeckContainer, isWideWeb && s.cardsDeckGridWeb]}>
-              {activeAlsoMatches.slice(Math.min(alsoFocusIndex, activeAlsoMatches.length - 1), Math.min(alsoFocusIndex, activeAlsoMatches.length - 1) + 1).map((match) => {
-                const id = match.profile.id;
-                const idx = activeAlsoMatches.findIndex(item => item.profile.id === id);
-                const isExpanded = Boolean(expandedById[id]);
-                return (
-                  <View
-                    key={id}
-                    style={[
-                      s.cardWrapper,
-                      isWideWeb && s.cardWrapperFullWeb,
-                    ]}
-                  >
-                    <PersonaMatchCard
-                      match={match}
-                      slotIndex={idx}
-                      totalSlots={activeAlsoMatches.length}
-                      alsoLike
-                      isSelected={selectedCardId === id}
-                      isExpanded={isExpanded}
-                      isSending={Boolean(sendingById[id])}
-                      isNoticed={Boolean(noticedById[id])}
-                      interestStatus={interestStatusById[id]}
-                      error={cardErrorById[id]}
-                      reserveCount={alsoReserveIds.length}
-                      compactWidth={isCompactMobile}
-                      onSelectCard={() => setSelectedCardId(id)}
-                      onToggleExpand={() => handleToggleExpand(id)}
-                      onNotice={() => handleNotice(id)}
-                      onSwap={() => handleSwapAlso(id)}
-                    />
-                  </View>
-                );
-              })}
-              {activeAlsoMatches.length > 1 && (
-                <Pressable accessibilityRole="button" accessibilityLabel="Next additional suggestion" style={s.secondary} onPress={() => setAlsoFocusIndex(value => (value + 1) % activeAlsoMatches.length)}>
-                  <Text style={s.secondaryText}>Next suggestion →</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
-
-          {/* Matching Score Explanation Method Card */}
-          {!!response && (
-            <View style={s.methodCard}>
-              {showMethod && <><Text style={s.methodTitle}>
-                {response.score_label || 'Two-way alignment score (RECON Reciprocal)'}
-              </Text>
-                <Text style={s.methodText}>
-                  We measure alignment between the nodes both people described — not the probability of a relationship succeeding.
-                </Text></>}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="How matching scores work"
-                accessibilityState={{ expanded: showMethod }}
-                style={s.methodToggle}
-                onPress={() => setShowMethod(value => !value)}
-              >
-                <Text style={s.methodLink}>
-                  {showMethod ? 'Hide scoring method −' : 'How scoring and thresholds work +'}
-                </Text>
-              </Pressable>
-              {showMethod && (
-                <View style={s.methodDetails}>
-                  <Text style={s.methodText}>
-                    • Strong alignment: from {response.thresholds.primary}%
-                  </Text>
-                  <Text style={s.methodText}>
-                    • You might also like: from {response.thresholds.also_like}% up to below{' '}
-                    {response.thresholds.primary}%
-                  </Text>
-                  <Text style={s.methodText}>
-                    • Every hard requirement (Dealbreaker) must pass on both sides. Any conflict lowers the score immediately.
-                  </Text>
-                  <Text style={s.methodText}>
-                    • The overall score considers both directions (Harmonic Mean): how well they match you and how well you match them.
-                  </Text>
-                </View>
-              )}
-            </View>
-          )}
-
-          {/* Footer */}
-          <View style={s.footer}>
-            <Text style={s.footnote}>
-              {Number.isFinite(response.pool_size)
-                ? `Compared across ${response.pool_size} stories · `
-                : ''}
-              Scores change when you or the other person update your stories.
-            </Text>
+          {/* Minimal Clean Top Bar: Prompt pill on left, Swap Pager on right */}
+          <View style={s.singleDeckNav}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Refresh matches"
-              style={s.secondary}
-              onPress={refresh}
+              accessibilityLabel="Refine search"
+              style={s.promptPill}
+              onPress={() => setSearchEditorOpen(true)}
             >
-              <Text style={s.secondaryText}>Search again ↻</Text>
+              <Text style={s.promptPillIcon}>🔍</Text>
+              <Text style={s.promptPillText} numberOfLines={1}>
+                {partnerPrompt || 'ค้นหาตามสเปกที่คุณต้องการ'}
+              </Text>
+              <Text style={s.promptPillEdit}>แก้ไข</Text>
             </Pressable>
+
+            {matches.length > 0 && (
+              <View style={s.swapPager}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="คนก่อนหน้า"
+                  style={s.swapArrowBtn}
+                  onPress={handlePrevCard}
+                >
+                  <Text style={s.swapArrowText}>‹</Text>
+                </Pressable>
+                <Text style={s.swapPagerCounter}>
+                  {currentIndex + 1} / {matches.length}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="คนถัดไป"
+                  style={s.swapArrowBtn}
+                  onPress={handleNextCard}
+                >
+                  <Text style={s.swapArrowText}>›</Text>
+                </Pressable>
+              </View>
+            )}
           </View>
+
+          {/* Empty State when no matches at all */}
+          {!matches.length && (
+            <View style={ui.card}>
+              <Text style={s.emptyTitle}>ไม่พบคู่แมตช์ที่ตรงตามเกณฑ์</Text>
+              <Text style={s.methodText}>
+                ลองปรับเกณฑ์หรือระบุความชอบเพิ่มเติมผ่านช่องค้นหาด้านบน
+              </Text>
+            </View>
+          )}
+
+          {/* Single Card Presentation */}
+          {!!currentMatch && (
+            <View style={s.singleCardContainer}>
+              <PersonaMatchCard
+                match={currentMatch}
+                slotIndex={currentIndex}
+                totalSlots={matches.length}
+                isSelected={true}
+                isExpanded={Boolean(expandedById[currentMatch.profile.id])}
+                isSending={Boolean(sendingById[currentMatch.profile.id])}
+                isNoticed={Boolean(noticedById[currentMatch.profile.id])}
+                interestStatus={interestStatusById[currentMatch.profile.id]}
+                error={cardErrorById[currentMatch.profile.id]}
+                compactWidth={isCompactMobile}
+                onSelectCard={() => setSelectedCardId(currentMatch.profile.id)}
+                onToggleExpand={() => handleToggleExpand(currentMatch.profile.id)}
+                onNotice={() => handleNoticeClick(currentMatch.profile.id)}
+                onSwap={() => handlePass(currentMatch.profile.id)}
+                onPrev={handlePrevCard}
+                onNext={handleNextCard}
+              />
+            </View>
+          )}
         </>
       )}
 
@@ -905,6 +607,79 @@ export default function PersonaMatchesScreen({ userId, onEdit }: Props) {
 }
 
 const s = StyleSheet.create({
+  singleDeckNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 4,
+    marginBottom: 16,
+    paddingHorizontal: 2,
+  },
+  promptPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F5F5F7',
+    borderRadius: 999,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    gap: 8,
+  },
+  promptPillIcon: {
+    fontSize: 13,
+  },
+  promptPillText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.ink,
+    fontWeight: '500',
+  },
+  promptPillEdit: {
+    fontSize: 12,
+    color: colors.coralText,
+    fontWeight: '600',
+  },
+  swapPager: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F5F5F7',
+    borderRadius: 999,
+    paddingHorizontal: 4,
+    paddingVertical: 3,
+    gap: 6,
+  },
+  swapArrowBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  swapArrowText: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.ink,
+    lineHeight: 20,
+    marginTop: -2,
+  },
+  swapPagerCounter: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.ink,
+    paddingHorizontal: 6,
+  },
+  singleCardContainer: {
+    width: '100%',
+    maxWidth: 500,
+    alignSelf: 'center',
+  },
   undoFloatingToast: {
     position: 'absolute',
     bottom: 24,

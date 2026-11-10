@@ -23,6 +23,8 @@ export type PersonaMatchCardProps = {
   onNotice: () => Promise<boolean>;
   onInterestComplete?: () => boolean;
   onSwap: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
 };
 
 type DetailTab = 'overview' | 'you' | 'them';
@@ -31,7 +33,7 @@ const isReverse = (c: ScoreComponent) => /reverse|candidate_to|their|them_to|bac
 export const PersonaMatchCard = memo(function PersonaMatchCard({
   match, slotIndex, totalSlots, alsoLike = false, isSelected = false, isExpanded,
   isSending, isNoticed, interestStatus, error, reserveCount = 0, compactWidth = false,
-  onSelectCard, onToggleExpand, onNotice, onInterestComplete, onSwap,
+  onSelectCard, onToggleExpand, onNotice, onInterestComplete, onSwap, onPrev, onNext,
 }: PersonaMatchCardProps) {
   const {height, width} = useWindowDimensions();
   const drag = useRef(new Animated.ValueXY()).current;
@@ -41,8 +43,8 @@ export const PersonaMatchCard = memo(function PersonaMatchCard({
   const alive = useRef(true);
   const reducedMotion = useRef(false);
   const [animating, setAnimating] = useState(false);
-  const latest = useRef({isExpanded, isSending, isNoticed, onToggleExpand, onNotice, onInterestComplete, onSwap});
-  latest.current = {isExpanded, isSending, isNoticed, onToggleExpand, onNotice, onInterestComplete, onSwap};
+  const latest = useRef({isExpanded, isSending, isNoticed, onToggleExpand, onNotice, onInterestComplete, onSwap, onPrev, onNext});
+  latest.current = {isExpanded, isSending, isNoticed, onToggleExpand, onNotice, onInterestComplete, onSwap, onPrev, onNext};
   useEffect(() => {
     alive.current = true;
     void AccessibilityInfo.isReduceMotionEnabled().then(value => {
@@ -129,9 +131,19 @@ export const PersonaMatchCard = memo(function PersonaMatchCard({
     onPanResponderRelease: event => {
       const start = gestureStart.current;
       gestureStart.current = null;
-      const decision = start ? matchDragDecision(event.nativeEvent.pageX - start.x, event.nativeEvent.pageY - start.y, cardWidth.current) : null;
-      if (decision) void decideRef.current(decision);
-      else resetDrag();
+      if (!start) {
+        resetDrag();
+        return;
+      }
+      const dx = event.nativeEvent.pageX - start.x;
+      if (Math.abs(dx) > 50) {
+        if (dx < 0 && latest.current.onNext) {
+          latest.current.onNext();
+        } else if (dx > 0 && latest.current.onPrev) {
+          latest.current.onPrev();
+        }
+      }
+      resetDrag();
     },
     onPanResponderTerminate: resetDrag,
     onPanResponderTerminationRequest: () => true,
@@ -197,45 +209,54 @@ export const PersonaMatchCard = memo(function PersonaMatchCard({
     style={[s.card, alsoLike && s.alsoCard, isSelected && s.selectedCard, isSoulmateMatch && s.soulmateCard, compactWidth && s.compact,
       Platform.OS === 'web' && ({touchAction: 'pan-y', userSelect: 'none'} as ViewStyle),
       {opacity: entrance, transform: [{scale: entrance.interpolate({inputRange: [0, 1], outputRange: [0.97, 1]})}, {translateX: drag.x}, {rotate: drag.x.interpolate({inputRange: [-400, 0, 400], outputRange: ['-10deg', '0deg', '10deg'], extrapolate: 'clamp'})}]}]}>
-    <View pointerEvents="none" aria-hidden={true} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.swipeOverlay}>
-      <Animated.Text style={[s.swipeStamp, s.passStamp, {opacity: drag.x.interpolate({inputRange: [-100, -24, 0], outputRange: [1, 0, 0], extrapolate: 'clamp'})}]}>PASS</Animated.Text>
-      <Animated.Text style={[s.swipeStamp, s.interestStamp, {opacity: drag.x.interpolate({inputRange: [0, 24, 100], outputRange: [0, 0, 1], extrapolate: 'clamp'})}]}>INTERESTED ♥</Animated.Text>
-    </View>
-    {isSoulmateMatch && (
-      <View style={s.soulmateBadge}>
-        <Text style={s.soulmateText}>✦ ตรงสเปกสูง · เนื้อคู่</Text>
-      </View>
-    )}
-    <View style={s.ribbon}>
-      <Text style={s.eyebrow}>{slotIndex == null ? 'INTRODUCTION' : `INTRODUCTION ${slotIndex + 1}${totalSlots ? ` OF ${totalSlots}` : ''}`}</Text>
-      <Text style={s.fit}>{isNoticed ? 'Notice sent ✓' : '← Pass · Interested →'}</Text>
-    </View>
-    <PhotoGallery profileId={profile.id} name={name} initialPhotos={profile.photos} height={180} />
-    <View style={s.identityRow}>
-      <View style={s.avatar}><Text style={s.avatarLetter}>{Array.from(name)[0]?.toUpperCase() || '✦'}</Text></View>
-      <View style={s.identity}>
-        <Text style={s.name} numberOfLines={1}>{name}</Text>
-        {!!metadata && <Text style={s.meta} numberOfLines={2}>{metadata}</Text>}
-      </View>
-      <View style={[s.scoreBadge, isSoulmateMatch && s.soulmateScoreBadge]}>
-        <Text accessibilityLabel={`Preference alignment ${percentage(match.match_percent)}`} style={[s.score, isSoulmateMatch && s.soulmateScoreText]}>{percentage(match.match_percent)}</Text>
-        <Text style={s.scoreCaption}>PREFERENCE FIT</Text>
-      </View>
-    </View>
-    <Text style={s.conciseReason} numberOfLines={2}>
-      {match.match_explanation?.summary || match.reason || (commonValues.length
-        ? `จุดเด่นร่วมกัน: ${commonValues.slice(0, 3).join(', ')}`
-        : 'มีเกณฑ์ที่ตรงกับความชอบของคุณ ลองเปิดดูรายละเอียดเพิ่มเติม')}
-    </Text>
-    {!!commonValues.length && <View style={s.chips}>
-      {commonValues.slice(0, 4).map(value => <View key={value} style={s.chip}><Text style={s.chipText}>{value}</Text></View>)}
-      {commonValues.length > 4 && <Text style={s.more}>+{commonValues.length - 4} more</Text>}
-    </View>}
-    <Pressable accessibilityRole="button" accessibilityLabel={`View all details for ${name}`}
-      accessibilityState={{expanded: isExpanded}} style={s.detailsButton} onPress={openDetails}>
-      <Text style={s.detailsLabel}>View profile & why you match</Text>
-      <Text style={s.detailsCount}>{match.components.length} criteria  ↗</Text>
-    </Pressable>
+    <PhotoGallery
+      profileId={profile.id}
+      name={name}
+      initialPhotos={profile.photos}
+      height={compactWidth ? 480 : 540}
+      borderRadius={24}
+      topOverlay={
+        <View style={s.topOverlayRow}>
+          {isSoulmateMatch ? (
+            <View style={s.soulmateBadge}>
+              <Text style={s.soulmateText}>✦ ตรงสเปกสูง · {percentage(match.match_percent)}</Text>
+            </View>
+          ) : (
+            <View style={s.scoreBadge}>
+              <Text style={s.scoreText}>⚡ {percentage(match.match_percent)} FIT</Text>
+            </View>
+          )}
+          <View style={s.slotBadge}>
+            <Text style={s.slotBadgeText}>{slotIndex == null ? 'RECOMMENDED' : `${slotIndex + 1}/${totalSlots || 5}`}</Text>
+          </View>
+        </View>
+      }
+      bottomOverlay={
+        <View style={s.bottomInfo}>
+          <View style={s.nameRow}>
+            <Text style={s.name} numberOfLines={1}>{name}</Text>
+            <View style={s.verifiedBadge}><Text style={s.verifiedCheck}>✓</Text></View>
+          </View>
+          {!!metadata && <Text style={s.meta} numberOfLines={1}>{metadata}</Text>}
+          <Text style={s.conciseReason} numberOfLines={2}>
+            {match.match_explanation?.summary || match.reason || (commonValues.length
+              ? `จุดเด่น: ${commonValues.slice(0, 3).join(' · ')}`
+              : 'ตรงกับความชอบที่คุณระบุไว้')}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`View all details for ${name}`}
+            accessibilityState={{expanded: isExpanded}}
+            style={s.detailsButton}
+            onPress={openDetails}
+          >
+            <Text style={s.detailsLabel}>ดูโปรไฟล์และเหตุผลที่แมตช์</Text>
+            <Text style={s.detailsCount}>{match.components.length} ข้อ  ↗</Text>
+          </Pressable>
+        </View>
+      }
+    />
+
     {!isExpanded && decisionBar}
 
     <Modal visible={isExpanded} transparent animationType="fade" onRequestClose={onToggleExpand}>
@@ -409,41 +430,159 @@ const s = StyleSheet.create({
   swipeStamp: {borderWidth: 3, borderRadius: 8, padding: 8, fontWeight: '800', fontSize: 22, backgroundColor: colors.surface},
   passStamp: {color: colors.error, borderColor: colors.error, transform: [{rotate: '10deg'}]},
   interestStamp: {color: colors.success, borderColor: colors.success, transform: [{rotate: '-10deg'}]},
-  card: {borderRadius: 24, padding: 22, marginBottom: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface},
-  compact: {padding: 16},
-  alsoCard: {backgroundColor: colors.surfaceWarm},
-  selectedCard: {borderColor: colors.goldBorder},
-  ribbon: {flexDirection: 'row', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 18},
-  eyebrow: {fontSize: 10, letterSpacing: 1.5, fontWeight: '700', color: colors.coralText},
-  fit: {fontSize: 11, color: colors.inkSecondary},
-  identityRow: {flexDirection: 'row', alignItems: 'center', gap: 12},
-  identity: {flex: 1, minWidth: 0},
-  avatar: {width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surfaceSubtle, alignItems: 'center', justifyContent: 'center'},
-  avatarLetter: {fontSize: 24, color: colors.coralText},
-  name: {fontSize: 23, fontWeight: '700', color: colors.ink},
-  meta: {fontSize: 12, color: colors.inkSecondary, marginTop: 4, lineHeight: 18},
-  scoreBadge: {backgroundColor: colors.coralTint, borderRadius: 14, padding: 10, alignItems: 'center'},
-  score: {fontSize: 25, fontWeight: '700', color: colors.coralText},
-  scoreCaption: {fontSize: 8, letterSpacing: 0.8, color: colors.inkSecondary, marginTop: 3},
-  summary: {fontFamily: fontFamilies.serif, fontSize: 21, lineHeight: 29, color: colors.ink, marginTop: 20, marginBottom: 12},
-  chips: {flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center'},
-  chip: {backgroundColor: colors.surfaceSubtle, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20},
-  chipText: {fontSize: 12, color: colors.inkSecondary},
-  more: {fontSize: 12, color: colors.inkSecondary, padding: 6},
-  detailsButton: {minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 14},
-  detailsLabel: {fontSize: 13, fontWeight: '600', color: colors.coralText, flexShrink: 1},
-  detailsCount: {fontSize: 11, color: colors.inkSecondary},
-  footer: {borderTopWidth: 1, borderColor: colors.line, paddingTop: 14, backgroundColor: colors.surface},
-  actions: {flexDirection: 'row', gap: 8},
-  passButton: {flex: 1, borderRadius: 24, borderWidth: 1, borderColor: colors.lineStrong, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6},
-  whyButton: {flex: 1.2, borderRadius: 24, borderWidth: 1, borderColor: colors.coralText, backgroundColor: colors.coralTint, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6},
-  interestButton: {flex: 1.2, borderRadius: 24, backgroundColor: colors.primary, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6},
-  sentButton: {backgroundColor: colors.success},
+  card: {
+    borderRadius: 24,
+    padding: 0,
+    marginBottom: 24,
+    borderWidth: 0,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 3,
+    overflow: 'hidden',
+  },
+  compact: {padding: 0},
+  alsoCard: {backgroundColor: '#FFFFFF'},
+  selectedCard: {borderColor: colors.coral},
+  topOverlayRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    width: '100%',
+  },
+  slotBadge: {
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  slotBadgeText: {
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+  },
+  bottomInfo: {
+    width: '100%',
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  name: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textShadowColor: 'rgba(0, 0, 0, 0.5)',
+    textShadowOffset: {width: 0, height: 1},
+    textShadowRadius: 3,
+  },
+  verifiedBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#34C759',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verifiedCheck: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  meta: {
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.9)',
+    marginTop: 3,
+    fontWeight: '500',
+  },
+  scoreBadge: {
+    backgroundColor: 'rgba(28, 28, 30, 0.75)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  scoreText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.5,
+  },
+  detailsButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    marginTop: 4,
+  },
+  detailsLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  detailsCount: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.85)',
+  },
+  footer: {
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+    backgroundColor: '#FFFFFF',
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  passButton: {
+    flex: 1,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#E5E5EA',
+    backgroundColor: '#FAFAFC',
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
+  whyButton: {
+    flex: 1.2,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.coralSoft,
+    backgroundColor: colors.coralTint,
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
+  interestButton: {
+    flex: 1.3,
+    borderRadius: 999,
+    backgroundColor: colors.coral,
+    minHeight: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    shadowColor: colors.coral,
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  sentButton: {backgroundColor: colors.success, shadowColor: colors.success},
   passLabel: {fontSize: 13, fontWeight: '700', color: colors.ink},
   whyLabel: {fontSize: 13, fontWeight: '700', color: colors.coralText},
   interestLabel: {fontSize: 13, fontWeight: '700', color: colors.white},
   disabled: {opacity: 0.5},
-  note: {fontSize: 12, lineHeight: 18, color: colors.inkSecondary, marginTop: 8},
+  note: {fontSize: 12, lineHeight: 18, color: colors.inkSecondary, marginTop: 8, textAlign: 'center'},
   soulmateCard: {
     borderColor: '#EE806F',
     borderWidth: 2,
@@ -454,12 +593,10 @@ const s = StyleSheet.create({
     elevation: 6,
   },
   soulmateBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#EE806F',
-    borderRadius: 14,
+    backgroundColor: 'rgba(238, 128, 111, 0.95)',
     paddingHorizontal: 12,
-    paddingVertical: 5,
-    marginBottom: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
   },
   soulmateText: {
     color: '#FFFFFF',

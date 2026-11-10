@@ -8,54 +8,54 @@ export const colors = {
   coralSoft: '#F6DED8',
   coralTint: '#FBEEEC',
 
-  // Backgrounds & Surfaces (Warm Cream & Alabaster)
-  background: '#F8F6F1',
+  // Backgrounds & Surfaces (Clean Minimal Pure White & Alabaster)
+  background: '#FFFFFF',
   surface: '#FFFFFF',
-  surfaceSubtle: '#F2EEE7',
-  surfaceWarm: '#F6F2EB',
+  surfaceSubtle: '#F5F5F7',
+  surfaceWarm: '#F9F9FA',
   white: '#FFFFFF',
 
   // Typography & Content
-  text: '#282623',
-  textSecondary: '#5C5750',
-  textMuted: '#8C857B',
+  text: '#1C1C1E',
+  textSecondary: '#636366',
+  textMuted: '#8E8E93',
 
   // Borders & Lines
-  border: '#EAE4DC',
-  borderSoft: '#F1ECE4',
-  borderStrong: '#DDD5C9',
+  border: '#E5E5EA',
+  borderSoft: '#F2F2F7',
+  borderStrong: '#D1D1D6',
 
-  // Accents & Decorative (Mapped to Luma Coral & Warm Stone)
-  accent: '#F6F2EB',
-  accentBorder: '#E6DFD5',
+  // Accents & Decorative (Mapped to Luma Coral & Clean Slate)
+  accent: '#F9F9FA',
+  accentBorder: '#E5E5EA',
   gold: '#EE806F', // Signature Coral Accent
   goldBg: '#FBEEEC', // Soft Blush Surface
   goldBorder: '#F2CFC8', // Blush Border
-  cobalt: '#3F3C38',
-  cobaltLight: '#F4F2EE',
-  mustard: '#F4EFE6',
-  mustardLight: '#FAF7F2',
+  cobalt: '#1C1C1E',
+  cobaltLight: '#F5F5F7',
+  mustard: '#F5F5F7',
+  mustardLight: '#FAFAFC',
   pink: '#F6DED8',
   pinkLight: '#FBEEEC',
-  turf: '#2E7D5B',
-  crimson: '#B83B2B',
+  turf: '#34C759',
+  crimson: '#FF3B30',
 
   // Semantic Status
-  error: '#B83B2B',
-  errorBg: '#FDF2F0',
-  errorBorder: '#F5C6CB',
-  success: '#2E7D5B',
-  successBg: '#EFFAF4',
-  successBorder: '#C3E6D3',
+  error: '#FF3B30',
+  errorBg: '#FFF2F2',
+  errorBorder: '#FFD1CF',
+  success: '#34C759',
+  successBg: '#EBF9EE',
+  successBorder: '#CEF2D8',
 
   // Backward-Compatible Aliases (for existing screens)
-  bg: '#F8F6F1',
-  ink: '#282623',
-  inkSecondary: '#5C5750',
-  muted: '#8C857B',
-  line: '#EAE4DC',
-  lineSoft: '#F1ECE4',
-  lineStrong: '#DDD5C9',
+  bg: '#FFFFFF',
+  ink: '#1C1C1E',
+  inkSecondary: '#636366',
+  muted: '#8E8E93',
+  line: '#E5E5EA',
+  lineSoft: '#F2F2F7',
+  lineStrong: '#D1D1D6',
 } as const;
 
 export type ColorToken = keyof typeof colors;

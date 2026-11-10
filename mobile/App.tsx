@@ -98,8 +98,8 @@ export default function App() {
     style.textContent = `
       @import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap");
       body {
-        background-color: #F8F6F1;
-        color: #282623;
+        background-color: #FFFFFF;
+        color: #1C1C1E;
         font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
       }
       input:focus-visible, textarea:focus-visible, button:focus-visible {
@@ -235,12 +235,6 @@ export default function App() {
 
   return (
     <SafeAreaView style={s.root}>
-      {/* Ambient Warm Coral & Stone Background Glows */}
-      <View pointerEvents="none" style={s.ambientWrap}>
-        <View style={s.ambientCoralOrb} />
-        <View style={s.ambientStoneOrb} />
-      </View>
-
       {/* Editorial Single-Row Header */}
       <View style={s.topBarWrap}>
         <View style={s.topBar}>
@@ -660,7 +654,7 @@ const s = StyleSheet.create({
     opacity: 0.7,
   },
   topBarWrap: {
-    backgroundColor: 'rgba(248, 246, 241, 0.92)',
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: colors.lineSoft,
     width: '100%',
@@ -911,7 +905,7 @@ const s = StyleSheet.create({
   bottomBarWrap: {
     borderTopWidth: 1,
     borderTopColor: colors.lineSoft,
-    backgroundColor: 'rgba(248, 246, 241, 0.96)',
+    backgroundColor: '#FFFFFF',
   },
   sideBarWrap: {
     position: 'absolute',
@@ -925,7 +919,7 @@ const s = StyleSheet.create({
     borderTopWidth: 0,
     borderRightWidth: 1,
     borderRightColor: colors.lineSoft,
-    backgroundColor: '#FBF9F5',
+    backgroundColor: '#FFFFFF',
   },
   sideBrand: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 9 },
   sideBrandMark: { width: 31, height: 31, borderRadius: 16, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center' },
