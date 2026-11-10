@@ -95,6 +95,26 @@ pub(crate) async fn persona_matches(
     ))
 }
 
+pub(crate) async fn persona_agent_chat(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<persona::AgentChatRequest>,
+) -> ApiResult {
+    let uid = user(service.repository.as_ref(), token(&headers)).await?;
+    enforce_user_rate_limit(
+        service.repository.as_ref(),
+        service.rate_limiter.as_ref(),
+        &uid,
+        "persona_agent_chat",
+        60,
+        30,
+    )
+    .await?;
+    Ok(Json(
+        persona::agent_chat(persona_service(&service)?, token(&headers), input).await?,
+    ))
+}
+
 #[derive(Debug, serde::Deserialize)]
 pub(crate) struct BatchPublishItem {
     pub user_id: String,

@@ -649,4 +649,61 @@ impl PersonaAI for ProviderPersonaAI {
         );
         Ok(output)
     }
+
+    async fn chat_complete(
+        &self,
+        system: &str,
+        user_message: &str,
+        history: &[Value],
+    ) -> Result<String, AppError> {
+        if self.is_mock {
+            return Ok(json!({
+                "reply": format!("จัดให้เลยแก! สแกนคนที่ตรงกับ '{}' มาให้แล้ว ลองดูการ์ดพวกนี้ดิ๊", user_message),
+                "search_prompt": user_message,
+                "is_search_intent": true
+            }).to_string());
+        }
+
+        let mut messages = Vec::new();
+        messages.push(json!({
+            "role": "system",
+            "content": system
+        }));
+        for item in history {
+            messages.push(item.clone());
+        }
+        messages.push(json!({
+            "role": "user",
+            "content": user_message
+        }));
+
+        let started = std::time::Instant::now();
+        let response = send_provider(self
+            .client
+            .post(format!("{}/chat/completions", self.agent_base.trim_end_matches('/')))
+            .bearer_auth(&self.agent_key)
+            .json(&json!({
+                "model": self.agent_model,
+                "temperature": 0.7,
+                "max_tokens": 1000,
+                "messages": messages,
+            }))
+        ).await?;
+
+        if !response.status().is_success() {
+            let status = response.status().as_u16();
+            tracing::warn!(status, "Chat completion provider error");
+            return Err(unavailable("Agent chat provider error"));
+        }
+
+        let body: Value = response.json().await.map_err(|_| unavailable("Invalid chat response"))?;
+        let content = body["choices"][0]["message"]["content"]
+            .as_str()
+            .ok_or_else(|| unavailable("Missing chat content"))?;
+        tracing::info!(
+            latency_ms = started.elapsed().as_millis() as u64,
+            "Agent chat response generated"
+        );
+        Ok(content.to_string())
+    }
 }

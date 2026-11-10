@@ -22,6 +22,7 @@ import { colors, fontFamilies, ui, useBreakpoint } from './src/lib/theme';
 import PersonaScreen from './src/screens/PersonaScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import PersonaMatchesScreen from './src/screens/PersonaMatchesScreen';
+import AgentMatchmakerScreen from './src/screens/AgentMatchmakerScreen';
 import SocialScreen from './src/screens/SocialScreen';
 import MatchHistoryScreen from './src/screens/MatchHistoryScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
@@ -270,6 +271,14 @@ export default function App() {
       {userId && page === 'Chat' ? (
         <View style={[s.chatPage, isMobile && s.chatPageMobile]}>
           <ChatScreen />
+        </View>
+      ) : userId && page === 'Discover' ? (
+        <View style={[s.chatPage, isMobile && s.chatPageMobile]}>
+          <AgentMatchmakerScreen
+            userId={userId}
+            onEdit={() => setPage('Profile')}
+            onNavigateToPeopleChat={() => setPage('Chat')}
+          />
         </View>
       ) : (
         <ScrollView

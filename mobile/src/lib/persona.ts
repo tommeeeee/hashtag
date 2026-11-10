@@ -223,7 +223,18 @@ export const personaApi = {
     api<MatchHistoryResponse>(`/v2/match-history?lang=${lang}&limit=${limit}`),
   insights: (lang: MatchLanguage = 'en') =>
     api<MatchInsightsResponse>(`/v2/match-insights?period=week&lang=${lang}`),
+  agentChat: (message: string, history: Array<{ role: string; content: string }> = []) =>
+    api<AgentChatResponse>('/v2/agent/chat', 'POST', { message, history }),
 };
+
+export interface AgentChatResponse {
+  reply: string;
+  search_query?: string | null;
+  should_search: boolean;
+  matches: PersonaMatch[];
+  partner_prompt: string;
+  display_name: string;
+}
 
 // Fallback dictionary for legacy raw keys only
 export const attributeLabels: Record<string, string> = {

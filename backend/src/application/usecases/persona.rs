@@ -11,7 +11,7 @@ use crate::{
     },
 };
 use chrono::Utc;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -640,6 +640,153 @@ fn normalize_shared(value: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct AgentChatMessage {
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct AgentChatRequest {
+    pub message: String,
+    #[serde(default)]
+    pub history: Vec<AgentChatMessage>,
+}
+
+#[tracing::instrument(
+    name = "persona_agent_chat",
+    skip(service, token, input),
+    fields(user_id = tracing::field::Empty)
+)]
+pub async fn agent_chat(
+    service: &PersonaServices,
+    token: Option<&str>,
+    input: AgentChatRequest,
+) -> Result<Value, AppError> {
+    let uid = user(service.repository.as_ref(), token).await?;
+    tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    let record = service
+        .index
+        .get(&uid)
+        .await?
+        .ok_or_else(|| invalid("Confirm your self story before matching"))?;
+
+    let self_prompt = record["self_prompt"].as_str().unwrap_or("").to_string();
+    let partner_prompt = record["partner_prompt"].as_str().unwrap_or("").to_string();
+    let display_name = record["persona"]["identity"]["display_name"]
+        .as_str()
+        .unwrap_or("เพื่อน")
+        .to_string();
+
+    let system_prompt = format!(
+        r#"คุณคือ hastag AI Wingman (เพื่อนซี้ AI ช่วยหาแฟน/หาคู่) ของ {display_name}
+หน้าที่ของคุณ:
+1. คุยเป็นกันเองแบบเพื่อนสนิทคนไทย (ใช้คำพูดแบบเพื่อน เช่น 'แก', 'เรา', 'มึง', สนุกสนาน คอยเชียร์ แซวเบาๆ และจริงใจ)
+2. สเปคตั้งต้นที่ {display_name} ชอบ (Prompt 2 ตอนสร้างบัญชี): "{partner_prompt}"
+3. ตัวตน/สตอรี่ของ {display_name} (Prompt 1): "{self_prompt}"
+4. เมื่อผู้ใช้ขอคำแนะนำ สเปค หรือถามหาคน เช่น "มึงๆ มีหนุ่มตี๋จุฬาแนะนำไหม", "อยากได้สายฝอ", "มีคนไม่สูบบุหรี่ไหม" หรือแค่อยากดูคนเพิ่ม:
+   - ตอบกลับสั้นๆ กระชับ เป็นกันเอง โคตรเป็นเพื่อน (1-2 ประโยค)
+   - สรุปคำค้นหาที่กระชับและตรงจุดสำหรับค้นหา candidate ในช่อง "search_query"
+   - ตั้งค่า "should_search": true
+5. ถ้าผู้ใช้แค่ทักทายหรือคุยเล่นทั่วไปที่ไม่ได้เกี่ยวกับสเปคหรือหาคน:
+   - คุยตอบแบบเพื่อนสนิท ชวนคุยต่อ
+   - ตั้งค่า "should_search": false และ "search_query": null
+
+ตอบกลับเป็น JSON Format เดียวเท่านั้น:
+{{
+  "reply": "ข้อความตอบกลับเป็นภาษาไทยแบบเพื่อนสนิท",
+  "should_search": true,
+  "search_query": "คำค้นหาสำหรับระบบจับคู่ หรือ null"
+}}"#
+    );
+
+    let history_json: Vec<Value> = input
+        .history
+        .into_iter()
+        .map(|m| json!({ "role": m.role, "content": m.content }))
+        .collect();
+
+    let ai_response = service
+        .ai
+        .chat_complete(&system_prompt, &input.message, &history_json)
+        .await
+        .unwrap_or_else(|_| {
+            json!({
+                "reply": "จัดให้เลยแก! สแกนคนที่เข้าตามาให้แล้ว ลองดูการ์ดพวกนี้ดิ๊",
+                "should_search": true,
+                "search_query": input.message
+            })
+            .to_string()
+        });
+
+    let cleaned_json = ai_response
+        .trim()
+        .strip_prefix("```json")
+        .or_else(|| ai_response.trim().strip_prefix("```"))
+        .unwrap_or(&ai_response)
+        .strip_suffix("```")
+        .unwrap_or(&ai_response)
+        .trim();
+
+    let parsed: Value = serde_json::from_str(cleaned_json).unwrap_or_else(|_| {
+        json!({
+            "reply": ai_response,
+            "should_search": true,
+            "search_query": input.message
+        })
+    });
+
+    let reply = parsed["reply"]
+        .as_str()
+        .unwrap_or("จัดให้เลยแก! ลองดูคนพวกนี้ดิ๊")
+        .to_string();
+
+    let should_search = parsed["should_search"].as_bool().unwrap_or(true);
+    let search_query = parsed["search_query"].as_str().map(|s| s.to_string());
+
+    let mut matches = vec![];
+    if should_search {
+        let query = search_query
+            .as_deref()
+            .filter(|q| !q.trim().is_empty())
+            .unwrap_or(if !input.message.trim().is_empty() {
+                &input.message
+            } else if !partner_prompt.trim().is_empty() {
+                &partner_prompt
+            } else {
+                "คนที่น่าสนใจ"
+            });
+
+        match search(
+            service,
+            token,
+            MatchRequest {
+                prompt: Some(query.to_string()),
+            },
+        )
+        .await
+        {
+            Ok(res) => {
+                if let Some(list) = res["matches"].as_array() {
+                    matches = list.clone();
+                }
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "Agent chat search error");
+            }
+        }
+    }
+
+    Ok(json!({
+        "reply": reply,
+        "search_query": search_query,
+        "should_search": should_search,
+        "matches": matches,
+        "partner_prompt": partner_prompt,
+        "display_name": display_name
+    }))
 }
 
 #[cfg(test)]

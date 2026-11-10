@@ -14,6 +14,17 @@ pub trait PersonaAI: Send + Sync {
     fn embedding_model(&self) -> &str {
         "unknown"
     }
+    async fn chat_complete(
+        &self,
+        _system: &str,
+        _user_message: &str,
+        _history: &[Value],
+    ) -> Result<String, AppError> {
+        Err(AppError(
+            crate::domain::error::ErrorKind::Unavailable,
+            "Chat completion not implemented".into(),
+        ))
+    }
 }
 
 #[async_trait]
