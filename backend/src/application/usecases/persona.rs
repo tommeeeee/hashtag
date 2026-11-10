@@ -770,7 +770,7 @@ pub async fn agent_chat(
         {
             Ok(res) => {
                 if let Some(list) = res["matches"].as_array() {
-                    matches = list.clone();
+                    matches = list.iter().take(5).cloned().collect();
                 }
             }
             Err(e) => {
