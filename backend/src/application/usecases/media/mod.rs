@@ -399,17 +399,56 @@ pub async fn list_media(service: &Services, token: Option<&str>) -> AppResult {
     let uid = user(service.repository.as_ref(), token).await?;
     tracing::Span::current().record("user_id", tracing::field::display(&uid));
     let assets = ports.media.list_active_assets(&uid).await?;
-    let used = assets
-        .iter()
-        .filter(|asset| asset.status.counts_toward_quota())
-        .count();
+    let mut assets_json: Vec<Value> = assets.iter().map(MediaAsset::to_json).collect();
+    if assets_json.is_empty() {
+        if let Ok(user_uuid) = uuid::Uuid::parse_str(&uid) {
+            if let Some(mock) = crate::mock_users::find_mock_user_by_id(&user_uuid) {
+                if !mock.photos.is_empty() {
+                    for (idx, p) in mock.photos.iter().enumerate() {
+                        assets_json.push(json!({
+                            "id": p.id,
+                            "status": "ready",
+                            "position": idx,
+                            "content_type": "image/jpeg",
+                            "bytes": 50000,
+                            "width": 800,
+                            "height": 1000,
+                            "urls": {
+                                "thumb": p.url,
+                                "card": p.url,
+                                "hero": p.url,
+                            }
+                        }));
+                    }
+                } else if !mock.avatar_url.is_empty() {
+                    assets_json.push(json!({
+                        "id": format!("mock-asset-{}", mock.id),
+                        "status": "ready",
+                        "position": 0,
+                        "content_type": "image/jpeg",
+                        "bytes": 50000,
+                        "width": 800,
+                        "height": 1000,
+                        "urls": {
+                            "thumb": mock.avatar_url,
+                            "card": mock.avatar_url,
+                            "hero": mock.avatar_url,
+                        }
+                    }));
+                }
+            }
+        }
+    }
+    let used = if assets.is_empty() { assets_json.len() } else {
+        assets.iter().filter(|asset| asset.status.counts_toward_quota()).count()
+    };
 
     let visual_summary = refresh_profile_visual_summary(service, &uid)
         .await
         .unwrap_or_else(|_| crate::domain::visual_profile::aggregate_photo_analyses(&[], None));
 
     Ok(json!({
-        "assets": assets.iter().map(MediaAsset::to_json).collect::<Vec<_>>(),
+        "assets": assets_json,
         "used_slots": used,
         "max_photos": service.media_limits.max_photos,
         "visual_profile": visual_summary,
@@ -493,7 +532,21 @@ pub async fn public_photos(service: &Services, profile_id: &str) -> AppResult {
     if photos.is_empty() {
         if let Ok(uid) = uuid::Uuid::parse_str(profile_id) {
             if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
-                if !mock.avatar_url.is_empty() {
+                if !mock.photos.is_empty() {
+                    for (idx, p) in mock.photos.iter().enumerate() {
+                        photos.push(json!({
+                            "id": p.id,
+                            "position": idx,
+                            "width": 800,
+                            "height": 1000,
+                            "urls": {
+                                "thumb": p.url,
+                                "card": p.url,
+                                "hero": p.url,
+                            }
+                        }));
+                    }
+                } else if !mock.avatar_url.is_empty() {
                     photos.push(json!({
                         "id": format!("{}-photo-0", profile_id),
                         "position": 0,

@@ -286,6 +286,14 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
             vibe: None,
         }];
     }
+    let is_visual_query = attr_clean.contains("ethnic")
+        || attr_clean.contains("origin")
+        || attr_clean.contains("archetype")
+        || attr_clean.contains("visual")
+        || attr_clean.contains("appearance")
+        || attr_clean.contains("look")
+        || attr_clean.contains("style")
+        || attr_clean.contains("nationality");
     let mut results: Vec<Actual> = p
         .traits
         .iter()
@@ -308,6 +316,24 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
             vibe: t.taste_vibe.clone(),
         })
         .collect();
+    if is_visual_query {
+        for arch in &p.visual_archetypes {
+            results.push(Actual {
+                value: arch.clone(),
+                confidence: 1.0,
+                evidence: Some(arch.clone()),
+                vibe: None,
+            });
+        }
+        if let Some(ref sum) = p.visual_summary {
+            results.push(Actual {
+                value: sum.clone(),
+                confidence: 0.9,
+                evidence: Some(sum.clone()),
+                vibe: None,
+            });
+        }
+    }
     if results.is_empty() {
         for a in &p.discovered_attributes {
             let matches = a.dimension.eq_ignore_ascii_case(attribute)
@@ -377,6 +403,19 @@ fn similarity(c: &Criterion, actual: &Actual, hard: bool) -> f64 {
             }
         }
         return 0.0;
+    }
+    // Generalized text / semantic matching for non-scalar preferences
+    if !desired.is_empty() && !observed.is_empty() {
+        let d = clean(&desired);
+        let o = clean(&observed);
+        if d == o || d.contains(&o) || o.contains(&d) {
+            return 1.0;
+        }
+        let d_words: Vec<&str> = d.split_whitespace().filter(|w| w.len() >= 2).collect();
+        let o_words: Vec<&str> = o.split_whitespace().filter(|w| w.len() >= 2).collect();
+        if d_words.iter().any(|dw| o_words.iter().any(|ow| ow.contains(dw) || dw.contains(ow))) {
+            return 0.85;
+        }
     }
     if !matches!(
         c.attribute.as_str(),
@@ -644,6 +683,22 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
                     }
                 }
             }
+            for arch in &profile.visual_archetypes {
+                actuals.push(Actual {
+                    value: arch.clone(),
+                    confidence: 1.0,
+                    evidence: Some(arch.clone()),
+                    vibe: None,
+                });
+            }
+            if let Some(ref sum) = profile.visual_summary {
+                actuals.push(Actual {
+                    value: sum.clone(),
+                    confidence: 0.9,
+                    evidence: Some(sum.clone()),
+                    vibe: None,
+                });
+            }
             actuals
                 .into_iter()
                 .filter(|a| a.confidence > 0.0)
@@ -658,10 +713,10 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
                     {
                         0.9
                     } else {
-                        let a_words: Vec<&str> = a_val.split_whitespace().filter(|w| w.len() >= 3).collect();
-                        let p_words: Vec<&str> = p_val.split_whitespace().filter(|w| w.len() >= 3).collect();
+                        let a_words: Vec<&str> = a_val.split_whitespace().filter(|w| w.len() >= 2).collect();
+                        let p_words: Vec<&str> = p_val.split_whitespace().filter(|w| w.len() >= 2).collect();
                         if a_words.iter().any(|aw| p_words.iter().any(|pw| pw.contains(aw) || aw.contains(pw))) {
-                            0.8
+                            0.85
                         } else {
                             0.3
                         }

@@ -174,7 +174,12 @@ export default function ProfileScreen({userId, onOpenDiscover, onSaved}: Props) 
   const metadata = [self?.occupation, self?.country || profileData?.country]
     .filter(Boolean)
     .join(' · ');
-  const primaryPhoto = photos[0]?.urls.medium || photos[0]?.urls.thumb;
+  const primaryPhoto =
+    photos[0]?.urls?.card ||
+    photos[0]?.urls?.hero ||
+    photos[0]?.urls?.thumb ||
+    (photos[0]?.urls as any)?.medium ||
+    profileData?.avatar_url;
   const selfAttributesCount = self?.discovered_attributes?.length || 0;
   const partnerAttributesCount =
     persona?.partner_preferences?.discovered_attributes?.length || 0;

@@ -11,7 +11,6 @@ pub(super) fn allowed(attribute: &str) -> bool {
         || lower.contains("salary")
         || lower.contains("net_worth")
         || lower.contains("religion")
-        || lower.contains("ethnicity")
         || lower.contains("caste")
         || lower.contains("medical")
         || lower.contains("disease")

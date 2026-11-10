@@ -160,6 +160,10 @@ pub struct SelfProfile {
     pub occupation: Option<String>,
     pub mbti: Option<String>,
     pub traits: Vec<EvidenceTrait>,
+    #[serde(default)]
+    pub visual_archetypes: Vec<String>,
+    #[serde(default)]
+    pub visual_summary: Option<String>,
 
     // 6-Layer Taxonomy Extensions (with #[serde(default)])
     #[serde(default)]

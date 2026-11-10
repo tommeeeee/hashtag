@@ -265,32 +265,40 @@ pub async fn search(
         let mut primary = Vec::new();
         let mut also = Vec::new();
         for (id, record) in pool {
-            let Ok(candidate) = serde_json::from_value::<Persona>(record["persona"].clone()) else {
+            let Ok(mut candidate) = serde_json::from_value::<Persona>(record["persona"].clone()) else {
                 continue;
             };
+            if let Ok(uid) = Uuid::parse_str(&id) {
+                if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
+                    if candidate.self_profile.visual_archetypes.is_empty() {
+                        candidate.self_profile.visual_archetypes = mock.visual_archetypes.clone();
+                    }
+                    if candidate.self_profile.visual_summary.is_none() && !mock.visual_summary.is_empty() {
+                        candidate.self_profile.visual_summary = Some(mock.visual_summary.clone());
+                    }
+                }
+            }
             let Some(mut score) = score_pair(&viewer, &candidate) else {
                 continue;
             };
             // Identity-only users remain searchable. Their missing desires are
             // explicitly unknown; do not call a one-way fit reciprocal compatibility.
             let has_reverse = score.components.iter().any(|c| c.direction=="them_to_you" && c.weight>0.0);
-            if is_search_query || !has_reverse {
-                let score_val = if is_search_query && has_reverse && score.reverse_percent > 0.0 {
-                    ((0.75 * score.forward_percent + 0.25 * score.reverse_percent) * 100.0).round() / 100.0
-                } else {
-                    score.forward_percent
-                };
-                score.match_percent = score_val;
-                score.tier = if (is_search_query && score.match_percent >= 50.0) || score.match_percent >= score.thresholds.primary {
-                    "primary"
-                } else if score.match_percent >= score.thresholds.also_like {
-                    "also_like"
-                } else {
-                    "below_threshold"
-                }.into();
-                if !has_reverse {
-                    score.reason = "Alignment with your stated criteria only. This person has not provided preference evidence, so reciprocal alignment is unknown.".into();
-                }
+            let score_val = if has_reverse && score.reverse_percent > 0.0 {
+                ((0.75 * score.forward_percent + 0.25 * score.reverse_percent) * 100.0).round() / 100.0
+            } else {
+                score.forward_percent
+            };
+            score.match_percent = score_val;
+            score.tier = if (is_search_query && score.match_percent >= 50.0) || score.match_percent >= score.thresholds.primary {
+                "primary"
+            } else if score.match_percent >= score.thresholds.also_like {
+                "also_like"
+            } else {
+                "below_threshold"
+            }.into();
+            if !has_reverse {
+                score.reason = "Alignment with your stated criteria only. This person has not provided preference evidence, so reciprocal alignment is unknown.".into();
             }
             let tier = score.tier.clone();
             let shared = shared_attributes(&viewer.self_profile, &candidate.self_profile);
@@ -350,7 +358,43 @@ pub async fn search(
                 }
                 for item in primary.iter_mut().chain(also.iter_mut()) {
                     let cid = item["profile"]["id"].as_str().unwrap_or_default();
-                    let photos = photos_by_profile.remove(cid).unwrap_or_default();
+                    let mut photos = photos_by_profile.remove(cid).unwrap_or_default();
+                    if photos.is_empty() {
+                        if let Some(existing) = item["profile"]["photos"].as_array() {
+                            if !existing.is_empty() {
+                                photos = existing.clone();
+                            }
+                        }
+                    }
+                    if photos.is_empty() {
+                        if let Ok(uid) = uuid::Uuid::parse_str(cid) {
+                            if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
+                                if !mock.photos.is_empty() {
+                                    for (idx, p) in mock.photos.iter().enumerate() {
+                                        photos.push(serde_json::json!({
+                                            "id": p.id,
+                                            "position": idx,
+                                            "urls": {
+                                                "thumb": p.url,
+                                                "card": p.url,
+                                                "hero": p.url,
+                                            }
+                                        }));
+                                    }
+                                } else if !mock.avatar_url.is_empty() {
+                                    photos.push(serde_json::json!({
+                                        "id": format!("{}-photo-0", cid),
+                                        "position": 0,
+                                        "urls": {
+                                            "thumb": mock.avatar_url,
+                                            "card": mock.avatar_url,
+                                            "hero": mock.avatar_url,
+                                        }
+                                    }));
+                                }
+                            }
+                        }
+                    }
                     item["profile"]["photos"] = Value::Array(photos);
                 }
             }
@@ -480,7 +524,22 @@ fn public_profile(id: &str, persona: &Persona) -> Value {
         if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
             if !mock.avatar_url.is_empty() {
                 val["avatar_url"] = json!(mock.avatar_url);
-                val["photos"] = json!([{
+            }
+            let mut photos = Vec::new();
+            if !mock.photos.is_empty() {
+                for (idx, p) in mock.photos.iter().enumerate() {
+                    photos.push(json!({
+                        "id": p.id,
+                        "position": idx,
+                        "urls": {
+                            "thumb": p.url,
+                            "card": p.url,
+                            "hero": p.url,
+                        }
+                    }));
+                }
+            } else if !mock.avatar_url.is_empty() {
+                photos.push(json!({
                     "id": format!("{}-photo-0", id),
                     "position": 0,
                     "urls": {
@@ -488,7 +547,16 @@ fn public_profile(id: &str, persona: &Persona) -> Value {
                         "card": mock.avatar_url,
                         "hero": mock.avatar_url,
                     }
-                }]);
+                }));
+            }
+            if !photos.is_empty() {
+                val["photos"] = json!(photos);
+            }
+            if !mock.visual_archetypes.is_empty() {
+                val["visual_archetypes"] = json!(mock.visual_archetypes);
+            }
+            if !mock.visual_summary.is_empty() {
+                val["visual_summary"] = json!(mock.visual_summary);
             }
         }
     }

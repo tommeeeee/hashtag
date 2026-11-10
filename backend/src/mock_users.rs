@@ -20,6 +20,10 @@ pub struct MockUserCatalogItem {
     pub hobbies: Vec<String>,
     pub avatar_url: String,
     pub photos: Vec<MockUserPhoto>,
+    #[serde(default)]
+    pub visual_archetypes: Vec<String>,
+    #[serde(default)]
+    pub visual_summary: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
