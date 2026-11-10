@@ -5,10 +5,10 @@ use crate::domain::persona::{AttributeFilterType, GumoAuxiliary, Persona};
 /// Parses gender string (English & Thai) into domain Gender enum
 pub fn parse_gender(s: Option<&str>) -> Gender {
     match s.map(|v| v.trim().to_lowercase()).as_deref() {
-        Some("male" | "man" | "men" | "ผู้ชาย" | "ชาย" | "ผช") => {
+        Some("male" | "man" | "men" | "ผู้ชาย" | "ชาย" | "ผช" | "หนุ่ม") => {
             Gender::Male
         }
-        Some("female" | "woman" | "women" | "ผู้หญิง" | "หญิง" | "ผญ") => {
+        Some("female" | "woman" | "women" | "ผู้หญิง" | "หญิง" | "ผญ" | "สาว") => {
             Gender::Female
         }
         Some("non-binary" | "nonbinary" | "นอนไบนารี") => Gender::NonBinary,

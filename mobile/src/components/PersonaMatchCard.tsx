@@ -75,13 +75,25 @@ export const PersonaMatchCard = memo(function PersonaMatchCard({
         const sent = await current.onNotice();
         if (!alive.current || !sent) return;
       }
-      const finished = await moveTo(reducedMotion.current ? 0 : (decision === 'pass' ? -1 : 1) * (width + cardWidth.current));
-      if (!alive.current || !finished) return;
-      if (decision === 'pass') latest.current.onSwap();
-      else latest.current.onInterestComplete?.();
+      if (decision === 'pass') {
+        // 200ms fade-out
+        const finished = await new Promise<boolean>(resolve => {
+          Animated.parallel([
+            Animated.timing(entrance, {toValue: 0, duration: 200, useNativeDriver: nativeDriver}),
+            Animated.timing(drag.x, {toValue: -width, duration: 200, useNativeDriver: nativeDriver}),
+          ]).start(({finished}) => resolve(finished));
+        });
+        if (!alive.current || !finished) return;
+        latest.current.onSwap();
+      } else {
+        const finished = await moveTo(reducedMotion.current ? 0 : (decision === 'pass' ? -1 : 1) * (width + cardWidth.current));
+        if (!alive.current || !finished) return;
+        latest.current.onInterestComplete?.();
+      }
     } finally {
       if (alive.current) {
         drag.setValue({x: 0, y: 0});
+        entrance.setValue(1);
         busy.current = false;
         setAnimating(false);
       }
@@ -136,6 +148,7 @@ export const PersonaMatchCard = memo(function PersonaMatchCard({
   const profile = match.profile;
   const name = profile.display_name || 'Someone with an interesting story';
   const reciprocal = match.assessment_mode === 'reciprocal' || match.reverse_percent != null;
+  const isSoulmateMatch = match.match_percent >= 80;
   const metadata = [profile.occupation, profile.education, profile.country].filter(Boolean).join(' · ');
   const shared = (match.shared_attributes || []).filter((item, i, all) =>
     all.findIndex(other => other.attribute === item.attribute && other.value.toLowerCase() === item.value.toLowerCase()) === i);
@@ -156,38 +169,46 @@ export const PersonaMatchCard = memo(function PersonaMatchCard({
       {!!error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
       <View style={s.actions}>
         <Pressable testID={`swap-match-${profile.id}`} accessibilityRole="button"
-          accessibilityLabel={`Pass on ${name}`} disabled={isSending || animating}
+          accessibilityLabel={`ไม่สนใจ ${name}`} disabled={isSending || animating}
           style={[s.passButton, (isSending || animating) && s.disabled]} onPress={() => void decide('pass')}>
-          <Text style={s.passLabel}>✕  Pass</Text>
-          <Text style={s.buttonHint}>{reserveCount > 0 ? 'Meet someone else' : 'Hide this card'}</Text>
+          <Text style={s.passLabel}>✕ ไม่สนใจ</Text>
+        </Pressable>
+        <Pressable testID={`why-match-${profile.id}`} accessibilityRole="button"
+          accessibilityLabel={`ทำไมถึงแมตช์กับ ${name}`} disabled={isSending || animating}
+          style={[s.whyButton, (isSending || animating) && s.disabled]} onPress={openDetails}>
+          <Text style={s.whyLabel}>🔍 ทำไมถึงแมตช์</Text>
         </Pressable>
         <Pressable testID={`notice-match-${profile.id}`} accessibilityRole="button"
-          accessibilityLabel={`Interested in ${name}`} disabled={isSending || isNoticed || animating}
+          accessibilityLabel={`ส่ง Notice ถึง ${name}`} disabled={isSending || isNoticed || animating}
           style={[s.interestButton, isNoticed && s.sentButton, isSending && s.disabled]}
           onPress={() => void decide('interest')}>
-          {isSending ? <ActivityIndicator color={colors.white} /> : <>
-            <Text style={s.interestLabel}>{isNoticed ? (interestStatus === 'accepted' ? 'Connected ✓' : interestStatus === 'rejected' ? 'Declined' : 'Interest sent ✓') : '♥  Interested'}</Text>
-            <Text style={s.interestHint}>{isNoticed ? (interestStatus === 'accepted' ? 'Continue in Connections' : interestStatus === 'rejected' ? 'Interest was declined' : 'Waiting for their reply') : 'Send an invitation'}</Text>
-          </>}
+          {isSending ? <ActivityIndicator color={colors.white} /> : (
+            <Text style={s.interestLabel}>{isNoticed ? (interestStatus === 'accepted' ? 'แมตช์แล้ว ✓' : interestStatus === 'rejected' ? 'ปฏิเสธแล้ว' : 'ส่ง Notice แล้ว ✓') : '♥ ส่ง Notice'}</Text>
+          )}
         </Pressable>
       </View>
-      {isNoticed && <Text accessibilityLiveRegion="polite" style={s.note}>{interestStatus === 'accepted' ? 'You’re connected. Open Connections to chat.' : interestStatus === 'rejected' ? 'They declined this invitation.' : 'You can chat once they accept your interest.'}</Text>}
+      {isNoticed && <Text accessibilityLiveRegion="polite" style={s.note}>{interestStatus === 'accepted' ? 'เชื่อมต่อกันแล้ว เริ่มคุยในหน้าแชทได้เลย' : interestStatus === 'rejected' ? 'คำขอถูกปฏิเสธแล้ว' : 'สามารถคุยกันได้เมื่ออีกฝ่ายตอบรับ Notice'}</Text>}
     </View>
   );
 
   return <Animated.View testID={`persona-match-${profile.id}`}
     {...pan.panHandlers}
     onLayout={event => {cardWidth.current = event.nativeEvent.layout.width;}}
-    style={[s.card, alsoLike && s.alsoCard, isSelected && s.selectedCard, compactWidth && s.compact,
+    style={[s.card, alsoLike && s.alsoCard, isSelected && s.selectedCard, isSoulmateMatch && s.soulmateCard, compactWidth && s.compact,
       Platform.OS === 'web' && ({touchAction: 'pan-y', userSelect: 'none'} as ViewStyle),
       {opacity: entrance, transform: [{scale: entrance.interpolate({inputRange: [0, 1], outputRange: [0.97, 1]})}, {translateX: drag.x}, {rotate: drag.x.interpolate({inputRange: [-400, 0, 400], outputRange: ['-10deg', '0deg', '10deg'], extrapolate: 'clamp'})}]}]}>
     <View pointerEvents="none" aria-hidden={true} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.swipeOverlay}>
       <Animated.Text style={[s.swipeStamp, s.passStamp, {opacity: drag.x.interpolate({inputRange: [-100, -24, 0], outputRange: [1, 0, 0], extrapolate: 'clamp'})}]}>PASS</Animated.Text>
       <Animated.Text style={[s.swipeStamp, s.interestStamp, {opacity: drag.x.interpolate({inputRange: [0, 24, 100], outputRange: [0, 0, 1], extrapolate: 'clamp'})}]}>INTERESTED ♥</Animated.Text>
     </View>
+    {isSoulmateMatch && (
+      <View style={s.soulmateBadge}>
+        <Text style={s.soulmateText}>✦ ตรงสเปกสูง · เนื้อคู่</Text>
+      </View>
+    )}
     <View style={s.ribbon}>
       <Text style={s.eyebrow}>{slotIndex == null ? 'INTRODUCTION' : `INTRODUCTION ${slotIndex + 1}${totalSlots ? ` OF ${totalSlots}` : ''}`}</Text>
-      <Text style={s.fit}>{isNoticed ? 'Interest sent ✓' : '← Pass · Interested →'}</Text>
+      <Text style={s.fit}>{isNoticed ? 'Notice sent ✓' : '← Pass · Interested →'}</Text>
     </View>
     <PhotoGallery profileId={profile.id} name={name} initialPhotos={profile.photos} height={180} />
     <View style={s.identityRow}>
@@ -196,14 +217,16 @@ export const PersonaMatchCard = memo(function PersonaMatchCard({
         <Text style={s.name} numberOfLines={1}>{name}</Text>
         {!!metadata && <Text style={s.meta} numberOfLines={2}>{metadata}</Text>}
       </View>
-      <View style={s.scoreBadge}>
-        <Text accessibilityLabel={`Preference alignment ${percentage(match.match_percent)}`} style={s.score}>{percentage(match.match_percent)}</Text>
+      <View style={[s.scoreBadge, isSoulmateMatch && s.soulmateScoreBadge]}>
+        <Text accessibilityLabel={`Preference alignment ${percentage(match.match_percent)}`} style={[s.score, isSoulmateMatch && s.soulmateScoreText]}>{percentage(match.match_percent)}</Text>
         <Text style={s.scoreCaption}>PREFERENCE FIT</Text>
       </View>
     </View>
-    <Text style={s.summary}>{commonValues.length
-      ? `A little common ground: ${commonValues.slice(0, 3).join(', ')}.`
-      : 'There’s overlap in your stated preferences. Take a closer look.'}</Text>
+    <Text style={s.conciseReason} numberOfLines={2}>
+      {match.match_explanation?.summary || match.reason || (commonValues.length
+        ? `จุดเด่นร่วมกัน: ${commonValues.slice(0, 3).join(', ')}`
+        : 'มีเกณฑ์ที่ตรงกับความชอบของคุณ ลองเปิดดูรายละเอียดเพิ่มเติม')}
+    </Text>
     {!!commonValues.length && <View style={s.chips}>
       {commonValues.slice(0, 4).map(value => <View key={value} style={s.chip}><Text style={s.chipText}>{value}</Text></View>)}
       {commonValues.length > 4 && <Text style={s.more}>+{commonValues.length - 4} more</Text>}
@@ -238,24 +261,104 @@ export const PersonaMatchCard = memo(function PersonaMatchCard({
             {tab === 'overview' ? <>
               <PhotoGallery profileId={profile.id} name={name} initialPhotos={profile.photos} height={240} />
               {!!metadata && <Text style={s.fullMeta}>{metadata}</Text>}
-              <Text style={s.note}>{reciprocal ? '⇄ Two-way fit' : '→ Based on your preferences'}</Text>
+              {isSoulmateMatch && (
+                <View style={[s.soulmateBadge, {marginTop: 10}]}>
+                  <Text style={s.soulmateText}>✦ ตรงสเปกสูง · เนื้อคู่</Text>
+                </View>
+              )}
+              <Text style={s.note}>{reciprocal ? '⇄ Two-way fit (ความสมพงษ์แบบสองทาง)' : '→ Based on your preferences'}</Text>
               <View style={s.scores}>
-                <FitScore label="They fit your preferences" value={match.forward_percent} />
-                <FitScore label="You fit their preferences" value={match.reverse_percent} />
+                <FitScore label="เขาตรงสเปกคุณ" value={match.forward_percent} />
+                <FitScore label="คุณตรงสเปกเขา" value={match.reverse_percent} />
               </View>
-              <Text style={s.note}>Preference alignment is based on stated criteria, not a prediction of relationship success. Evidence coverage: {percentage(Math.round(match.coverage * 100))}.</Text>
-              {!!shared.length && <>
-                <Text style={s.sectionLabel}>COMMON GROUND</Text>
-                <View style={s.chips}>{shared.map((item, i) => <View key={`${item.attribute}-${i}`} style={s.chip}>
-                  <Text style={s.chipText}>{attributeLabel(item.attribute)}: {item.value}</Text>
-                </View>)}</View>
+              {!!match.match_explanation?.score_note && (
+                <Text style={s.note}>{match.match_explanation.score_note}</Text>
+              )}
+              {!(match.match_explanation?.score_note) && (
+                <Text style={s.note}>Preference alignment is based on stated criteria, not a prediction of relationship success. Evidence coverage: {percentage(Math.round(match.coverage * 100))}.</Text>
+              )}
+
+              {/* Structured explanation sections */}
+              <Text style={s.sectionLabel}>MATCH EXPLANATION</Text>
+              <Text style={s.explanation}>{match.match_explanation?.summary || match.reason || 'See the preference tabs for all available criteria and evidence.'}</Text>
+
+              {/* Shared interests & values */}
+              {!!(match.match_explanation?.shared?.length || shared.length) && <>
+                <Text style={s.sectionLabel}>COMMON GROUND (สิ่งที่ตรงกัน)</Text>
+                <View style={s.chips}>
+                  {match.match_explanation?.shared?.length
+                    ? match.match_explanation.shared.map((item, i) => (
+                        <View key={`shared-${i}`} style={s.chip}>
+                          <Text style={s.chipText}>✓ {item.text}</Text>
+                        </View>
+                      ))
+                    : shared.map((item, i) => (
+                        <View key={`${item.attribute}-${i}`} style={s.chip}>
+                          <Text style={s.chipText}>{attributeLabel(item.attribute)}: {item.value}</Text>
+                        </View>
+                      ))}
+                </View>
               </>}
+
+              {/* You to them */}
+              {!!match.match_explanation?.you_to_them?.length && <>
+                <Text style={s.sectionLabel}>เขาตรงกับสิ่งที่คุณมองหา (YOU → THEM)</Text>
+                {match.match_explanation.you_to_them.map((item, i) => (
+                  <View key={`y2t-${i}`} style={s.explanationRow}>
+                    <Text style={s.explanationBullet}>•</Text>
+                    <Text style={s.explanationText}><Text style={s.explanationHighlight}>{item.label}: </Text>{item.text}</Text>
+                  </View>
+                ))}
+              </>}
+
+              {/* Them to you */}
+              {!!match.match_explanation?.them_to_you?.length && <>
+                <Text style={s.sectionLabel}>คุณตรงกับสิ่งที่เขามองหา (THEM → YOU)</Text>
+                {match.match_explanation.them_to_you.map((item, i) => (
+                  <View key={`t2y-${i}`} style={s.explanationRow}>
+                    <Text style={s.explanationBullet}>•</Text>
+                    <Text style={s.explanationText}><Text style={s.explanationHighlight}>{item.label}: </Text>{item.text}</Text>
+                  </View>
+                ))}
+              </>}
+
+              {/* Differences */}
+              {!!match.match_explanation?.differences?.length && <>
+                <Text style={s.sectionLabel}>จุดที่ต่างกัน (DIFFERENCES)</Text>
+                {match.match_explanation.differences.map((item, i) => (
+                  <View key={`diff-${i}`} style={s.explanationRow}>
+                    <Text style={[s.explanationBullet, {color: colors.inkSecondary}]}>•</Text>
+                    <Text style={s.explanationText}><Text style={s.explanationHighlight}>{item.label}: </Text>{item.text}</Text>
+                  </View>
+                ))}
+              </>}
+
+              {/* Unknowns */}
+              {!!match.match_explanation?.unknowns?.length && <>
+                <Text style={s.sectionLabel}>ข้อมูลที่ยังไม่มี (UNKNOWNS)</Text>
+                {match.match_explanation.unknowns.map((item, i) => (
+                  <View key={`unk-${i}`} style={s.explanationRow}>
+                    <Text style={[s.explanationBullet, {color: colors.inkSecondary}]}>?</Text>
+                    <Text style={[s.explanationText, {color: colors.inkSecondary}]}><Text style={s.explanationHighlight}>{item.label}: </Text>{item.text}</Text>
+                  </View>
+                ))}
+              </>}
+
+              {/* Birth chart tie-breaker */}
+              {!!match.match_explanation?.birth_chart && (
+                <>
+                  <Text style={s.sectionLabel}>ดวงสมพงษ์ (BIRTH CHART COMPATIBILITY)</Text>
+                  <View style={s.birthChartCard}>
+                    <Text style={s.birthChartTitle}>✦ {match.match_explanation.birth_chart.label}</Text>
+                    <Text style={s.birthChartText}>{match.match_explanation.birth_chart.text}</Text>
+                  </View>
+                </>
+              )}
+
               {!!profile.traits?.length && <>
                 <Text style={s.sectionLabel}>FROM THEIR PROFILE</Text>
                 {profile.traits.map((trait, i) => <Text key={`${trait}-${i}`} style={s.trait}>• {trait}</Text>)}
               </>}
-              <Text style={s.sectionLabel}>MATCH EXPLANATION</Text>
-              <Text style={s.explanation}>{match.reason || 'See the preference tabs for all available criteria and evidence.'}</Text>
             </> : <>
               <Text style={s.fullMeta}>{tab === 'you' ? 'What you’re looking for, compared with their profile.' : 'What they’re looking for, compared with your profile.'}</Text>
               <Text style={s.note}>Tap a criterion to see the requested value, profile value and supporting words.</Text>
@@ -331,16 +434,94 @@ const s = StyleSheet.create({
   detailsLabel: {fontSize: 13, fontWeight: '600', color: colors.coralText, flexShrink: 1},
   detailsCount: {fontSize: 11, color: colors.inkSecondary},
   footer: {borderTopWidth: 1, borderColor: colors.line, paddingTop: 14, backgroundColor: colors.surface},
-  actions: {flexDirection: 'row', gap: 10},
-  passButton: {flex: 1, borderRadius: 30, borderWidth: 1, borderColor: colors.lineStrong, minHeight: 58, justifyContent: 'center', alignItems: 'center', padding: 10},
-  interestButton: {flex: 1.3, borderRadius: 30, backgroundColor: colors.primary, minHeight: 58, justifyContent: 'center', alignItems: 'center', padding: 10},
+  actions: {flexDirection: 'row', gap: 8},
+  passButton: {flex: 1, borderRadius: 24, borderWidth: 1, borderColor: colors.lineStrong, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6},
+  whyButton: {flex: 1.2, borderRadius: 24, borderWidth: 1, borderColor: colors.coralText, backgroundColor: colors.coralTint, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6},
+  interestButton: {flex: 1.2, borderRadius: 24, backgroundColor: colors.primary, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6},
   sentButton: {backgroundColor: colors.success},
-  passLabel: {fontSize: 16, fontWeight: '700', color: colors.ink},
-  interestLabel: {fontSize: 16, fontWeight: '700', color: colors.white},
-  buttonHint: {fontSize: 10, color: colors.inkSecondary, marginTop: 4},
-  interestHint: {fontSize: 10, color: colors.white, marginTop: 4},
+  passLabel: {fontSize: 13, fontWeight: '700', color: colors.ink},
+  whyLabel: {fontSize: 13, fontWeight: '700', color: colors.coralText},
+  interestLabel: {fontSize: 13, fontWeight: '700', color: colors.white},
   disabled: {opacity: 0.5},
   note: {fontSize: 12, lineHeight: 18, color: colors.inkSecondary, marginTop: 8},
+  soulmateCard: {
+    borderColor: '#EE806F',
+    borderWidth: 2,
+    shadowColor: '#EE806F',
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    shadowOffset: {width: 0, height: 4},
+    elevation: 6,
+  },
+  soulmateBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#EE806F',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginBottom: 10,
+  },
+  soulmateText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  soulmateScoreBadge: {
+    backgroundColor: '#EE806F',
+  },
+  soulmateScoreText: {
+    color: '#FFFFFF',
+  },
+  conciseReason: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.inkSecondary,
+    marginTop: 10,
+    marginBottom: 10,
+  },
+  explanationRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginBottom: 8,
+  },
+  explanationBullet: {
+    fontSize: 14,
+    color: colors.coralText,
+    fontWeight: '700',
+    lineHeight: 20,
+  },
+  explanationText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.ink,
+    lineHeight: 20,
+  },
+  explanationHighlight: {
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  birthChartCard: {
+    backgroundColor: colors.surfaceWarm,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    marginTop: 6,
+    marginBottom: 12,
+  },
+  birthChartTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.coralText,
+    marginBottom: 4,
+  },
+  birthChartText: {
+    fontSize: 13,
+    lineHeight: 20,
+    color: colors.ink,
+  },
   backdrop: {flex: 1, backgroundColor: 'rgba(40,38,35,0.42)', alignItems: 'center', justifyContent: 'center', padding: 16},
   dialog: {width: '100%', maxWidth: 680, backgroundColor: colors.surface, borderRadius: 24, overflow: 'hidden', padding: 18},
   dialogHeader: {flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16},

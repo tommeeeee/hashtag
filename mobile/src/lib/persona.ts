@@ -113,6 +113,22 @@ export type SharedAttribute = {
   value: string;
 };
 
+export type ExplanationEntry = {
+  label: string;
+  text: string;
+};
+
+export type MatchExplanation = {
+  summary: string;
+  score_note: string;
+  shared: ExplanationEntry[];
+  you_to_them: ExplanationEntry[];
+  them_to_you: ExplanationEntry[];
+  differences: ExplanationEntry[];
+  unknowns: ExplanationEntry[];
+  birth_chart?: ExplanationEntry | null;
+};
+
 export type PersonaMatch = {
   profile: {
     id: string;
@@ -133,6 +149,7 @@ export type PersonaMatch = {
   tier: string;
   thresholds: {primary: number; also_like: number};
   shared_attributes?: SharedAttribute[];
+  match_explanation?: MatchExplanation;
 };
 
 export type PersonaMatchResponse = {

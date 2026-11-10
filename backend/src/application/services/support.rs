@@ -160,6 +160,21 @@ pub fn extract_prompt_criteria(prompt: &str) -> PromptCriteria {
         "gaming",
         "photography",
         "design",
+        "หนุ่มตี๋",
+        "ตี๋",
+        "สาวหมวย",
+        "หมวย",
+        "สาวแซ่บ",
+        "แซ่บ",
+        "ผิวเข้ม",
+        "สาวฝรั่ง",
+        "หน้าอินเตอร์",
+        "หนุ่มแว่น",
+        "แว่น",
+        "asian",
+        "south east asian",
+        "southeast asian",
+        "european",
     ] {
         if lower.contains(hobby) && !tags.iter().any(|t| t == hobby) {
             tags.push(hobby.to_string());

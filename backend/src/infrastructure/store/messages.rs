@@ -254,9 +254,22 @@ impl Store {
                     };
 
                     let existing_idx = out.iter().position(|item| {
-                        item.get("id").and_then(|v| v.as_str()) == Some(&nr_id)
-                            || (item.get("kind").and_then(|v| v.as_str()) == Some(kind)
-                                && item.get("actor_id").is_some())
+                        if item.get("id").and_then(|v| v.as_str()) == Some(&nr_id) {
+                            return true;
+                        }
+                        if item.get("kind").and_then(|v| v.as_str()) == Some(kind) {
+                            if let Some(actor_id) = item.get("actor_id").and_then(|v| v.as_str()) {
+                                if !actor_id.is_empty() && (nr.body.contains(actor_id) || nr.title.contains(actor_id)) {
+                                    return true;
+                                }
+                            }
+                            if let Some(actor_name) = item.get("actor_name").and_then(|v| v.as_str()) {
+                                if !actor_name.is_empty() && (nr.body.contains(actor_name) || nr.title.contains(actor_name)) {
+                                    return true;
+                                }
+                            }
+                        }
+                        false
                     });
 
                     if let Some(pos) = existing_idx {

@@ -54,8 +54,15 @@ pub async fn interest_create(
         "created_at": Utc::now().to_rfc3339(),
     });
 
+    let sender_profile = social_profile(service, &uid).await?;
+    let sender_name = sender_profile
+        .as_ref()
+        .and_then(|p| p["display_name"].as_str())
+        .unwrap_or("Someone");
+
     // 1. Transactionally transition interest with notification
-    let notif_val = notification_value(&interest_id, "interest", &uid);
+    let mut notif_val = notification_value(&interest_id, "interest", &uid);
+    notif_val["actor_name"] = json!(sender_name);
     let created = store
         .transition_with_notification(
             &interest_id,
@@ -79,16 +86,12 @@ pub async fn interest_create(
 
     // 2. Create NotificationItem for recipient
     let recipient_uuid = str_to_uuid(&input.recipient_id);
-    let sender_profile = social_profile(service, &uid).await?;
-    let sender_name = sender_profile
-        .as_ref()
-        .and_then(|p| p["display_name"].as_str())
-        .unwrap_or("Someone");
-    let notif_item = NotificationItem::new(
+    let mut notif_item = NotificationItem::new(
         recipient_uuid,
         "New Interest Received",
         format!("{sender_name} expressed interest in connecting with you!"),
     );
+    notif_item.id = str_to_uuid(&format!("{interest_id}:interest"));
 
     // 3. Record OutboxEvent for interest.created
     let agg_uuid = str_to_uuid(&interest_id);

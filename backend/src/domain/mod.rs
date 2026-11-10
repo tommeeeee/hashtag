@@ -7,3 +7,4 @@ pub mod rag_chunks;
 pub mod persona;
 
 pub mod birth_chart;
+pub mod visual_profile;

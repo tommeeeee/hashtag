@@ -320,6 +320,9 @@ pub async fn process_asset(service: &Services, asset_id: &str) -> Result<(), App
         "Photo processed and published"
     );
 
+    // Re-classify and average visual archetype across up to 5 profile photos
+    let _ = refresh_profile_visual_summary(service, &asset.profile_id).await;
+
     if ports
         .media
         .get_asset(&asset.id)
@@ -335,6 +338,60 @@ pub async fn process_asset(service: &Services, asset_id: &str) -> Result<(), App
     Ok(())
 }
 
+/// Recalculates and aggregates the visual archetype for a profile across all ready photos (up to 5),
+/// averaging predictions to prevent a single photo from skewing the user's archetype, and updating the profile record.
+pub async fn refresh_profile_visual_summary(
+    service: &Services,
+    profile_id: &str,
+) -> Result<crate::domain::visual_profile::VisualProfileSummary, AppError> {
+    let ports = ports(service)?;
+    let assets = ports.media.list_active_assets(profile_id).await?;
+    let ready_assets: Vec<&MediaAsset> = assets
+        .iter()
+        .filter(|asset| asset.status == MediaStatus::Ready)
+        .take(5)
+        .collect();
+
+    let gender_hint = service
+        .repository
+        .get("profile", profile_id)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|p| p.get("gender").and_then(|g| g.as_str().map(str::to_owned)));
+
+    let analyses: Vec<crate::domain::visual_profile::PhotoVisualAnalysis> = ready_assets
+        .iter()
+        .enumerate()
+        .map(|(idx, asset)| {
+            crate::domain::visual_profile::infer_photo_visual_traits(
+                &asset.id,
+                idx,
+                asset.width.unwrap_or(800) as u32,
+                asset.height.unwrap_or(800) as u32,
+                gender_hint.as_deref(),
+            )
+        })
+        .collect();
+
+    let visual_summary = crate::domain::visual_profile::aggregate_photo_analyses(
+        &analyses,
+        gender_hint.as_deref(),
+    );
+
+    if !ready_assets.is_empty() {
+        if let Ok(Some(mut prof_val)) = service.repository.get("profile", profile_id).await {
+            if let Some(prof_obj) = prof_val.as_object_mut() {
+                prof_obj.insert("visual_archetypes".into(), serde_json::json!(visual_summary.archetypes));
+                prof_obj.insert("visual_summary".into(), serde_json::json!(visual_summary.summary_th));
+                let _ = service.repository.put("profile", profile_id, profile_id, "", prof_val).await;
+            }
+        }
+    }
+
+    Ok(visual_summary)
+}
+
 #[tracing::instrument(skip(service, token), fields(user_id = tracing::field::Empty))]
 pub async fn list_media(service: &Services, token: Option<&str>) -> AppResult {
     let ports = ports(service)?;
@@ -345,10 +402,16 @@ pub async fn list_media(service: &Services, token: Option<&str>) -> AppResult {
         .iter()
         .filter(|asset| asset.status.counts_toward_quota())
         .count();
+
+    let visual_summary = refresh_profile_visual_summary(service, &uid)
+        .await
+        .unwrap_or_else(|_| crate::domain::visual_profile::aggregate_photo_analyses(&[], None));
+
     Ok(json!({
         "assets": assets.iter().map(MediaAsset::to_json).collect::<Vec<_>>(),
         "used_slots": used,
         "max_photos": service.media_limits.max_photos,
+        "visual_profile": visual_summary,
     }))
 }
 
@@ -421,11 +484,30 @@ pub fn public_photo_json(asset: &MediaAsset) -> Value {
 pub async fn public_photos(service: &Services, profile_id: &str) -> AppResult {
     let ports = ports(service)?;
     let assets = ports.media.list_active_assets(profile_id).await?;
-    let photos: Vec<Value> = assets
+    let mut photos: Vec<Value> = assets
         .iter()
         .filter(|asset| asset.status.is_public())
         .map(public_photo_json)
         .collect();
+    if photos.is_empty() {
+        if let Ok(uid) = uuid::Uuid::parse_str(profile_id) {
+            if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
+                if !mock.avatar_url.is_empty() {
+                    photos.push(json!({
+                        "id": format!("{}-photo-0", profile_id),
+                        "position": 0,
+                        "width": 800,
+                        "height": 1000,
+                        "urls": {
+                            "thumb": mock.avatar_url,
+                            "card": mock.avatar_url,
+                            "hero": mock.avatar_url,
+                        }
+                    }));
+                }
+            }
+        }
+    }
     Ok(json!({ "profile_id": profile_id, "photos": photos }))
 }
 

@@ -7,8 +7,8 @@ use crate::domain::{
 };
 use chrono::{DateTime, Utc};
 use sea_orm::{
-    ColumnTrait, Condition, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel, QueryFilter,
-    QueryOrder, QuerySelect, Set, TransactionTrait,
+    ColumnTrait, Condition, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
+    QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -338,13 +338,33 @@ impl Store {
         email: Option<&str>,
     ) -> Result<User, StoreError> {
         let now = Utc::now();
-        // Remove any orphaned ghost user rows that previously claimed this phone
-        let _ = user::Entity::delete_many()
+        let tx = self.db.begin().await?;
+
+        // 1. Find any conflicting user rows claiming this phone with a different UUID
+        let conflicting_users = user::Entity::find()
             .filter(user::Column::Phone.eq(phone))
             .filter(user::Column::Id.ne(id))
-            .exec(&self.db)
-            .await;
+            .all(&tx)
+            .await?;
 
+        if !conflicting_users.is_empty() {
+            return Err(StoreError::Db(DbErr::Custom("Identity conflict: phone belongs to another user; manual review required".into())));
+        }
+        if let Some(existing) = user::Entity::find_by_id(id).one(&tx).await? {
+            if existing.phone != phone {
+                return Err(StoreError::Db(DbErr::Custom("Identity conflict: existing user has a different phone; manual review required".into())));
+            }
+            // Authentication must never overwrite an existing profile or timestamp.
+            tx.commit().await?;
+            return Ok(User {
+                id: existing.id,
+                phone: existing.phone,
+                created_at: existing.created_at,
+                updated_at: existing.updated_at,
+            });
+        }
+
+        // 2. Upsert the canonical user
         use sea_orm::sea_query::OnConflict;
         let user_model = user::ActiveModel {
             id: Set(id),
@@ -357,16 +377,14 @@ impl Store {
         user::Entity::insert(user_model)
             .on_conflict(
                 OnConflict::column(user::Column::Id)
-                    .update_columns([
-                        user::Column::Phone,
-                        user::Column::DisplayName,
-                        user::Column::Email,
-                        user::Column::UpdatedAt,
-                    ])
+                    .do_nothing()
                     .to_owned(),
             )
-            .exec_without_returning(&self.db)
+            .exec_without_returning(&tx)
             .await?;
+
+        tx.commit().await?;
+
         Ok(User {
             id,
             phone: phone.to_string(),
@@ -563,11 +581,7 @@ impl Store {
         user::Entity::insert(user_placeholder)
             .on_conflict(
                 OnConflict::column(user::Column::Id)
-                    .update_columns([
-                        user::Column::Phone,
-                        user::Column::DisplayName,
-                        user::Column::Email,
-                    ])
+                    .do_nothing()
                     .to_owned(),
             )
             .exec_without_returning(&tx)

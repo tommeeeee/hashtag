@@ -1,5 +1,5 @@
 import ProfilePhotos from './src/components/ProfilePhotos';
-import React, {useEffect, useState} from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -18,8 +18,9 @@ import {
   requestPhoneOtp,
   verifyPhoneOtp,
 } from './src/lib/api';
-import {colors, fontFamilies, ui, useBreakpoint} from './src/lib/theme';
+import { colors, fontFamilies, ui, useBreakpoint } from './src/lib/theme';
 import PersonaScreen from './src/screens/PersonaScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
 import PersonaMatchesScreen from './src/screens/PersonaMatchesScreen';
 import SocialScreen from './src/screens/SocialScreen';
 import MatchHistoryScreen from './src/screens/MatchHistoryScreen';
@@ -27,8 +28,8 @@ import DashboardScreen from './src/screens/DashboardScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import IntroScreen from './src/screens/IntroScreen';
 import NotificationBell from './src/components/NotificationBell';
-import {storage} from './src/platform/storage';
-import {personaApi} from './src/lib/persona';
+import { storage } from './src/platform/storage';
+import { personaApi } from './src/lib/persona';
 import {
   bindRealtimeUser,
   RealtimeDestination,
@@ -45,21 +46,22 @@ function getStoredUserId() {
 type PageKey = 'Discover' | 'Home' | 'History' | 'Chat' | 'Connections' | 'Profile';
 const INTRO_SEEN_KEY = 'hastag_intro_seen_v1';
 
-const MOBILE_NAV_ITEMS: Array<{key: PageKey; icon: string}> = [
-  {key: 'Discover', icon: '♥'},
-  {key: 'Home', icon: '⌂'},
-  {key: 'Connections', icon: '✦'},
-  {key: 'History', icon: '↺'},
-  {key: 'Profile', icon: ''},
+const MOBILE_NAV_ITEMS: Array<{ key: PageKey; icon: string }> = [
+  { key: 'Discover', icon: '♥' },
+  { key: 'Home', icon: '⌂' },
+  { key: 'Chat', icon: '✉' },
+  { key: 'Connections', icon: '✦' },
+  { key: 'History', icon: '↺' },
+  { key: 'Profile', icon: '' },
 ];
 
-const DESKTOP_NAV_ITEMS: Array<{key: PageKey; icon: string}> = [
-  {key: 'Discover', icon: '♥'},
-  {key: 'Home', icon: '⌂'},
-  {key: 'Connections', icon: '✦'},
-  {key: 'Chat', icon: '✉'},
-  {key: 'History', icon: '↺'},
-  {key: 'Profile', icon: ''},
+const DESKTOP_NAV_ITEMS: Array<{ key: PageKey; icon: string }> = [
+  { key: 'Discover', icon: '♥' },
+  { key: 'Home', icon: '⌂' },
+  { key: 'Connections', icon: '✦' },
+  { key: 'Chat', icon: '✉' },
+  { key: 'History', icon: '↺' },
+  { key: 'Profile', icon: '' },
 ];
 
 function initials(name: string) {
@@ -69,7 +71,7 @@ function initials(name: string) {
 }
 
 export default function App() {
-  const {isMobile, isDesktop} = useBreakpoint();
+  const { isMobile, isDesktop } = useBreakpoint();
   const [userId, setUserId] = useState(getStoredUserId);
   const [showIntro, setShowIntro] = useState(
     () => !getStoredUserId() && storage.getItemSync(INTRO_SEEN_KEY) !== 'true',
@@ -126,9 +128,21 @@ export default function App() {
     let active = true;
     personaApi.get()
       .then(saved => {
-        if (active) setDisplayName(saved.persona.self_profile.display_name || '');
+        if (!active) return;
+        const name = saved?.persona?.self_profile?.display_name;
+        if (name) {
+          setDisplayName(name);
+        } else {
+          // If new or incomplete profile -> route to onboarding flow
+          setPage('Profile');
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) {
+          // Missing persona -> route to onboarding flow
+          setPage('Profile');
+        }
+      });
     return () => {
       active = false;
     };
@@ -174,7 +188,20 @@ export default function App() {
       setUserId(uid);
       setStep('phone');
       setOtpCode('');
-      setPage('Profile');
+
+      // Check if user already has a persona or needs to enter onboarding
+      try {
+        const saved = await personaApi.get();
+        if (saved?.persona?.self_profile?.display_name) {
+          setDisplayName(saved.persona.self_profile.display_name);
+          setPage('Discover');
+        } else {
+          setPage('Profile');
+        }
+      } catch {
+        // New user without persona -> route to onboarding flow
+        setPage('Profile');
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -251,207 +278,205 @@ export default function App() {
           <ChatScreen />
         </View>
       ) : (
-      <ScrollView
-        style={s.scroll}
-        contentContainerStyle={[
-          s.page,
-          isMobile && s.pageMobile,
-          !!userId && isDesktop && s.pageDesktopSignedIn,
-        ]}
-        keyboardShouldPersistTaps="handled"
-      >
-        {!userId ? (
-          <>
-            {/* Editorial Centered Hero (Luma Style) */}
-            <View style={s.hero}>
-              <View style={s.eyebrowRow}>
-                <Text style={s.eyebrowSpark}>✦</Text>
-                <Text style={s.eyebrow}>A LITTLE INTENTION GOES A LONG WAY</Text>
+        <ScrollView
+          style={s.scroll}
+          contentContainerStyle={[
+            s.page,
+            isMobile && s.pageMobile,
+            !!userId && isDesktop && s.pageDesktopSignedIn,
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {!userId ? (
+            <>
+              {/* Editorial Centered Hero (Luma Style) */}
+              <View style={s.hero}>
+                <View style={s.eyebrowRow}>
+                  <Text style={s.eyebrowSpark}>✦</Text>
+                  <Text style={s.eyebrow}>A LITTLE INTENTION GOES A LONG WAY</Text>
+                </View>
+                <Text style={s.headline}>
+                  Your kind of person.{'\n'}In your own words.
+                </Text>
+                <Text style={s.description}>
+                  Tell us who you are hoping to meet, let your agent look for thoughtful overlap, and start talking only when you both say yes.
+                </Text>
               </View>
-              <Text style={s.headline}>
-                Your kind of person.{'\n'}In your own words.
-              </Text>
-              <Text style={s.description}>
-                Tell us who you are hoping to meet, let your agent look for thoughtful overlap, and start talking only when you both say yes.
-              </Text>
-            </View>
 
-            <View style={[ui.card, s.authCard]}>
-              {step === 'phone' ? (
-                <>
-                  <Text style={s.sectionStep}>✦ PRIVATE ACCESS</Text>
-                  <Text style={ui.title}>Sign in with Phone</Text>
-                  <Text style={ui.subtitle}>
-                    For adults 18+. We will send a 6-digit verification code to your phone.
-                  </Text>
-                  <Text style={ui.label}>Phone number</Text>
-                  <TextInput
-                    accessibilityLabel="Phone number"
-                    testID="phone-input"
-                    style={[ui.input, s.editorialInput]}
-                    value={phone}
-                    onChangeText={setPhone}
-                    autoCapitalize="none"
-                    keyboardType="phone-pad"
-                    placeholder="+66812345678"
-                    placeholderTextColor={colors.muted}
-                    editable={!busy}
-                  />
-                  {!!error && (
-                    <Text accessibilityRole="alert" style={ui.error}>
-                      {error}
+              <View style={[ui.card, s.authCard]}>
+                {step === 'phone' ? (
+                  <>
+                    <Text style={s.sectionStep}>✦ ONBOARDING & SIGN IN</Text>
+                    <Text style={ui.title}>เริ่มต้นใช้งาน / เข้าสู่ระบบ</Text>
+                    <Text style={ui.subtitle}>
+                      กรอกเบอร์โทรศัพท์เพื่อเข้าสู่ขั้นตอน Onboarding สร้างโปรไฟล์ และค้นหาคนที่ใช่สำหรับคุณ
                     </Text>
-                  )}
-                  <View style={s.authCardFooter}>
-                    <Text style={s.authCardHint}>Private & encrypted verification</Text>
+                    <Text style={ui.label}>เบอร์โทรศัพท์ (Phone number)</Text>
+                    <TextInput
+                      accessibilityLabel="Phone number"
+                      testID="phone-input"
+                      style={[ui.input, s.editorialInput]}
+                      value={phone}
+                      onChangeText={setPhone}
+                      autoCapitalize="none"
+                      keyboardType="phone-pad"
+                      placeholder="+66812345678"
+                      placeholderTextColor={colors.muted}
+                      editable={!busy}
+                    />
+                    {!!error && (
+                      <Text accessibilityRole="alert" style={ui.error}>
+                        {error}
+                      </Text>
+                    )}
+                    <View style={s.authCardFooter}>
+                      <Text style={s.authCardHint}>Private & encrypted verification</Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Request OTP"
+                        testID="request-otp"
+                        disabled={busy || !phone.trim()}
+                        style={[
+                          ui.button,
+                          s.authActionBtn,
+                          (!phone.trim() || busy) && s.disabledButton,
+                        ]}
+                        onPress={handleRequestOtp}
+                      >
+                        {busy ? (
+                          <ActivityIndicator color="white" />
+                        ) : (
+                          <View style={s.btnRow}>
+                            <Text style={ui.buttonText}>Request OTP</Text>
+                            <Text style={s.btnArrow}>→</Text>
+                          </View>
+                        )}
+                      </Pressable>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text style={s.sectionStep}>✦ VERIFICATION</Text>
+                    <Text style={ui.title}>Enter verification code</Text>
+                    <Text style={ui.subtitle}>
+                      Enter the 6-digit OTP sent to {phone}.
+                    </Text>
+                    {!!demoCode && (
+                      <View style={[ui.chip, s.demoChip]}>
+                        <Text style={ui.chipText}>Demo Code: {demoCode}</Text>
+                      </View>
+                    )}
+                    <Text style={ui.label}>6-digit OTP</Text>
+                    <TextInput
+                      accessibilityLabel="6-digit OTP"
+                      testID="otp-input"
+                      style={[ui.input, s.editorialInput]}
+                      value={otpCode}
+                      onChangeText={setOtpCode}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      placeholder="123456"
+                      placeholderTextColor={colors.muted}
+                      editable={!busy}
+                    />
+                    {!!error && (
+                      <Text accessibilityRole="alert" style={ui.error}>
+                        {error}
+                      </Text>
+                    )}
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Request OTP"
-                      testID="request-otp"
-                      disabled={busy || !phone.trim()}
+                      accessibilityLabel="Verify OTP"
+                      testID="verify-otp"
+                      disabled={busy || otpCode.trim().length !== 6}
                       style={[
                         ui.button,
-                        s.authActionBtn,
-                        (!phone.trim() || busy) && s.disabledButton,
+                        (otpCode.trim().length !== 6 || busy) && s.disabledButton,
                       ]}
-                      onPress={handleRequestOtp}
+                      onPress={handleVerifyOtp}
                     >
                       {busy ? (
                         <ActivityIndicator color="white" />
                       ) : (
                         <View style={s.btnRow}>
-                          <Text style={ui.buttonText}>Request OTP</Text>
+                          <Text style={ui.buttonText}>Verify OTP</Text>
                           <Text style={s.btnArrow}>→</Text>
                         </View>
                       )}
                     </Pressable>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <Text style={s.sectionStep}>✦ VERIFICATION</Text>
-                  <Text style={ui.title}>Enter verification code</Text>
-                  <Text style={ui.subtitle}>
-                    Enter the 6-digit OTP sent to {phone}.
-                  </Text>
-                  {!!demoCode && (
-                    <View style={[ui.chip, s.demoChip]}>
-                      <Text style={ui.chipText}>Demo Code: {demoCode}</Text>
-                    </View>
-                  )}
-                  <Text style={ui.label}>6-digit OTP</Text>
-                  <TextInput
-                    accessibilityLabel="6-digit OTP"
-                    testID="otp-input"
-                    style={[ui.input, s.editorialInput]}
-                    value={otpCode}
-                    onChangeText={setOtpCode}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    placeholder="123456"
-                    placeholderTextColor={colors.muted}
-                    editable={!busy}
-                  />
-                  {!!error && (
-                    <Text accessibilityRole="alert" style={ui.error}>
-                      {error}
-                    </Text>
-                  )}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Verify OTP"
-                    testID="verify-otp"
-                    disabled={busy || otpCode.trim().length !== 6}
-                    style={[
-                      ui.button,
-                      (otpCode.trim().length !== 6 || busy) && s.disabledButton,
-                    ]}
-                    onPress={handleVerifyOtp}
-                  >
-                    {busy ? (
-                      <ActivityIndicator color="white" />
-                    ) : (
-                      <View style={s.btnRow}>
-                        <Text style={ui.buttonText}>Verify OTP</Text>
-                        <Text style={s.btnArrow}>→</Text>
-                      </View>
-                    )}
-                  </Pressable>
 
-                  <View style={s.otpActions}>
-                    {cooldown > 0 ? (
-                      <View style={[ui.chip, s.timerChip]}>
-                        <Text style={ui.chipText}>Resend code in {cooldown}s</Text>
-                      </View>
-                    ) : (
+                    <View style={s.otpActions}>
+                      {cooldown > 0 ? (
+                        <View style={[ui.chip, s.timerChip]}>
+                          <Text style={ui.chipText}>Resend code in {cooldown}s</Text>
+                        </View>
+                      ) : (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Resend OTP"
+                          testID="resend-otp"
+                          disabled={busy}
+                          style={ui.chip}
+                          onPress={handleRequestOtp}
+                        >
+                          <Text style={ui.chipText}>Resend OTP</Text>
+                        </Pressable>
+                      )}
+
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Resend OTP"
-                        testID="resend-otp"
-                        disabled={busy}
-                        style={ui.chip}
-                        onPress={handleRequestOtp}
+                        accessibilityLabel="Change phone number"
+                        testID="change-phone"
+                        onPress={() => {
+                          setStep('phone');
+                          setOtpCode('');
+                          setError('');
+                        }}
+                        style={s.changePhoneBtn}
                       >
-                        <Text style={ui.chipText}>Resend OTP</Text>
+                        <Text style={s.changePhoneText}>Change phone number</Text>
                       </Pressable>
-                    )}
-
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Change phone number"
-                      testID="change-phone"
-                      onPress={() => {
-                        setStep('phone');
-                        setOtpCode('');
-                        setError('');
-                      }}
-                      style={s.changePhoneBtn}
-                    >
-                      <Text style={s.changePhoneText}>Change phone number</Text>
-                    </Pressable>
-                  </View>
-                </>
+                    </View>
+                  </>
+                )}
+              </View>
+            </>
+          ) : (
+            <>
+              {page === 'Profile' ? (
+                <ProfileScreen
+                  userId={userId}
+                  onOpenDiscover={() => setPage('Discover')}
+                  onSaved={name => {
+                    if (name) setDisplayName(name);
+                  }}
+                />
+              ) : page === 'Home' ? (
+                <DashboardScreen
+                  userId={userId}
+                  displayName={displayName}
+                  onOpenHistory={() => setPage('History')}
+                  onOpenDiscover={() => setPage('Discover')}
+                  onOpenConnections={() => setPage('Connections')}
+                  onOpenChat={() => setPage('Chat')}
+                />
+              ) : page === 'Discover' ? (
+                <PersonaMatchesScreen userId={userId} onEdit={() => setPage('Profile')} />
+              ) : page === 'History' ? (
+                <MatchHistoryScreen userId={userId} onDiscover={() => setPage('Discover')} />
+              ) : page === 'Chat' ? null : (
+                <SocialScreen userId={userId} />
               )}
-            </View>
-          </>
-        ) : (
-          <>
-            {page === 'Profile' ? (
-              <>
-                <PersonaScreen onSaved={persona => {
-                  if (persona) setDisplayName(persona.self_profile.display_name || '');
-                  setPage('Discover');
-                }} />
-                <View style={[ui.card, s.photosCard]}>
-                  <ProfilePhotos />
-                </View>
-              </>
-            ) : page === 'Home' ? (
-              <DashboardScreen
-                userId={userId}
-                displayName={displayName}
-                onOpenHistory={() => setPage('History')}
-                onOpenDiscover={() => setPage('Discover')}
-                onOpenConnections={() => setPage('Connections')}
-                onOpenChat={() => setPage('Chat')}
-              />
-            ) : page === 'Discover' ? (
-              <PersonaMatchesScreen userId={userId} onEdit={() => setPage('Profile')} />
-            ) : page === 'History' ? (
-              <MatchHistoryScreen userId={userId} onDiscover={() => setPage('Discover')} />
-            ) : page === 'Chat' ? null : (
-              <SocialScreen userId={userId} />
-            )}
-          </>
-        )}
+            </>
+          )}
 
-        <View style={s.footerWrap}>
-          <Text style={s.footerSpark}>✦</Text>
-          <Text style={s.footer}>
-            hastag# · Made for mutual interest. Share only what feels right.
-          </Text>
-        </View>
-      </ScrollView>
+          <View style={s.footerWrap}>
+            <Text style={s.footerSpark}>✦</Text>
+            <Text style={s.footer}>
+              hastag# · Made for mutual interest. Share only what feels right.
+            </Text>
+          </View>
+        </ScrollView>
       )}
 
       {!!userId && (
@@ -468,15 +493,15 @@ function SessionBinder({
   userId: string;
   onNavigate: (destination: RealtimeDestination) => void;
 }) {
-  useEffect(() => {bindRealtimeUser(userId); return () => bindRealtimeUser('');}, [userId]);
-  useEffect(() => {setRealtimeNavigator(onNavigate); return () => setRealtimeNavigator(null);}, [onNavigate]);
+  useEffect(() => { bindRealtimeUser(userId); return () => bindRealtimeUser(''); }, [userId]);
+  useEffect(() => { setRealtimeNavigator(onNavigate); return () => setRealtimeNavigator(null); }, [onNavigate]);
   useRealtime();
   return null;
 }
 
-function SignedInHeaderActions({onLogout}: {onLogout: () => void}) {
-  const {isMobile} = useBreakpoint();
-  const {wsStatus} = useRealtime();
+function SignedInHeaderActions({ onLogout }: { onLogout: () => void }) {
+  const { isMobile } = useBreakpoint();
+  const { wsStatus } = useRealtime();
   return (
     <View style={s.signedHeader}>
       <View accessibilityLabel={wsStatusLabel(wsStatus)} style={s.headerWsBadge}>
@@ -506,8 +531,8 @@ function SignedInNav({
   displayName: string;
   onChangePage: (page: PageKey) => void;
 }) {
-  const {isDesktop} = useBreakpoint();
-  const {pendingIncoming, unreadMessageCount} = useRealtime();
+  const { isDesktop } = useBreakpoint();
+  const { pendingIncoming, unreadMessageCount } = useRealtime();
   const navItems = isDesktop ? DESKTOP_NAV_ITEMS : MOBILE_NAV_ITEMS;
 
   return (
@@ -519,7 +544,7 @@ function SignedInNav({
         </View>
       )}
       <View style={[s.bottomBar, isDesktop && s.sideBar]}>
-        {navItems.map(({key: p, icon}) => {
+        {navItems.map(({ key: p, icon }) => {
           const active = page === p;
           if (p === 'Discover') {
             return (
@@ -527,7 +552,7 @@ function SignedInNav({
                 key={p}
                 accessibilityRole="button"
                 accessibilityLabel={p}
-                accessibilityState={{selected: active}}
+                accessibilityState={{ selected: active }}
                 testID="tab-discover"
                 onPress={() => onChangePage(p)}
                 style={[s.heartTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
@@ -546,7 +571,7 @@ function SignedInNav({
                 key={p}
                 accessibilityRole="button"
                 accessibilityLabel={p}
-                accessibilityState={{selected: active}}
+                accessibilityState={{ selected: active }}
                 testID="tab-profile"
                 onPress={() => onChangePage(p)}
                 style={[s.heartTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
@@ -563,7 +588,7 @@ function SignedInNav({
               key={p}
               accessibilityRole="button"
               accessibilityLabel={p}
-              accessibilityState={{selected: active}}
+              accessibilityState={{ selected: active }}
               testID={`tab-${p.toLowerCase()}`}
               onPress={() => onChangePage(p)}
               style={[s.iconTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
@@ -902,10 +927,10 @@ const s = StyleSheet.create({
     borderRightColor: colors.lineSoft,
     backgroundColor: '#FBF9F5',
   },
-  sideBrand: {flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 9},
-  sideBrandMark: {width: 31, height: 31, borderRadius: 16, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center'},
-  sideBrandHeart: {fontSize: 15, color: colors.white},
-  sideBrandName: {fontSize: 21, fontWeight: '600', letterSpacing: -0.7, color: colors.ink},
+  sideBrand: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 9 },
+  sideBrandMark: { width: 31, height: 31, borderRadius: 16, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center' },
+  sideBrandHeart: { fontSize: 15, color: colors.white },
+  sideBrandName: { fontSize: 21, fontWeight: '600', letterSpacing: -0.7, color: colors.ink },
   bottomBar: {
     maxWidth: 860,
     width: '100%',
@@ -938,9 +963,9 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  sideNavItemActive: {backgroundColor: colors.surfaceSubtle},
-  sideNavText: {fontSize: 12, fontWeight: '500', color: colors.muted},
-  sideNavTextActive: {color: colors.ink},
+  sideNavItemActive: { backgroundColor: colors.surfaceSubtle },
+  sideNavText: { fontSize: 12, fontWeight: '500', color: colors.muted },
+  sideNavTextActive: { color: colors.ink },
   heartTabWrap: {
     padding: 4,
   },

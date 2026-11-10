@@ -255,6 +255,10 @@ pub struct Profile {
     pub preferences: String,
     pub country: String,
     pub birth_chart: Option<String>,
+    #[serde(default)]
+    pub visual_archetypes: Vec<String>,
+    #[serde(default)]
+    pub visual_summary: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -266,6 +270,10 @@ pub struct Candidate {
     pub occupation: String,
     pub hobbies: Vec<String>,
     pub country: String,
+    #[serde(default)]
+    pub visual_archetypes: Vec<String>,
+    #[serde(default)]
+    pub visual_summary: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -286,6 +294,8 @@ impl From<&Profile> for Candidate {
             occupation: p.occupation.clone(),
             hobbies: p.hobbies.clone(),
             country: p.country.clone(),
+            visual_archetypes: p.visual_archetypes.clone(),
+            visual_summary: p.visual_summary.clone(),
         }
     }
 }
@@ -353,6 +363,8 @@ mod tests {
             preferences: "Kind".into(),
             country: "Thailand".into(),
             birth_chart: Some("private chart".into()),
+            visual_archetypes: vec![],
+            visual_summary: None,
         }
     }
 

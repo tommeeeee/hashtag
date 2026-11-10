@@ -166,6 +166,8 @@ impl Matcher for MockMatcher {
                     occupation: "Dev".into(),
                     hobbies: vec!["hiking".into()],
                     country: "Thailand".into(),
+                    visual_archetypes: vec![],
+                    visual_summary: None,
                 },
                 score: 0.95,
                 reason: "100% hard constraints satisfied".into(),
@@ -306,6 +308,8 @@ async fn test_prompt_match_strict_filtering() {
         preferences: "kind".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        visual_archetypes: vec![],
+        visual_summary: None,
     };
     services
         .repository
@@ -357,6 +361,8 @@ fn test_profile_fingerprint_deterministic_and_selective() {
         preferences: "serious relationship".into(),
         country: "Thailand".into(),
         birth_chart: Some("Sun in Aries".into()),
+        visual_archetypes: vec![],
+        visual_summary: None,
     };
 
     let fp1 = compute_profile_fingerprint(&p1);
@@ -440,6 +446,8 @@ async fn test_profile_put_fingerprint_skips_reindexing() {
         preferences: "dating".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        visual_archetypes: vec![],
+        visual_summary: None,
     };
 
     // 1. First profile_put: MUST call index_profile
@@ -541,6 +549,8 @@ async fn test_search_results_caching_via_service() {
         preferences: "kind".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        visual_archetypes: vec![],
+        visual_summary: None,
     };
     repo.put("profile", uid, uid, "", serde_json::to_value(&p).unwrap())
         .await

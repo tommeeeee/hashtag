@@ -293,12 +293,19 @@ pub async fn search(
                 }
             }
             let tier = score.tier.clone();
+            let shared = shared_attributes(&viewer.self_profile, &candidate.self_profile);
+            let explanation = crate::domain::persona::build_match_explanation(
+                &score,
+                has_reverse,
+                shared.as_array().map(Vec::as_slice).unwrap_or(&[]),
+            );
             let Ok(mut value) = serde_json::to_value(score) else {
                 continue;
             };
             value["assessment_mode"]=json!(if has_reverse {"reciprocal"} else {"one_sided"});
             if !has_reverse { value["reverse_percent"]=Value::Null; }
-            value["shared_attributes"] = shared_attributes(&viewer.self_profile, &candidate.self_profile);
+            value["shared_attributes"] = shared;
+            value["match_explanation"] = serde_json::to_value(&explanation).unwrap_or(Value::Null);
             value["profile"] = public_profile(&id, &candidate);
             if tier == "primary" {
                 primary.push(value);
@@ -459,7 +466,33 @@ pub fn embedding_texts(persona: &Persona) -> Result<Vec<String>, AppError> {
 }
 fn public_profile(id: &str, persona: &Persona) -> Value {
     let profile = &persona.self_profile;
-    json!({"id":id,"display_name":profile.display_name.clone().unwrap_or_else(||format!("Member {}",id.chars().take(6).collect::<String>())),"education":profile.education,"occupation":profile.occupation,"country":profile.country,"traits":profile.traits.iter().map(|t|format!("{}: {}",t.attribute,t.value)).collect::<Vec<_>>()})
+    let mut val = json!({
+        "id": id,
+        "display_name": profile.display_name.clone().unwrap_or_else(|| format!("Member {}", id.chars().take(6).collect::<String>())),
+        "age": profile.age,
+        "gender": profile.gender,
+        "education": profile.education,
+        "occupation": profile.occupation,
+        "country": profile.country,
+        "traits": profile.traits.iter().map(|t| format!("{}: {}", t.attribute, t.value)).collect::<Vec<_>>()
+    });
+    if let Ok(uid) = Uuid::parse_str(id) {
+        if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
+            if !mock.avatar_url.is_empty() {
+                val["avatar_url"] = json!(mock.avatar_url);
+                val["photos"] = json!([{
+                    "id": format!("{}-photo-0", id),
+                    "position": 0,
+                    "urls": {
+                        "thumb": mock.avatar_url,
+                        "card": mock.avatar_url,
+                        "hero": mock.avatar_url,
+                    }
+                }]);
+            }
+        }
+    }
+    val
 }
 
 fn shared_attributes(viewer: &SelfProfile, candidate: &SelfProfile) -> Value {

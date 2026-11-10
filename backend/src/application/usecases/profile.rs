@@ -81,12 +81,30 @@ pub(crate) fn format_social_profile(
             serde_json::from_value(record["persona"].clone())
                 .map_err(|_| invalid("Invalid reviewed persona"))?;
         let p = persona.self_profile;
+        let archetypes: Vec<String> = record.get("visual_archetypes")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .or_else(|| {
+                profile_rec.and_then(|pr| pr.get("visual_archetypes"))
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+            })
+            .unwrap_or_default();
+        let summary: Option<String> = record.get("visual_summary")
+            .and_then(|v| v.as_str().map(String::from))
+            .or_else(|| {
+                profile_rec.and_then(|pr| pr.get("visual_summary"))
+                    .and_then(|v| v.as_str().map(String::from))
+            });
+
         return Ok(Some(json!({
-            "id":uid,
-            "display_name":p.display_name.unwrap_or_else(||format!("Member {}",uid.chars().take(6).collect::<String>())),
-            "education":p.education.unwrap_or_default(),"occupation":p.occupation.unwrap_or_default(),
-            "country":p.country.unwrap_or_default(),"gender":p.gender.unwrap_or_default(),
-            "hobbies":p.traits.into_iter().map(|t|t.value).collect::<Vec<_>>()
+            "id": uid,
+            "display_name": p.display_name.unwrap_or_else(|| format!("Member {}", uid.chars().take(6).collect::<String>())),
+            "education": p.education.unwrap_or_default(),
+            "occupation": p.occupation.unwrap_or_default(),
+            "country": p.country.unwrap_or_default(),
+            "gender": p.gender.unwrap_or_default(),
+            "hobbies": p.traits.into_iter().map(|t| t.value).collect::<Vec<_>>(),
+            "visual_archetypes": archetypes,
+            "visual_summary": summary,
         })));
     }
     if let Some(profile) = profile_rec {

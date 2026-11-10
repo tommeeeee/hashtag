@@ -117,6 +117,8 @@ async fn test_redis_adapter_search_results_cache() {
             occupation: "Engineer".into(),
             hobbies: vec!["coding".into()],
             country: "Thailand".into(),
+            visual_archetypes: vec![],
+            visual_summary: None,
         },
         score: 0.98,
         reason: "High compatibility".into(),
@@ -163,6 +165,8 @@ async fn test_provider_matcher_fingerprint_guard() {
         preferences: "long term".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        visual_archetypes: vec![],
+        visual_summary: None,
     };
 
     let current_source = format!(

@@ -1,6 +1,7 @@
 import React, {memo, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -242,7 +243,12 @@ export default function ChatScreen() {
       )}
 
       {showThread && (
-        <View style={[s.thread, isMobile && s.threadMobile]} testID={selected ? 'conversation' : undefined}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
+          style={[s.thread, isMobile && s.threadMobile]}
+          testID={selected ? 'conversation' : undefined}
+        >
           {!selected ? (
             <View style={s.emptyThread}>
               <View style={s.mutualHeartCircle}>
@@ -371,7 +377,7 @@ export default function ChatScreen() {
               </View>
             </>
           )}
-        </View>
+        </KeyboardAvoidingView>
       )}
     </View>
   );

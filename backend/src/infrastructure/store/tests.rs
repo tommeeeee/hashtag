@@ -1,11 +1,32 @@
 use super::*;
+use crate::application::ports::NotificationStorePort;
 use crate::domain::{
     entities::{NotificationItem, OutboxEvent},
     rag_chunks::{ChunkAspect, HardFilterMetadata, ProfileChunk},
 };
+use sea_orm::EntityTrait;
 use uuid::Uuid;
 
 use serde_json::json;
+
+#[tokio::test]
+async fn ensure_user_preserves_existing_identity_and_rejects_conflicts() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let id = Uuid::new_v4();
+    store.ensure_user(id, "+66891234001", "Original", Some("original@example.test")).await.unwrap();
+    let note = NotificationItem::new(id, "Preserve", "Existing notification");
+    store.create_notification(&note).await.unwrap();
+    let before = user::Entity::find_by_id(id).one(&store.db).await.unwrap().unwrap();
+    store.ensure_user(id, "+66891234001", "", None).await.unwrap();
+    let after = user::Entity::find_by_id(id).one(&store.db).await.unwrap().unwrap();
+    assert_eq!(before.display_name, after.display_name);
+    assert_eq!(before.email, after.email);
+    assert_eq!(before.updated_at, after.updated_at);
+    assert!(store.ensure_user(Uuid::new_v4(), "+66891234001", "Other", None).await.is_err());
+    assert!(store.ensure_user(id, "+66891234002", "Other", None).await.is_err());
+    assert!(store.find_user_by_id(id).await.unwrap().is_some());
+    assert_eq!(store.list_notifications(id, None, 10).await.unwrap().len(), 1);
+}
 
 #[tokio::test]
 async fn uniqueness_and_compare_swap_are_database_atomic() {

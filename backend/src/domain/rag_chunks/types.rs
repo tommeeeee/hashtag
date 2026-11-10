@@ -110,6 +110,16 @@ pub struct DynamicDealbreaker {
     pub tolerance: f32,    // 0.0 = strict rejection
 }
 
+/// Visual Archetypes & Phenotype classification derived from Fast Vision (FairFace) + Multimodal LLM
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct VisualProfileMetadata {
+    pub primary_race: Option<String>,       // e.g. "East Asian", "Southeast Asian", "White"
+    pub archetypes: Vec<String>,           // e.g. ["หนุ่มตี๋", "โอปป้า", "สาวหมวย", "สาวแซ่บ", "หน้าอินเตอร์"]
+    pub vibes: Vec<String>,                // e.g. ["confident", "cute", "minimal_cafe", "sporty"]
+    pub aesthetic_style: Option<String>,   // e.g. "korean_clean", "bold_sexy", "minimal_cafe"
+    pub skin_tone_desc: Option<String>,    // e.g. "fair", "warm_tan", "golden"
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct HardFilterMetadata {
     pub target_gender: Option<Gender>,
@@ -122,6 +132,8 @@ pub struct HardFilterMetadata {
     pub drinking: Option<HabitStatus>,
     #[serde(default)]
     pub dynamic_dealbreakers: Vec<DynamicDealbreaker>,
+    #[serde(default)]
+    pub visual_profile: Option<VisualProfileMetadata>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

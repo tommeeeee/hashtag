@@ -24,7 +24,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/cadf7f50-d096-4aa7-8306-f544a5877ff3/20b8fc23-42dc-41da-b444-7e7a35843fe3/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "485a168e-916a-45c4-99cd-42794b9bc825",
@@ -51,7 +58,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/485a168e-916a-45c4-99cd-42794b9bc825/39cceb94-5469-420c-9fc9-dc1a21c61a1b/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวแซ่บ",
+      "สปอร์ต",
+      "ลุยๆ"
+    ],
+    "visual_summary": "สไตล์สาวแซ่บ สปอร์ต คมเข้ม",
+    "primary_race": "Southeast Asian"
   },
   {
     "id": "1293667d-4b3b-499f-9364-05430949af8c",
@@ -78,7 +92,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/1293667d-4b3b-499f-9364-05430949af8c/34d9e826-2973-4016-a6f3-1efe1966eaeb/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "68578b55-c524-4ac0-9e35-893d7f8bb129",
@@ -105,7 +126,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/68578b55-c524-4ac0-9e35-893d7f8bb129/fae3450b-7ce4-457d-8013-050650502499/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "9cea6a59-9408-4c05-9629-e4b49c05313d",
@@ -132,7 +160,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/9cea6a59-9408-4c05-9629-e4b49c05313d/ea6fb706-af79-4cf9-a1ed-b9da09bc5676/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา คูลๆ",
+    "primary_race": "East Asian"
   },
   {
     "id": "d9530884-e769-44f3-adbe-350709c6f3d7",
@@ -159,7 +194,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d9530884-e769-44f3-adbe-350709c6f3d7/9ad7739c-8b2a-487a-8e67-174a09d3c16c/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "d86039c5-c438-4638-9909-71a12f8b6125",
@@ -186,7 +228,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d86039c5-c438-4638-9909-71a12f8b6125/3fd3b2b6-e8c7-4efd-aa3f-f57ba6708b22/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา มินิมอล",
+    "primary_race": "East Asian"
   },
   {
     "id": "9cea880b-31b6-456f-b19d-6e21f7ac6165",
@@ -213,7 +262,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/9cea880b-31b6-456f-b19d-6e21f7ac6165/e3cfdb35-b318-4fc9-b2dd-2a891cd78cde/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "0bf697d2-f3ad-47d7-a00e-ecf8fed4fd86",
@@ -240,7 +296,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/0bf697d2-f3ad-47d7-a00e-ecf8fed4fd86/9b435439-da3f-4209-90eb-a33afc6da99f/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา สปอร์ต",
+    "primary_race": "East Asian"
   },
   {
     "id": "1956bbea-d72e-4280-b61a-4a3911ee1080",
@@ -267,7 +330,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/1956bbea-d72e-4280-b61a-4a3911ee1080/b4b94ed4-9588-4b12-87b3-98c1d99afe6a/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "d68c51d2-e1f8-478e-94c5-a22d478decf7",
@@ -294,7 +364,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d68c51d2-e1f8-478e-94c5-a22d478decf7/8decada5-d3d4-4173-a40e-d734a06c6093/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "2211ca60-8235-4633-9903-0643174c5623",
@@ -321,7 +398,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/2211ca60-8235-4633-9903-0643174c5623/96c464fa-85b4-43d6-9332-f0fe7a14bf6b/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "f25a1765-1738-48b1-afd4-3552bfa41000",
@@ -348,7 +432,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f25a1765-1738-48b1-afd4-3552bfa41000/30a4a942-b880-4818-81b7-271047adc0e2/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "8af8c63c-b76b-4a41-b30c-35c760cab136",
@@ -375,7 +466,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/8af8c63c-b76b-4a41-b30c-35c760cab136/fe425f43-01ca-40e6-b3ba-15e3667b8ef1/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "d33d9ee1-ae13-4ce2-8130-2a216c21ddeb",
@@ -402,7 +500,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d33d9ee1-ae13-4ce2-8130-2a216c21ddeb/67b173df-bf3e-4f55-b3d3-13612fd473d5/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Latino_Hispanic"
   },
   {
     "id": "61304e60-f549-452c-93c7-b3c817c10e8c",
@@ -429,7 +534,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/61304e60-f549-452c-93c7-b3c817c10e8c/af7be419-fbb7-48b6-8841-44d827d97c55/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "a93e1472-04c4-444f-805e-924b3336e8f5",
@@ -456,7 +568,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a93e1472-04c4-444f-805e-924b3336e8f5/68b57567-6232-4ca8-afc6-94f1c03ed959/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "194ed4c8-2d5d-472d-83a9-38283fcf0c23",
@@ -483,7 +602,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/194ed4c8-2d5d-472d-83a9-38283fcf0c23/540e320a-a6ce-4d7e-9422-9635137c5e96/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "c0a2dd75-9792-4842-abcd-5e23389ce9f5",
@@ -510,7 +636,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/c0a2dd75-9792-4842-abcd-5e23389ce9f5/0a4bb5c6-dc5a-498d-883d-c29f056ac69d/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "e9d5c2ad-8f1c-485a-8d3d-6b4867da67eb",
@@ -537,7 +670,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/e9d5c2ad-8f1c-485a-8d3d-6b4867da67eb/6d527f16-1ce7-41a5-aaa2-0e4b722ec67d/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "4d88e3ff-3ec7-4700-899f-67290f252687",
@@ -564,7 +704,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/4d88e3ff-3ec7-4700-899f-67290f252687/3d62d7a8-3474-4a71-9b56-2cf490d596b3/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา มินิมอล",
+    "primary_race": "East Asian"
   },
   {
     "id": "d44e52f6-2c7c-40e9-8781-85d7b2829ff4",
@@ -591,7 +738,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d44e52f6-2c7c-40e9-8781-85d7b2829ff4/8ffa2e69-fe34-45f0-9cb7-af582e1c6a77/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "f95a99dd-1e17-4b83-8d78-579572d277c8",
@@ -618,7 +772,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f95a99dd-1e17-4b83-8d78-579572d277c8/3b232c7b-ad8d-4956-b723-30513ef15b89/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "825547bf-b3c4-415e-8a8b-5f410e517d88",
@@ -645,7 +806,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/825547bf-b3c4-415e-8a8b-5f410e517d88/48678ce9-090c-48f5-9bb8-02e949cc5960/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "a05d0d41-ea0c-4e46-9e74-0287a32bb61f",
@@ -672,7 +840,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a05d0d41-ea0c-4e46-9e74-0287a32bb61f/dc17f025-de85-492e-a89e-a076b507dd9a/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Latino_Hispanic"
   },
   {
     "id": "6268e0d2-570b-466f-ac54-331794965554",
@@ -699,7 +874,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/6268e0d2-570b-466f-ac54-331794965554/1a340dba-5896-410a-b1ab-85bbb6fb155e/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "5795d953-cdab-4d37-af49-23750c8c02c3",
@@ -726,7 +908,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/5795d953-cdab-4d37-af49-23750c8c02c3/1f62b5ef-6495-436c-916f-a3b34b65258e/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา อบอุ่น",
+    "primary_race": "East Asian"
   },
   {
     "id": "5cd4ac8e-a626-42e1-a049-349a4f5ea0e2",
@@ -753,7 +942,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/5cd4ac8e-a626-42e1-a049-349a4f5ea0e2/4106ccdb-bc05-432e-adc1-49994f958132/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "1df57e52-2c7f-40e4-b076-82ae3818db9f",
@@ -780,7 +976,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/1df57e52-2c7f-40e4-b076-82ae3818db9f/6909475b-abd9-46a1-a7ea-6e13f87be83c/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "be0baad5-2924-4a1f-872c-062f381acbff",
@@ -807,7 +1010,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/be0baad5-2924-4a1f-872c-062f381acbff/ce99ddae-8768-4674-82c7-21daec9831b2/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "3bc9e565-f4bc-40e5-9b02-0b9e0c1647a8",
@@ -834,7 +1044,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/3bc9e565-f4bc-40e5-9b02-0b9e0c1647a8/ed37d4ac-f614-44d5-93b3-ac0d5e093958/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา สายลุย",
+    "primary_race": "East Asian"
   },
   {
     "id": "27607fc6-98eb-4d34-b5a7-ead6ffb641b2",
@@ -861,7 +1078,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/27607fc6-98eb-4d34-b5a7-ead6ffb641b2/f89a01d5-90e8-4b6e-aaa4-62db55ff028d/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "27b83ce3-fe96-477e-b7a7-bb15685cd33b",
@@ -888,7 +1112,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/27b83ce3-fe96-477e-b7a7-bb15685cd33b/c5c00013-3347-437c-a7a5-06c69f89bf3f/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "6ad62cf9-1ea6-43f3-aa14-b86afb3f0138",
@@ -915,7 +1146,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/6ad62cf9-1ea6-43f3-aa14-b86afb3f0138/71109865-a4db-4326-a5b4-18671ce8d091/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "2344d4dc-2095-45e6-b949-63b5d050a8f5",
@@ -942,7 +1180,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/2344d4dc-2095-45e6-b949-63b5d050a8f5/02da4b16-ad17-4804-bd3a-becff8db568f/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา มินิมอล",
+    "primary_race": "East Asian"
   },
   {
     "id": "a9a6b3ea-1f60-4e10-bc22-ef54b6df1ad7",
@@ -969,7 +1214,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a9a6b3ea-1f60-4e10-bc22-ef54b6df1ad7/67f6dee3-7b16-463a-bcfc-1652678d6502/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา คาเฟ่",
+    "primary_race": "East Asian"
   },
   {
     "id": "a1566628-c1ef-461f-a4a8-fa4d1768b9f5",
@@ -996,7 +1248,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a1566628-c1ef-461f-a4a8-fa4d1768b9f5/668a49ec-6299-47dd-8df5-98e4a4e07434/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา สปอร์ต",
+    "primary_race": "East Asian"
   },
   {
     "id": "bc55b0b5-909a-41d1-8f5d-ef98fd9b22fa",
@@ -1023,7 +1282,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/bc55b0b5-909a-41d1-8f5d-ef98fd9b22fa/08e11e5e-4b16-4c12-be54-d0fd004d6496/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา สายลุย",
+    "primary_race": "East Asian"
   },
   {
     "id": "d426a541-f1d9-49ce-b788-1ba23f63c56c",
@@ -1050,7 +1316,13 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d426a541-f1d9-49ce-b788-1ba23f63c56c/ebb799b7-9290-48e6-82c9-25218313e554/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตาคมเข้ม",
+      "สไตล์อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มตาคมเข้ม คมเข้ม บุคลิกดี",
+    "primary_race": "Indian"
   },
   {
     "id": "883713be-cb1f-4d91-b5c5-ebeea53c9db5",
@@ -1077,7 +1349,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/883713be-cb1f-4d91-b5c5-ebeea53c9db5/8902da73-5ad8-47bd-8d5a-bb9c89f2f227/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "b8c5e749-b032-45b4-a865-49c00a4909b2",
@@ -1104,7 +1383,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/b8c5e749-b032-45b4-a865-49c00a4909b2/49a0bb73-ca13-42f9-aeab-efe23a2aef63/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Latino_Hispanic"
   },
   {
     "id": "d8bbd92e-99d4-4856-8115-5a24b81a98ba",
@@ -1131,7 +1417,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d8bbd92e-99d4-4856-8115-5a24b81a98ba/1fc2b4a0-14ef-4237-aad8-0b8aa40bd100/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "75783e9a-a16b-49d9-8e84-f5e014c03018",
@@ -1158,7 +1451,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/75783e9a-a16b-49d9-8e84-f5e014c03018/7b413425-510c-4952-9586-bdda84e6305c/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "f0009c66-083e-4905-8f8e-bd5228fbc112",
@@ -1185,7 +1485,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f0009c66-083e-4905-8f8e-bd5228fbc112/56674afc-b470-41d5-8bf2-161ceaf28342/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "45533164-ab90-42aa-b6c7-254ea9d1dbc7",
@@ -1212,7 +1519,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/45533164-ab90-42aa-b6c7-254ea9d1dbc7/914d091d-62fc-44e1-9194-d13e9c0bb4c3/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "7ecba6dd-0c6e-420b-b7da-463478f2c523",
@@ -1239,7 +1553,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/7ecba6dd-0c6e-420b-b7da-463478f2c523/16c6fd85-e8db-46d9-ba36-73e64970f416/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา สดใส",
+    "primary_race": "East Asian"
   },
   {
     "id": "7f33e4df-9559-4331-a7a0-dae4daa358f4",
@@ -1266,7 +1587,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/7f33e4df-9559-4331-a7a0-dae4daa358f4/191365bc-2f26-4054-857a-2c1d0c4705cc/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "b68e61c5-3576-4f23-b517-5914b508f3da",
@@ -1293,7 +1621,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/b68e61c5-3576-4f23-b517-5914b508f3da/1bd6f767-54be-4d19-9da5-4a216cbbd08e/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา อบอุ่น",
+    "primary_race": "East Asian"
   },
   {
     "id": "126193a0-e819-478c-8c6a-830330d57ff8",
@@ -1320,7 +1655,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/126193a0-e819-478c-8c6a-830330d57ff8/70be54c0-a396-4b1e-ad2f-c1d12898b852/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "387b455e-96be-4693-9d3b-e25345371b1c",
@@ -1347,7 +1689,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/387b455e-96be-4693-9d3b-e25345371b1c/9ad4c6dc-a942-4c8e-8dba-0bd8b240d230/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "78d1e459-c54a-4f11-ba97-5df4ae07ad31",
@@ -1374,7 +1723,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/78d1e459-c54a-4f11-ba97-5df4ae07ad31/8848b934-1f0c-4f21-b6fa-cdfbfb9f5acb/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "0709fb94-171f-4a64-8b62-4cd98652ed1f",
@@ -1401,7 +1757,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/0709fb94-171f-4a64-8b62-4cd98652ed1f/50e089c9-1e64-4e1f-967f-f1cbc1a4a2ca/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "2e503a7f-0da7-4a9b-b73e-d1ee48abbd30",
@@ -1428,7 +1791,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/2e503a7f-0da7-4a9b-b73e-d1ee48abbd30/7430d449-b98b-4abc-9f01-51f5df0f9180/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มคมเข้ม",
+      "สปอร์ต",
+      "ลุยๆ"
+    ],
+    "visual_summary": "สไตล์หนุ่มคมเข้ม สปอร์ต คมเข้ม",
+    "primary_race": "Southeast Asian"
   },
   {
     "id": "3e86e929-9a2c-4cb1-a16d-e35d258208be",
@@ -1455,7 +1825,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/3e86e929-9a2c-4cb1-a16d-e35d258208be/70271434-d74c-4377-850f-d16ea0176973/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา คูลๆ",
+    "primary_race": "East Asian"
   },
   {
     "id": "0167e690-5e07-45fa-a5d3-4910fe380b04",
@@ -1482,7 +1859,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/0167e690-5e07-45fa-a5d3-4910fe380b04/10baa699-1fca-4d4e-90fb-b96c6d42f3eb/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "3965a2ae-de99-40c5-b5ba-d8e253552d83",
@@ -1509,7 +1893,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/3965a2ae-de99-40c5-b5ba-d8e253552d83/797b3b58-bff9-4130-a589-651eb421a346/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา มินิมอล",
+    "primary_race": "East Asian"
   },
   {
     "id": "bfc515d8-6b76-4089-9f6f-711b245a14c7",
@@ -1536,7 +1927,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/bfc515d8-6b76-4089-9f6f-711b245a14c7/270195a2-82d5-4b17-ab12-787ad9877838/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา คาเฟ่",
+    "primary_race": "East Asian"
   },
   {
     "id": "3339905b-f4b8-4ab0-8325-3c6154976e2a",
@@ -1563,7 +1961,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/3339905b-f4b8-4ab0-8325-3c6154976e2a/001c263b-95eb-4ba1-9d74-823965d8eb10/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา สปอร์ต",
+    "primary_race": "East Asian"
   },
   {
     "id": "2f881125-2abc-4460-9301-cb5247421de5",
@@ -1590,7 +1995,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/2f881125-2abc-4460-9301-cb5247421de5/681c1123-97b9-4640-9ecd-9d1b83a11848/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "8f736f3b-45b2-42ab-b29e-e1f27205de5f",
@@ -1617,7 +2029,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/8f736f3b-45b2-42ab-b29e-e1f27205de5f/11c91822-e6d9-465d-9aaf-3c80575f01af/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "164d7568-cfc1-485d-954d-e749b74be01e",
@@ -1644,7 +2063,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/164d7568-cfc1-485d-954d-e749b74be01e/658d1209-5849-4a30-90ca-f9b2132ac435/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "d08e96bd-acce-4713-86f4-a0421d41cd98",
@@ -1671,7 +2097,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d08e96bd-acce-4713-86f4-a0421d41cd98/554b4c4a-ce90-4c83-899e-af829ce9562e/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "0afbe7eb-8c6b-4333-98ac-609bea1e6a55",
@@ -1698,7 +2131,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/0afbe7eb-8c6b-4333-98ac-609bea1e6a55/c2301a3f-b740-4629-8b95-a118a7c4bb37/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "88f9e620-f0b9-4b03-af94-2ed4f71057d5",
@@ -1725,7 +2165,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/88f9e620-f0b9-4b03-af94-2ed4f71057d5/1efe6746-1ae2-4cff-a0b5-8b6c3370e85e/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "a13e3d86-4c33-4402-a019-8d452d457a70",
@@ -1752,7 +2199,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a13e3d86-4c33-4402-a019-8d452d457a70/ec82dd73-0aa1-4a9e-abfd-6591d7071614/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "c1e9669d-b6b4-454d-8b3b-e762ea98ddc1",
@@ -1779,7 +2233,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/c1e9669d-b6b4-454d-8b3b-e762ea98ddc1/048882ac-9c23-484c-b10a-b69c52d14020/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "796a2ca9-4bad-425c-821b-c84418752d38",
@@ -1806,7 +2267,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/796a2ca9-4bad-425c-821b-c84418752d38/28a4eb49-77d5-460c-8849-f717ce816dcc/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "06c62102-ca17-44b6-a3f8-eb3fc399940a",
@@ -1833,7 +2301,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/06c62102-ca17-44b6-a3f8-eb3fc399940a/e38c3e9c-23cd-4388-803c-9d8d77dd540d/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "e3526531-1565-44c5-9e91-03e928b14bec",
@@ -1860,7 +2335,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/e3526531-1565-44c5-9e91-03e928b14bec/98917bd7-6cd1-468a-9e59-ab8f6888a85a/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "c1c68fe0-5ada-49d9-ac68-3d3bb361588e",
@@ -1887,7 +2369,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/c1c68fe0-5ada-49d9-ac68-3d3bb361588e/3b150acd-bf01-4b7f-b03c-e02588998bcd/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา มินิมอล",
+    "primary_race": "East Asian"
   },
   {
     "id": "d1ce4e1f-73c8-4002-9635-d068e7898f88",
@@ -1914,7 +2403,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d1ce4e1f-73c8-4002-9635-d068e7898f88/a7a4bce6-bbeb-4a16-97b6-c550eef6fde1/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "8068d836-8cba-4151-8419-ff24f7760eff",
@@ -1941,7 +2437,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/8068d836-8cba-4151-8419-ff24f7760eff/296dd449-fd7b-419b-85c3-e65d1f4ef1d3/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวแซ่บ",
+      "สปอร์ต",
+      "ลุยๆ"
+    ],
+    "visual_summary": "สไตล์สาวแซ่บ สปอร์ต คมเข้ม",
+    "primary_race": "Southeast Asian"
   },
   {
     "id": "03d362d9-9d66-455b-a3b1-ae78ec745647",
@@ -1968,7 +2471,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/03d362d9-9d66-455b-a3b1-ae78ec745647/b8f39445-4891-4f8b-8725-76385748bce3/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "8f7ca4e0-fbb4-46be-aa4a-b98142834e0c",
@@ -1995,7 +2505,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/8f7ca4e0-fbb4-46be-aa4a-b98142834e0c/cbab0c7c-015e-436e-b49a-cf7434e26a12/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "ce441108-fbb8-4a72-bf0b-6b7b203cfeef",
@@ -2022,7 +2539,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/ce441108-fbb8-4a72-bf0b-6b7b203cfeef/99e9f11c-0f67-4a52-b30a-285dbb06e833/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "eec6b703-a22b-41b6-a5c2-acdf87d8b86a",
@@ -2049,7 +2573,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/eec6b703-a22b-41b6-a5c2-acdf87d8b86a/840ddb20-82f0-48fd-86a1-e67b1b213aa3/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา อบอุ่น",
+    "primary_race": "East Asian"
   },
   {
     "id": "cd9fe646-95ea-4b6a-be50-71e18ac6ca77",
@@ -2076,7 +2607,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/cd9fe646-95ea-4b6a-be50-71e18ac6ca77/e6a53a1e-ae4a-4212-b0c1-e34109bd7677/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มคมเข้ม",
+      "สปอร์ต",
+      "ลุยๆ"
+    ],
+    "visual_summary": "สไตล์หนุ่มคมเข้ม สปอร์ต คมเข้ม",
+    "primary_race": "Southeast Asian"
   },
   {
     "id": "f05f84bd-a514-432d-a0f4-9b34db742d95",
@@ -2103,7 +2641,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f05f84bd-a514-432d-a0f4-9b34db742d95/b85c8fcb-b06a-4fd7-b609-204d4e029d4a/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "d012e634-bac2-4703-9e28-379d1bc96f93",
@@ -2130,7 +2675,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d012e634-bac2-4703-9e28-379d1bc96f93/666ccb7b-44ce-4a9f-a00b-cb3628d62c9b/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "720d4a51-a68c-46fd-9073-ba0c5bfd58f4",
@@ -2157,7 +2709,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/720d4a51-a68c-46fd-9073-ba0c5bfd58f4/0d136508-358c-4f59-934e-fe3aa65a5289/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "e7840616-bbd1-474f-817f-f816d82c4c5c",
@@ -2184,7 +2743,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/e7840616-bbd1-474f-817f-f816d82c4c5c/db85da5e-30e2-4296-ae7d-afeb46ebc8ea/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา สดใส",
+    "primary_race": "East Asian"
   },
   {
     "id": "7efd3789-2b40-4792-a8e9-11e4c43c86a1",
@@ -2211,7 +2777,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/7efd3789-2b40-4792-a8e9-11e4c43c86a1/46720f63-cea4-47a7-832b-dc13ed29c097/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "65552a27-d082-4525-babc-39c982a02e33",
@@ -2238,7 +2811,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/65552a27-d082-4525-babc-39c982a02e33/0c083abb-10bb-444c-ab78-125859b70e4a/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "5e9108d4-df9e-4f01-9d2e-939a2bcd2277",
@@ -2265,7 +2845,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/5e9108d4-df9e-4f01-9d2e-939a2bcd2277/cda98162-67df-4f75-bbf5-db24fc1583c5/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "a23e5d1d-1705-4707-b4f7-e6bd35a12c88",
@@ -2292,7 +2879,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a23e5d1d-1705-4707-b4f7-e6bd35a12c88/c4dea115-d210-4d55-8b54-6baa58cb5faf/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา คาเฟ่",
+    "primary_race": "East Asian"
   },
   {
     "id": "f0f44365-0dd6-4145-8eb4-7a0300523c00",
@@ -2319,7 +2913,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f0f44365-0dd6-4145-8eb4-7a0300523c00/51437c5b-d6c3-4562-9f2f-47a71462c23d/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "b3a5e93f-9c7d-4967-86c6-a69c58817402",
@@ -2346,7 +2947,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/b3a5e93f-9c7d-4967-86c6-a69c58817402/239270b4-5378-452b-9587-1e97308c6d6e/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "ac219539-72a2-4a49-a347-68034c581202",
@@ -2373,7 +2981,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/ac219539-72a2-4a49-a347-68034c581202/6072c644-fb96-4732-9eb6-5c4b5b9ae783/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา สดใส",
+    "primary_race": "East Asian"
   },
   {
     "id": "719f6778-4ec1-41a2-945e-35cb4c1b2fe3",
@@ -2400,7 +3015,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/719f6778-4ec1-41a2-945e-35cb4c1b2fe3/808dc9dc-3964-47ab-bb72-56783d823d49/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "e5a77c79-caff-4893-8332-76b8ff35426a",
@@ -2427,7 +3049,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/e5a77c79-caff-4893-8332-76b8ff35426a/44d2dbfa-bc6e-4b51-aac8-9cc216dd47c5/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "72789d67-92e8-4244-b8d1-c9f724d4273a",
@@ -2454,7 +3083,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/72789d67-92e8-4244-b8d1-c9f724d4273a/3598a6b1-5604-4a2f-8c6b-47ffcbf169a6/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Latino_Hispanic"
   },
   {
     "id": "63609417-b72a-4b2f-94e4-4100e7e165b8",
@@ -2481,7 +3117,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/63609417-b72a-4b2f-94e4-4100e7e165b8/086b3921-9472-47d4-9b53-6d5b584b1155/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "5a1c035f-250b-4351-9cbf-f0cfe4fa5d0f",
@@ -2508,7 +3151,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/5a1c035f-250b-4351-9cbf-f0cfe4fa5d0f/58bb52ef-1f30-41dc-8f1b-50a660f4fce6/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "60259245-e95f-45e4-9c69-1102734ed069",
@@ -2535,7 +3185,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/60259245-e95f-45e4-9c69-1102734ed069/faa55313-b8cc-4a7e-944b-cc680e240838/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "8109258f-7980-46ae-b355-87fde19c32c9",
@@ -2562,7 +3219,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/8109258f-7980-46ae-b355-87fde19c32c9/98aec5bc-925d-4b75-8251-22e00d37fbc9/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา สดใส",
+    "primary_race": "East Asian"
   },
   {
     "id": "950a0566-8798-4884-bba8-db7719e73014",
@@ -2589,7 +3253,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/950a0566-8798-4884-bba8-db7719e73014/6591976a-482c-45d5-9a14-015e25ebdc89/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "e16975e6-b8f5-47b3-9180-d257d0b8e76d",
@@ -2616,7 +3287,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/e16975e6-b8f5-47b3-9180-d257d0b8e76d/2c7c0034-bfbd-4da1-a793-53c1f33ea407/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "8c2dd87a-43f2-4f9d-9ca3-ab1a34d5f510",
@@ -2643,7 +3321,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/8c2dd87a-43f2-4f9d-9ca3-ab1a34d5f510/9507fd89-5ac9-44da-9261-cc14862f2f96/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Latino_Hispanic"
   },
   {
     "id": "efdcc98c-1cb3-499d-81f1-c017ffb64409",
@@ -2670,7 +3355,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/efdcc98c-1cb3-499d-81f1-c017ffb64409/c738b17c-0487-48c2-8783-1d149144111b/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "4c484df6-8e95-4d09-9ca5-b6fbcae06373",
@@ -2697,7 +3389,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/4c484df6-8e95-4d09-9ca5-b6fbcae06373/88eca158-0636-4ca5-8050-e3b72e26f652/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา สปอร์ต",
+    "primary_race": "East Asian"
   },
   {
     "id": "b6eb7151-0bef-4dc8-9be5-4dc9dac39ae1",
@@ -2724,7 +3423,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/b6eb7151-0bef-4dc8-9be5-4dc9dac39ae1/ad3c3a9a-773d-4d89-8067-a57ab4f44393/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "307e7446-3fa5-4e0d-9df4-6ea5aa5ef6f0",
@@ -2751,7 +3457,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/307e7446-3fa5-4e0d-9df4-6ea5aa5ef6f0/09622517-eab8-4f16-9252-e61951bb14bf/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "266f1f93-5344-4764-b6b7-c19596a35ea4",
@@ -2778,7 +3491,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/266f1f93-5344-4764-b6b7-c19596a35ea4/c3d459f3-f35e-471e-aca5-a14460738549/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา คูลๆ",
+    "primary_race": "East Asian"
   },
   {
     "id": "79b25f13-d3f7-42b2-8af2-627e0f334ac8",
@@ -2805,7 +3525,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/79b25f13-d3f7-42b2-8af2-627e0f334ac8/ee783350-49b7-47d9-8e47-d7be94ff3435/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Latino_Hispanic"
   },
   {
     "id": "28c80141-1000-4770-854e-c27312fcc14f",
@@ -2832,7 +3559,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/28c80141-1000-4770-854e-c27312fcc14f/c7b06d2a-4b93-4cf7-a63d-7cd023a67212/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา มินิมอล",
+    "primary_race": "East Asian"
   },
   {
     "id": "47a62523-e9f7-460f-ab1b-e1612a99dc9d",
@@ -2859,7 +3593,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/47a62523-e9f7-460f-ab1b-e1612a99dc9d/0dd01aef-ec07-4fcf-83b7-ecf04abe82fd/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา คาเฟ่",
+    "primary_race": "East Asian"
   },
   {
     "id": "34e2448a-21cf-4fd8-becc-6b745b38abfe",
@@ -2886,7 +3627,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/34e2448a-21cf-4fd8-becc-6b745b38abfe/b218833a-362f-43ea-bd0c-7002e2734b3c/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "cf975d86-71c5-4841-abd0-9b20a43398e9",
@@ -2913,7 +3661,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/cf975d86-71c5-4841-abd0-9b20a43398e9/d6c25ed1-5f03-4335-a4c6-dcd47bbdc389/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "8988c3cd-a409-475f-ac87-e32cf7217b2d",
@@ -2940,7 +3695,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/8988c3cd-a409-475f-ac87-e32cf7217b2d/83e77368-edab-4c21-94af-6df1ffb11ac0/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "d91675a3-cd0d-4b3f-95c3-d2e26c9574d1",
@@ -2967,7 +3729,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d91675a3-cd0d-4b3f-95c3-d2e26c9574d1/3cd7d165-d6e5-44dc-a58d-8e03ad0854ec/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "baf4c6aa-8089-42d6-94a5-7f1db095e782",
@@ -2994,7 +3763,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/baf4c6aa-8089-42d6-94a5-7f1db095e782/e994a0ba-0b7d-4cad-a503-94d475a93b94/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "28875ab4-ba74-4c9d-9aac-d17f6b1f69fe",
@@ -3021,7 +3797,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/28875ab4-ba74-4c9d-9aac-d17f6b1f69fe/8b9c2f1b-bbce-4a16-b15f-fd6077c52af7/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา มินิมอล",
+    "primary_race": "East Asian"
   },
   {
     "id": "b1dd6026-4c36-43a8-9b71-1e3f3b3ae375",
@@ -3048,7 +3831,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/b1dd6026-4c36-43a8-9b71-1e3f3b3ae375/c5c07a2d-318f-49ad-b4be-247c7bdc5b69/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "4babf64d-bd57-43eb-8661-f733ee1f5c0b",
@@ -3075,7 +3865,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/4babf64d-bd57-43eb-8661-f733ee1f5c0b/d248d1d2-039f-4cf7-97bd-6a1412e619cb/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "0956a99d-9670-4dae-a2c8-e4c2b36eef61",
@@ -3102,7 +3899,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/0956a99d-9670-4dae-a2c8-e4c2b36eef61/ac326615-8e91-47ff-b414-06c5920325f5/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "edefd12b-99ed-4922-afaf-6129cd0d55a4",
@@ -3129,7 +3933,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/edefd12b-99ed-4922-afaf-6129cd0d55a4/945b8772-6a41-4b64-973d-c3e6793b8da7/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา สดใส",
+    "primary_race": "East Asian"
   },
   {
     "id": "e6622823-72c1-408f-a762-dd85d3c34244",
@@ -3156,7 +3967,13 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/e6622823-72c1-408f-a762-dd85d3c34244/4c63ba47-af55-461b-8de6-eca0e1053bf0/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตาคมเข้ม",
+      "สไตล์อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มตาคมเข้ม คมเข้ม บุคลิกดี",
+    "primary_race": "Indian"
   },
   {
     "id": "4a0d2dcf-5a23-4942-ac15-686e95816a03",
@@ -3183,7 +4000,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/4a0d2dcf-5a23-4942-ac15-686e95816a03/d18153c7-0c54-4062-9ebb-d35c04610070/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา อบอุ่น",
+    "primary_race": "East Asian"
   },
   {
     "id": "8ac414d9-5f63-4ab2-b36b-a75ee102f0f5",
@@ -3210,7 +4034,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/8ac414d9-5f63-4ab2-b36b-a75ee102f0f5/44850a19-f1a8-4db4-b121-3661f1e2ee8c/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "9ed918e6-8f1b-4279-af4d-72fe3e4e290b",
@@ -3237,7 +4068,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/9ed918e6-8f1b-4279-af4d-72fe3e4e290b/cf944274-0e38-42eb-b8ac-5536d96c5e15/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา คาเฟ่",
+    "primary_race": "East Asian"
   },
   {
     "id": "98e83dae-f6c2-4793-8cf2-554c044deab5",
@@ -3264,7 +4102,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/98e83dae-f6c2-4793-8cf2-554c044deab5/eefc4cb2-8171-4169-b9f6-8a644e3fc928/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "ab7b253c-e16b-4dc1-8e73-3e0d4a821a54",
@@ -3291,7 +4136,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/ab7b253c-e16b-4dc1-8e73-3e0d4a821a54/6095d3db-b3c2-4d15-9379-f0939973124a/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา สายลุย",
+    "primary_race": "East Asian"
   },
   {
     "id": "91d2088c-ac14-47d9-8ad2-6400cd878241",
@@ -3318,7 +4170,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/91d2088c-ac14-47d9-8ad2-6400cd878241/8a5b385b-9ee3-4c4f-9b8b-dc9f9858abe8/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา สดใส",
+    "primary_race": "East Asian"
   },
   {
     "id": "170bd598-5ca1-4dfb-9a11-7bf79acee794",
@@ -3345,7 +4204,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/170bd598-5ca1-4dfb-9a11-7bf79acee794/5751e301-368f-41ff-983c-0e761bd7c334/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "b5b1d166-1d13-4ac3-a9df-3c4cc5274fae",
@@ -3372,7 +4238,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/b5b1d166-1d13-4ac3-a9df-3c4cc5274fae/37741624-27a9-4621-aa92-d014e7bf6341/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "a45ed84a-79d2-4ff7-ac6d-a8cee3728306",
@@ -3399,7 +4272,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a45ed84a-79d2-4ff7-ac6d-a8cee3728306/81557482-1431-4bcf-a17d-f18ea03bb849/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "c70498a9-ffc7-4d21-8261-5f4a0d6c472a",
@@ -3426,7 +4306,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/c70498a9-ffc7-4d21-8261-5f4a0d6c472a/f3ab1840-d89b-4933-a51f-f6e18929df4d/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "3155871c-26f9-49de-a739-d2b6680a6965",
@@ -3453,7 +4340,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/3155871c-26f9-49de-a739-d2b6680a6965/8d90a197-3039-408d-a2de-57fce1db6afc/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "16969cdc-8285-47ad-8cfd-79d32f4da5dd",
@@ -3480,7 +4374,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/16969cdc-8285-47ad-8cfd-79d32f4da5dd/09044d58-edda-4f5e-9664-0b590dc4ff21/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "2a898ab6-607a-458a-83c4-eb0efaeee205",
@@ -3507,7 +4408,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/2a898ab6-607a-458a-83c4-eb0efaeee205/ec0680a8-eb3a-4c90-83a7-6186491f13d4/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "fd098247-f5f1-44db-9d1c-079043d4d916",
@@ -3534,7 +4442,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/fd098247-f5f1-44db-9d1c-079043d4d916/3e1edcd9-0cb3-4ebc-b2d2-a96bc5fb7fb3/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มคมเข้ม",
+      "สปอร์ต",
+      "ลุยๆ"
+    ],
+    "visual_summary": "สไตล์หนุ่มคมเข้ม สปอร์ต คมเข้ม",
+    "primary_race": "Southeast Asian"
   },
   {
     "id": "a1075ba9-1a95-456b-91f5-c494adebd843",
@@ -3561,7 +4476,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a1075ba9-1a95-456b-91f5-c494adebd843/56d4a706-d3b0-446b-a955-f900f59cf711/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "b8ee07b0-5fbf-4b89-853d-2e3643f653be",
@@ -3588,7 +4510,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/b8ee07b0-5fbf-4b89-853d-2e3643f653be/ae1919aa-7f38-4235-b358-d0523142e5fd/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "4156a0db-e609-4c96-8beb-f513943507a6",
@@ -3615,7 +4544,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/4156a0db-e609-4c96-8beb-f513943507a6/41f6f258-2c74-4409-8ae4-11a11b28e214/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา คาเฟ่",
+    "primary_race": "East Asian"
   },
   {
     "id": "abc6260a-3961-4595-a3db-b99e6074aa13",
@@ -3642,7 +4578,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/abc6260a-3961-4595-a3db-b99e6074aa13/cfb9c4bc-8fec-4782-8844-8eb584d5ebac/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา สปอร์ต",
+    "primary_race": "East Asian"
   },
   {
     "id": "ab54a5f4-27a9-4888-8847-86cf430fee36",
@@ -3669,7 +4612,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/ab54a5f4-27a9-4888-8847-86cf430fee36/a497a147-74b4-4c71-9227-7f038f8fbe8b/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "4129ed07-9612-41c9-85dc-091b3620be66",
@@ -3696,7 +4646,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/4129ed07-9612-41c9-85dc-091b3620be66/6e6bad61-98dc-4429-a584-dcbd7a5eec91/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "ce863d78-80c9-43cb-a775-db6e98943fd2",
@@ -3723,7 +4680,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/ce863d78-80c9-43cb-a775-db6e98943fd2/01259509-4281-4268-a77b-78206951f0f5/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "f260bd28-70d5-4cdf-965a-9ec461fb1fe9",
@@ -3750,7 +4714,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f260bd28-70d5-4cdf-965a-9ec461fb1fe9/9cb71a16-19f5-42f0-8b4b-93b34477e97f/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "dafd3d7e-57ee-46ea-9f6e-51cdc78c9aa5",
@@ -3777,7 +4748,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/dafd3d7e-57ee-46ea-9f6e-51cdc78c9aa5/e307fec3-1c21-463b-8363-270383c14b46/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "7ba492bf-1d9a-4891-bdf4-2f8a37990e22",
@@ -3804,7 +4782,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/7ba492bf-1d9a-4891-bdf4-2f8a37990e22/00309ece-ad01-410d-a4a6-485665f456cd/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "cdb7599f-d1d3-4af7-97a9-8f08cf58f406",
@@ -3831,7 +4816,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/cdb7599f-d1d3-4af7-97a9-8f08cf58f406/ff71a911-3a98-4d9c-a7e1-b9d0e5618f33/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "4d01ed52-a9f0-447c-bdac-90ad8cd373c1",
@@ -3858,7 +4850,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/4d01ed52-a9f0-447c-bdac-90ad8cd373c1/ff9bb1db-40cd-4bd5-84d6-c6469bb0d0ce/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "0edb2fde-5eb2-4fb1-a859-aaaaf3966109",
@@ -3885,7 +4884,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/0edb2fde-5eb2-4fb1-a859-aaaaf3966109/3b81c2a1-f746-4988-848f-883102fa8c8a/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "4e5e8cbc-3d60-452d-a6a3-bfc41611bb1a",
@@ -3912,7 +4918,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/4e5e8cbc-3d60-452d-a6a3-bfc41611bb1a/810f7b05-79b6-4d2f-b127-414c05cf3926/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "0606939a-a3a3-406b-a40a-63aaaaf690ad",
@@ -3939,7 +4952,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/0606939a-a3a3-406b-a40a-63aaaaf690ad/a86705bf-2ce3-4f5b-ac3c-72e63d7fcc6b/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "1c464e04-deb9-4d8d-83c9-1a47136f877b",
@@ -3966,7 +4986,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/1c464e04-deb9-4d8d-83c9-1a47136f877b/08158f74-f189-4d2c-a42f-9b308396b8d0/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "4c1285ed-bb5b-4f20-bfa1-5b16f130b06e",
@@ -3993,7 +5020,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/4c1285ed-bb5b-4f20-bfa1-5b16f130b06e/6d4f8add-7a05-40c0-909c-0c7a83b4a752/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา คาเฟ่",
+    "primary_race": "East Asian"
   },
   {
     "id": "49e07bb6-3afa-4d07-96aa-28fa814cb382",
@@ -4020,7 +5054,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/49e07bb6-3afa-4d07-96aa-28fa814cb382/a447f320-38b0-42e5-a261-65e29206728c/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "85455f48-715c-4b01-8de6-de77ed8e316e",
@@ -4047,7 +5088,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/85455f48-715c-4b01-8de6-de77ed8e316e/7f944280-9d07-465c-a5e8-9ee47c6a69a6/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "bf30513b-2f08-4e8c-ab96-be5bf2bcc919",
@@ -4074,7 +5122,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/bf30513b-2f08-4e8c-ab96-be5bf2bcc919/676db95f-a19f-472b-99e9-65968b9bd7eb/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา สดใส",
+    "primary_race": "East Asian"
   },
   {
     "id": "5e38f25b-039b-42e5-9436-70ada16ea189",
@@ -4101,7 +5156,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/5e38f25b-039b-42e5-9436-70ada16ea189/f3332d8d-25be-4988-b375-1bb9ebbc3072/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "d378bd7b-0f57-4850-9016-cc149bfbf64b",
@@ -4128,7 +5190,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d378bd7b-0f57-4850-9016-cc149bfbf64b/dbc89590-d83f-4181-852d-838c7106112b/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "5d3f865d-a059-4e94-ae48-e228d45d93d6",
@@ -4155,7 +5224,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/5d3f865d-a059-4e94-ae48-e228d45d93d6/ae6d3416-8b8d-4c10-b798-8d07c41cddb0/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "9a8cf563-4024-47bf-9bf5-a1d2729cc4b3",
@@ -4182,7 +5258,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/9a8cf563-4024-47bf-9bf5-a1d2729cc4b3/ece38fe6-dad3-496a-b2e3-7abd40a80aaa/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา คาเฟ่",
+    "primary_race": "East Asian"
   },
   {
     "id": "5162b299-aaa1-405f-aa96-9cdcd0765c28",
@@ -4209,7 +5292,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/5162b299-aaa1-405f-aa96-9cdcd0765c28/0ccd6c91-558c-4d54-b7b8-2a4a5dc3ccaf/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "398af094-caac-4c8e-b3c1-84cdc9e10dac",
@@ -4236,7 +5326,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/398af094-caac-4c8e-b3c1-84cdc9e10dac/cc9ebfd4-0496-4005-bf2a-bf6fba0b9e77/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "1758344d-2d52-4cd5-86e2-1ce850036006",
@@ -4263,7 +5360,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/1758344d-2d52-4cd5-86e2-1ce850036006/5b053016-bc8a-401b-9f93-b52e5c4a42cf/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา สดใส",
+    "primary_race": "East Asian"
   },
   {
     "id": "18e664ed-4b54-42cb-80a0-83d1eb6d0fd7",
@@ -4290,7 +5394,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/18e664ed-4b54-42cb-80a0-83d1eb6d0fd7/d2231a6d-94d3-408f-bf60-32ce3b8c596b/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "23b2b63d-6cf0-4d48-8155-adc4bd2bdb08",
@@ -4317,7 +5428,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/23b2b63d-6cf0-4d48-8155-adc4bd2bdb08/07ff45fa-e047-44fc-9698-ccbd8cfbd3d4/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา อบอุ่น",
+    "primary_race": "East Asian"
   },
   {
     "id": "7ae2d0ec-8afa-4c6f-a4a1-ca64b9bc66e4",
@@ -4344,7 +5462,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/7ae2d0ec-8afa-4c6f-a4a1-ca64b9bc66e4/130f6dc0-57bb-4ae7-b89f-cd50417e6915/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "2f20fb91-8069-41dc-86db-afbf44b62c04",
@@ -4371,7 +5496,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/2f20fb91-8069-41dc-86db-afbf44b62c04/b53afeaa-dd0d-434f-b420-7e7801b18a8d/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา คาเฟ่",
+    "primary_race": "East Asian"
   },
   {
     "id": "ba2aceab-363c-4d9a-83b4-f6036ce6361a",
@@ -4398,7 +5530,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/ba2aceab-363c-4d9a-83b4-f6036ce6361a/86578bb5-3dbc-4df1-8ad7-dd2c93fdfb2e/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "37efd26d-d32c-4695-bf11-99fda409b861",
@@ -4425,7 +5564,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/37efd26d-d32c-4695-bf11-99fda409b861/da112756-a30b-4874-9983-29d8fa2bc6ca/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "df0afd8b-19df-4456-872f-fea281562945",
@@ -4452,7 +5598,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/df0afd8b-19df-4456-872f-fea281562945/02c4fd60-e0f9-4929-a406-8162a714faf9/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "ca6cf905-fc5b-4bad-94bb-4ec336f183a2",
@@ -4479,7 +5632,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/ca6cf905-fc5b-4bad-94bb-4ec336f183a2/3e4dc213-4a65-4ad8-9745-07737f0c37e8/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "17c1a892-69d3-4fc2-a83d-a990fe6cffc8",
@@ -4506,7 +5666,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/17c1a892-69d3-4fc2-a83d-a990fe6cffc8/14114fe8-cf5d-40e3-8809-0a982d47a1e5/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "f9328a9d-8476-43a0-9b6d-bf50e8e8c2d8",
@@ -4533,7 +5700,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f9328a9d-8476-43a0-9b6d-bf50e8e8c2d8/b9783a0c-e308-415f-b138-ab4cba709009/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา มินิมอล",
+    "primary_race": "East Asian"
   },
   {
     "id": "5872db63-e6aa-4540-9567-958f4ed41580",
@@ -4560,7 +5734,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/5872db63-e6aa-4540-9567-958f4ed41580/d928473f-ab8d-4db9-a3c8-fe8896d1177d/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "5bd009b1-9785-46a3-9524-cd112d96c28c",
@@ -4587,7 +5768,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/5bd009b1-9785-46a3-9524-cd112d96c28c/a412d5d9-6274-4023-ba46-018d5548dcf7/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "bf8800d8-2204-4d3e-8a6f-319977fe0b1b",
@@ -4614,7 +5802,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/bf8800d8-2204-4d3e-8a6f-319977fe0b1b/febc9bff-ca5f-459b-bd06-0ae2f96e5e24/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "e0fa6cf9-8489-4467-945e-8140b241ec3b",
@@ -4641,7 +5836,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/e0fa6cf9-8489-4467-945e-8140b241ec3b/a733ff76-7329-4413-97a3-2673ca982d27/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "6bb16f2a-bfa2-4313-844e-7fd5a82154f4",
@@ -4668,7 +5870,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/6bb16f2a-bfa2-4313-844e-7fd5a82154f4/84853826-0605-4a9d-b4b3-ae1df6b9598a/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "e0329e5d-ff33-4173-8d53-dc48e27cc855",
@@ -4695,7 +5904,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/e0329e5d-ff33-4173-8d53-dc48e27cc855/a808a00a-166f-420a-9d01-c208cd6b5461/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "18cf1d56-81c1-4ce5-a2f5-5b6d85284639",
@@ -4722,7 +5938,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/18cf1d56-81c1-4ce5-a2f5-5b6d85284639/e999957b-0632-4c3d-b869-69d400634323/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "7ed0fd3c-8086-4889-b583-47423590ab17",
@@ -4749,7 +5972,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/7ed0fd3c-8086-4889-b583-47423590ab17/261ad250-630e-4d02-a350-5b3042e72af1/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "bb2056e4-cd79-4cd6-afc1-000c30d2e703",
@@ -4776,7 +6006,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/bb2056e4-cd79-4cd6-afc1-000c30d2e703/7faa792e-f8e3-4d88-b162-e544ef401a78/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา สปอร์ต",
+    "primary_race": "East Asian"
   },
   {
     "id": "cc666150-1161-4dc4-961a-7f11538f9ee1",
@@ -4803,7 +6040,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/cc666150-1161-4dc4-961a-7f11538f9ee1/d574fefd-2ed1-41cb-a390-3e88561eab56/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Latino_Hispanic"
   },
   {
     "id": "af5c3612-01ec-4224-bfbe-a6912b16ff10",
@@ -4830,7 +6074,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/af5c3612-01ec-4224-bfbe-a6912b16ff10/8c468a7c-3403-45e3-82f3-a19dc41d3590/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "7ffd204c-00ef-4b52-b0fd-f1778004a3c0",
@@ -4857,7 +6108,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/7ffd204c-00ef-4b52-b0fd-f1778004a3c0/038c164d-bedc-43d0-b505-40ae47266c8d/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "d57f78ae-8fb1-4a9d-aa0b-6c2938bf54a2",
@@ -4884,7 +6142,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d57f78ae-8fb1-4a9d-aa0b-6c2938bf54a2/64d46404-327c-4166-9ba0-7309d50812e2/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มตี๋",
+      "โอปป้า",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์หนุ่มตี๋ สะอาดตา อบอุ่น",
+    "primary_race": "East Asian"
   },
   {
     "id": "888f7847-684c-49dc-810c-c5273ab39e1a",
@@ -4911,7 +6176,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/888f7847-684c-49dc-810c-c5273ab39e1a/6d1cac62-34ce-4ddf-bf0d-2118ba59b3d4/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา มินิมอล",
+    "primary_race": "East Asian"
   },
   {
     "id": "19f33e79-bddd-446b-83a3-3f8352f74521",
@@ -4938,7 +6210,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/19f33e79-bddd-446b-83a3-3f8352f74521/2f4b7a69-505b-4a54-b240-ec442a2363ec/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "bae531cd-7f8f-475f-9bbc-26d4e511cbb7",
@@ -4965,7 +6244,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/bae531cd-7f8f-475f-9bbc-26d4e511cbb7/8525201a-36dd-4884-9a3e-d0a68f76245d/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหมวย",
+      "สไตล์เกาหลี",
+      "มินิมอล"
+    ],
+    "visual_summary": "สไตล์สาวหมวย สะอาดตา สปอร์ต",
+    "primary_race": "East Asian"
   },
   {
     "id": "e380170d-0c90-437b-b408-e4d8acd3aafb",
@@ -4992,7 +6278,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/e380170d-0c90-437b-b408-e4d8acd3aafb/3ce4f470-23f6-42a0-a4bb-b3ce16f0fb1f/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มเท่",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์หนุ่มเท่ มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "ad86acc7-5ce2-47d1-a48f-a59582e94e46",
@@ -5019,7 +6312,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/ad86acc7-5ce2-47d1-a48f-a59582e94e46/7be56565-f4e0-47a4-83da-1a56ed7fa063/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "7ebf0e2a-b011-4ee4-b217-c61e4f5ac812",
@@ -5046,7 +6346,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/7ebf0e2a-b011-4ee4-b217-c61e4f5ac812/7b823bc9-dd0d-4585-bf33-6a055be9fa9f/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "bff0de7e-eb4f-4a3f-a299-7bd5ac0ffa3d",
@@ -5073,7 +6380,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/bff0de7e-eb4f-4a3f-a299-7bd5ac0ffa3d/057778a0-166a-41ff-9e61-98d4a2c3e333/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "ffb8f416-b166-4032-a1a8-21dce8425bb2",
@@ -5100,7 +6414,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/ffb8f416-b166-4032-a1a8-21dce8425bb2/1e28b136-afb0-4065-a519-6b7072fc3ad2/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "eeadfd03-53f2-4bd8-bd51-5c3496e52384",
@@ -5127,7 +6448,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/eeadfd03-53f2-4bd8-bd51-5c3496e52384/f2c78ccb-d535-4c04-8b11-fd7557854741/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "1bbef62f-03e5-4f1f-bebb-4978d7e35e8a",
@@ -5154,7 +6482,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/1bbef62f-03e5-4f1f-bebb-4978d7e35e8a/566e53c9-daa6-415c-8330-2b8add631457/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "eb2f5dc6-a2af-4682-801c-c450b95d70a2",
@@ -5181,7 +6516,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/eb2f5dc6-a2af-4682-801c-c450b95d70a2/b96440df-7aa8-4278-a1a2-f3b2155275cc/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวมั่น",
+      "เอกลักษณ์เฉพาะตัว",
+      "สปอร์ต"
+    ],
+    "visual_summary": "สไตล์สาวมั่น มั่นใจ คล่องแคล่ว",
+    "primary_race": "Black"
   },
   {
     "id": "a0a16d88-eda5-443e-b5ee-dbd153ec2180",
@@ -5208,7 +6550,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a0a16d88-eda5-443e-b5ee-dbd153ec2180/521b9aa9-7e07-4b59-83d4-472bbf3fbe46/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "c8ec5021-478e-46ed-8cf5-f48afcf4c510",
@@ -5235,7 +6584,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/c8ec5021-478e-46ed-8cf5-f48afcf4c510/1f57b5b3-3b8b-4235-bb90-a2eefe124e63/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "0bdccf41-e4eb-4966-9701-ddd920300059",
@@ -5262,7 +6618,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/0bdccf41-e4eb-4966-9701-ddd920300059/9b229c02-5f70-4c62-8450-87a662300073/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "d6db935d-00b2-462a-8fc3-aa1234b5dfef",
@@ -5289,7 +6652,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/d6db935d-00b2-462a-8fc3-aa1234b5dfef/cd754560-1683-41f5-814b-07c83d9bbf62/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์สาวฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "48c60a0f-53a0-4ff1-8a97-9294c9e6070f",
@@ -5316,7 +6686,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/48c60a0f-53a0-4ff1-8a97-9294c9e6070f/fde9d1d6-2539-4c39-93b3-0078657dc4d2/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มหน้าคมอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์หนุ่มหน้าคมอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "f1c8777e-d8ed-44c6-900f-b07de1033c76",
@@ -5343,7 +6720,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f1c8777e-d8ed-44c6-900f-b07de1033c76/8879fa70-2688-44db-b55b-ecf9c9e56ec3/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   },
   {
     "id": "35192c6d-8ea4-4eff-bbce-3e72e2d1ae23",
@@ -5370,7 +6754,14 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/35192c6d-8ea4-4eff-bbce-3e72e2d1ae23/edfda71a-6955-4353-8b12-d825786bea30/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "หนุ่มฝรั่ง",
+      "สายฝอ",
+      "อินเตอร์"
+    ],
+    "visual_summary": "สไตล์หนุ่มฝรั่ง สายฝอ สดใส",
+    "primary_race": "White"
   },
   {
     "id": "50046808-baf2-4826-a3ba-efcde7bc0afb",
@@ -5397,6 +6788,13 @@
         "url": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/50046808-baf2-4826-a3ba-efcde7bc0afb/20861452-8844-4894-b68d-407813f58c01/card.jpeg",
         "is_primary": true
       }
-    ]
+    ],
+    "visual_archetypes": [
+      "สาวหน้าอินเตอร์",
+      "ลูกครึ่ง",
+      "สายฝอ"
+    ],
+    "visual_summary": "สไตล์สาวหน้าอินเตอร์ คมชัด น่าค้นหา",
+    "primary_race": "Middle Eastern"
   }
 ]

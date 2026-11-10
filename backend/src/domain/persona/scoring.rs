@@ -38,6 +38,228 @@ pub struct PairScore {
     pub tier: String,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ExplanationEntry {
+    pub label: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct MatchExplanation {
+    pub summary: String,
+    pub score_note: String,
+    pub shared: Vec<ExplanationEntry>,
+    pub you_to_them: Vec<ExplanationEntry>,
+    pub them_to_you: Vec<ExplanationEntry>,
+    pub differences: Vec<ExplanationEntry>,
+    pub unknowns: Vec<ExplanationEntry>,
+    pub birth_chart: Option<ExplanationEntry>,
+}
+
+const SCORE_NOTE: &str = "The score combines both people's stated preferences and evidence found in their profiles. It is a ranking heuristic, not a probability of relationship success.";
+
+fn explanation_label(attribute: &str) -> String {
+    let lower = attribute.trim().to_lowercase();
+    match lower.as_str() {
+        "education" | "university" | "college" | "community" => "Education".into(),
+        "occupation" | "career" | "job" => "Work".into(),
+        "country" | "location" | "city" => "Location".into(),
+        "hobby" => "Interests".into(),
+        "pet_affinity" => "Pets".into(),
+        "exercise" => "Lifestyle".into(),
+        "drinking" => "Lifestyle".into(),
+        "food" => "Food".into(),
+        "travel" => "Travel".into(),
+        "music" => "Music".into(),
+        "age" => "Age".into(),
+        "gender" => "Gender".into(),
+        "mbti" => "Personality".into(),
+        "smoking" => "Lifestyle".into(),
+        _ => attribute.trim().to_string(),
+    }
+}
+
+fn title_case(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+/// Attributes whose stated values are part of the public profile and can be named in
+/// viewer-facing explanations. Anything else stays at category level.
+fn publicly_nameable(attribute: &str) -> bool {
+    matches!(
+        attribute.trim().to_lowercase().as_str(),
+        "education"
+            | "university"
+            | "college"
+            | "community"
+            | "occupation"
+            | "career"
+            | "job"
+            | "country"
+            | "location"
+            | "city"
+            | "age"
+            | "gender"
+            | "mbti"
+    )
+}
+
+/// Deterministic, evidence-only explanation derived from the score components.
+/// Reciprocal direction (`them_to_you`) is summarized at category level so the other
+/// person's private preferences are never exposed; the viewer's own direction may name
+/// values only when the attribute is part of the public profile.
+pub fn build_match_explanation(
+    score: &PairScore,
+    has_reverse: bool,
+    shared: &[serde_json::Value],
+) -> MatchExplanation {
+    const MAX_ENTRIES: usize = 4;
+    let mut you_to_them = Vec::new();
+    let mut them_to_you = Vec::new();
+    let mut differences = Vec::new();
+    let mut unknowns = Vec::new();
+    let mut seen_unknown = std::collections::HashSet::new();
+
+    let positive: Vec<&ScoreComponent> = score
+        .components
+        .iter()
+        .filter(|c| c.score > 0.0 && matches!(c.status.as_str(), "matched" | "related"))
+        .collect();
+
+    for c in &positive {
+        let label = explanation_label(&c.attribute);
+        match c.direction.as_str() {
+            "you_to_them" => {
+                let text = match (c.actual.as_deref(), publicly_nameable(&c.attribute)) {
+                    (Some(actual), true) if !actual.trim().is_empty() => format!(
+                        "You're looking for {} in {} — their profile shows {}.",
+                        c.desired.trim(),
+                        label.to_lowercase(),
+                        actual.trim()
+                    ),
+                    _ => format!(
+                        "You're looking for {} — their profile points the same way.",
+                        label.to_lowercase()
+                    ),
+                };
+                you_to_them.push(ExplanationEntry { label, text });
+            }
+            "them_to_you" => {
+                them_to_you.push(ExplanationEntry {
+                    label: label.clone(),
+                    text: format!("You match what they're looking for in {}.", label.to_lowercase()),
+                });
+            }
+            _ => {}
+        }
+        if you_to_them.len() + them_to_you.len() >= MAX_ENTRIES * 2 {
+            break;
+        }
+    }
+    you_to_them.truncate(MAX_ENTRIES);
+    them_to_you.truncate(MAX_ENTRIES);
+
+    for c in score
+        .components
+        .iter()
+        .filter(|c| c.direction == "you_to_them" && c.status == "conflicting")
+        .take(3)
+    {
+        let label = explanation_label(&c.attribute);
+        differences.push(ExplanationEntry {
+            label: label.clone(),
+            text: format!(
+                "They differ from what you're looking for in {}.",
+                label.to_lowercase()
+            ),
+        });
+    }
+
+    for c in score
+        .components
+        .iter()
+        .filter(|c| c.status == "missing")
+    {
+        let label = explanation_label(&c.attribute);
+        if seen_unknown.insert(label.clone()) {
+            unknowns.push(ExplanationEntry {
+                label: label.clone(),
+                text: format!("No information yet about {}.", label.to_lowercase()),
+            });
+            if unknowns.len() >= MAX_ENTRIES {
+                break;
+            }
+        }
+    }
+    if !has_reverse {
+        unknowns.push(ExplanationEntry {
+            label: "Their preferences".into(),
+            text: "They haven't shared their own preferences yet, so reciprocal fit is unknown."
+                .into(),
+        });
+    }
+
+    let shared_entries: Vec<ExplanationEntry> = shared
+        .iter()
+        .filter_map(|item| {
+            let kind = item.get("kind")?.as_str()?;
+            let attribute = item.get("attribute").and_then(|v| v.as_str()).unwrap_or(kind);
+            let value = item.get("value")?.as_str()?;
+            let label = match kind {
+                "education" => "Education".into(),
+                "occupation" => "Work".into(),
+                "country" => "Location".into(),
+                "trait" => explanation_label(attribute),
+                "interest" => "Interests".into(),
+                "mbti" => "Personality".into(),
+                _ => title_case(kind),
+            };
+            Some(ExplanationEntry {
+                label,
+                text: format!("You both mention {}.", value.trim()),
+            })
+        })
+        .take(MAX_ENTRIES)
+        .collect();
+
+    let total_positive = you_to_them.len() + them_to_you.len();
+    let summary = if total_positive == 0 && shared_entries.is_empty() {
+        "Not enough shared evidence to explain this pairing yet — the score reflects only what both of you have stated.".into()
+    } else if shared_entries.is_empty() {
+        format!(
+            "Evidence-backed overlap in {} area{} you both care about.",
+            total_positive,
+            if total_positive == 1 { "" } else { "s" }
+        )
+    } else {
+        let top = shared_entries
+            .first()
+            .map(|e| e.label.clone())
+            .unwrap_or_default();
+        format!(
+            "You two have {} shared point{} of overlap, starting with {}.",
+            shared_entries.len(),
+            if shared_entries.len() == 1 { "" } else { "s" },
+            top
+        )
+    };
+
+    MatchExplanation {
+        summary,
+        score_note: SCORE_NOTE.into(),
+        shared: shared_entries,
+        you_to_them,
+        them_to_you,
+        differences,
+        unknowns,
+        birth_chart: None,
+    }
+}
+
 #[derive(Clone)]
 struct Actual {
     value: String,

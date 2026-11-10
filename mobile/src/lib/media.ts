@@ -1,6 +1,22 @@
 import {api, getToken, mediaUrl} from './api';
 export type Photo = {id: string; position: number; status?: 'pending' | 'processing' | 'ready'; urls: {thumb?: string; card?: string; hero?: string}};
-export type PhotoList = {assets: Photo[]; used_slots: number; max_photos: number};
+export type VisualProfileSummary = {
+  dominant_archetype: string;
+  archetypes: string[];
+  vibes: string[];
+  primary_race: string;
+  average_confidence: number;
+  photo_count: number;
+  aesthetic_style: string;
+  summary_th: string;
+};
+
+export type PhotoList = {
+  assets: Photo[];
+  used_slots: number;
+  max_photos: number;
+  visual_profile?: VisualProfileSummary;
+};
 export type Upload = {asset_id: string; url: string; method: string; headers: Record<string, string>};
 
 export function uploadBytes(upload: Upload, body: Blob | {uri: string; type: string; name: string}, progress: (value: number) => void): Promise<void> {

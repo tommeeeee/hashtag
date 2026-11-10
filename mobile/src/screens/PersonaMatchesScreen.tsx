@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -12,9 +12,9 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {PersonaMatchCard} from '../components/PersonaMatchCard';
-import {api, Interest} from '../lib/api';
-import {recordInterest, useRealtime} from '../lib/realtime';
+import { PersonaMatchCard } from '../components/PersonaMatchCard';
+import { api, Interest } from '../lib/api';
+import { recordInterest, useRealtime } from '../lib/realtime';
 import {
   errorText,
   isMissingPersona,
@@ -23,9 +23,9 @@ import {
   personaApi,
   percentage,
 } from '../lib/persona';
-import {colors, fontFamilies, ui} from '../lib/theme';
+import { colors, fontFamilies, ui } from '../lib/theme';
 
-type Props = {userId: string; onEdit: () => void};
+type Props = { userId: string; onEdit: () => void };
 
 const VISIBLE_DECK_SIZE = 5;
 
@@ -45,8 +45,8 @@ type SwapRecord = {
   replacementId?: string;
 };
 
-export default function PersonaMatchesScreen({userId, onEdit}: Props) {
-  const {width} = useWindowDimensions();
+export default function PersonaMatchesScreen({ userId, onEdit }: Props) {
+  const { width } = useWindowDimensions();
   const isWideWeb = width >= 820;
   const isCompactMobile = width < 440;
 
@@ -66,8 +66,8 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
     if (!loading && !searching) return;
     loadingProgress.setValue(0);
     const animation = Animated.loop(Animated.sequence([
-      Animated.timing(loadingProgress, {toValue: 1, duration: 1100, useNativeDriver: false}),
-      Animated.timing(loadingProgress, {toValue: 0, duration: 1100, useNativeDriver: false}),
+      Animated.timing(loadingProgress, { toValue: 1, duration: 1100, useNativeDriver: false }),
+      Animated.timing(loadingProgress, { toValue: 0, duration: 1100, useNativeDriver: false }),
     ]));
     animation.start();
     return () => animation.stop();
@@ -78,7 +78,9 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
   const [reserveQueueIds, setReserveQueueIds] = useState<string[]>([]);
   const [swapHistory, setSwapHistory] = useState<SwapRecord[]>([]);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
-  const [deckMode, setDeckMode] = useState<'deck' | 'focus'>('focus');
+  const [deckMode, setDeckMode] = useState<'deck' | 'focus'>('deck');
+  const [undoToast, setUndoToast] = useState<{ name: string } | null>(null);
+  const undoTimerRef = useRef<any>(null);
   const [showAlso, setShowAlso] = useState(false);
   const [alsoFocusIndex, setAlsoFocusIndex] = useState(0);
 
@@ -93,7 +95,7 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
   const [interestStatusById, setInterestStatusById] = useState<Record<string, string>>({});
   const [cardErrorById, setCardErrorById] = useState<Record<string, string>>({});
 
-  const {interests: liveInterests} = useRealtime();
+  const { interests: liveInterests } = useRealtime();
   useEffect(() => {
     const statuses: Record<string, string> = {};
     for (const interest of liveInterests) {
@@ -136,7 +138,7 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
         if (!active) return;
         setPartnerPrompt(saved.partner_prompt || '');
       })
-      .catch(() => {});
+      .catch(() => { });
 
     personaApi
       .matches()
@@ -231,47 +233,56 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
 
   // Toggle card detail expansion when user taps a card
   const handleToggleExpand = useCallback((id: string) => {
-    setExpandedById(prev => ({...prev, [id]: !prev[id]}));
+    setExpandedById(prev => ({ ...prev, [id]: !prev[id] }));
   }, []);
 
   // Select one of the 5 cards from the quick-selector strip and open its details
   const handleSelectSlot = useCallback((id: string) => {
     setSelectedCardId(id);
-    setExpandedById(prev => ({...prev, [id]: true}));
+    setExpandedById(prev => ({ ...prev, [id]: true }));
   }, []);
 
-  // Swap out a card from the active 5-card deck and pull the next candidate from the queue
+  // Swap out / pass a card from the active 5-card deck without instantly refilling until user requests more
   const handleSwapPrimary = useCallback(
     (swappedOutId: string) => {
       const slotIndex = activeDeckIds.indexOf(swappedOutId);
       if (slotIndex === -1) return;
 
-      const nextReplacementId = reserveQueueIds[0];
       const nextActive = [...activeDeckIds];
-
-      if (nextReplacementId) {
-        nextActive[slotIndex] = nextReplacementId;
-        setReserveQueueIds(prev => prev.slice(1));
-        setSelectedCardId(nextReplacementId);
-      } else {
-        nextActive.splice(slotIndex, 1);
-        const fallback =
-          nextActive[Math.min(slotIndex, nextActive.length - 1)] || null;
-        setSelectedCardId(fallback);
-      }
-
+      nextActive.splice(slotIndex, 1);
+      const fallback =
+        nextActive[Math.min(slotIndex, nextActive.length - 1)] || null;
+      setSelectedCardId(fallback);
       setActiveDeckIds(nextActive);
+
       setSwapHistory(prev => [
         ...prev,
-        {slotIndex, swappedOutId, replacementId: nextReplacementId},
+        { slotIndex, swappedOutId },
       ]);
+      const match = matchById.get(swappedOutId);
+      const name = match?.profile.display_name || 'Candidate';
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      setUndoToast({ name });
+      undoTimerRef.current = setTimeout(() => {
+        setUndoToast(null);
+      }, 5000);
     },
-    [activeDeckIds, reserveQueueIds]
+    [activeDeckIds, matchById]
   );
+
+  const handleDrawNext = useCallback(() => {
+    if (!reserveQueueIds.length) return;
+    const nextId = reserveQueueIds[0];
+    setReserveQueueIds(prev => prev.slice(1));
+    setActiveDeckIds(prev => [...prev, nextId]);
+    setSelectedCardId(nextId);
+  }, [reserveQueueIds]);
 
   // Undo the most recent Swap action
   const handleUndoSwap = useCallback(() => {
     if (!swapHistory.length) return;
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoToast(null);
     const last = swapHistory[swapHistory.length - 1];
     setSwapHistory(prev => prev.slice(0, -1));
 
@@ -316,31 +327,31 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
 
   // Send Notice (Interest) to a candidate
   const handleNotice = useCallback(async (candidateId: string) => {
-    setSendingById(prev => ({...prev, [candidateId]: true}));
-    setCardErrorById(prev => ({...prev, [candidateId]: ''}));
+    setSendingById(prev => ({ ...prev, [candidateId]: true }));
+    setCardErrorById(prev => ({ ...prev, [candidateId]: '' }));
     try {
-      const interest = await api<Interest>('/v1/interests', 'POST', {recipient_id: candidateId});
+      const interest = await api<Interest>('/v1/interests', 'POST', { recipient_id: candidateId });
       if (interest.status === 'rejected') throw new Error('This interest was already declined.');
       if (interest.status === 'pending' && interest.sender_id !== userId) throw new Error('They already noticed you. Please respond in Connections.');
       recordInterest(interest);
-      setInterestStatusById(prev => ({...prev, [candidateId]: interest.status}));
-      setNoticedById(prev => ({...prev, [candidateId]: true}));
+      setInterestStatusById(prev => ({ ...prev, [candidateId]: interest.status }));
+      setNoticedById(prev => ({ ...prev, [candidateId]: true }));
       return true;
     } catch (e) {
-      setCardErrorById(prev => ({...prev, [candidateId]: errorText(e)}));
+      setCardErrorById(prev => ({ ...prev, [candidateId]: errorText(e) }));
       return false;
     } finally {
-      setSendingById(prev => ({...prev, [candidateId]: false}));
+      setSendingById(prev => ({ ...prev, [candidateId]: false }));
     }
   }, [userId]);
 
   return (
     <View style={s.wrap}>
-      <Modal visible={loading || searching} animationType="fade" onRequestClose={() => {}}>
+      <Modal visible={loading || searching} animationType="fade" onRequestClose={() => { }}>
         <SafeAreaView style={s.loadingPage} accessibilityViewIsModal testID="matching-loading-screen">
           <View style={s.loadingBrand}>
             <View style={s.loadingBrandHeart}><Text style={s.loadingBrandHeartText}>♥</Text></View>
-            <Text style={s.loadingBrandName}>hastag<Text style={{color: colors.coralText}}>#</Text></Text>
+            <Text style={s.loadingBrandName}>hastag<Text style={{ color: colors.coralText }}>#</Text></Text>
           </View>
           <View style={s.loadingCenter}>
             <View style={s.loadingHeart}><Text style={s.loadingHeartText}>♥</Text></View>
@@ -348,7 +359,7 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
             <Text accessibilityLiveRegion="polite" style={s.loadingPageTitle}>Finding someone{'\n'}who feels right.</Text>
             {!!(searching ? pendingSearchPrompt : partnerPrompt) && <Text numberOfLines={2} style={s.loadingPageQuery}>Looking for “{searching ? pendingSearchPrompt : partnerPrompt}”</Text>}
             <View accessibilityRole="progressbar" accessibilityLabel="Finding people who relate" style={s.loadingTrack}>
-              <Animated.View style={[s.loadingLine, {transform: [{translateX: loadingProgress.interpolate({inputRange: [0, 1], outputRange: [0, 62]})}]}]} />
+              <Animated.View style={[s.loadingLine, { transform: [{ translateX: loadingProgress.interpolate({ inputRange: [0, 1], outputRange: [0, 62] }) }] }]} />
             </View>
           </View>
         </SafeAreaView>
@@ -365,105 +376,105 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
         </View>
       )}
       {(!response || searchEditorOpen) && <>
-      {/* Screen Header (Luma Screenshot 1 Style) */}
-      <View style={s.header}>
-        <View style={s.headerText}>
-          <Text style={s.eyebrow}>✦ MATCH DIFFERENTLY · PROMPT 2</Text>
-          <Text style={s.heading}>Now, tell us who you’re looking for.</Text>
-          <Text style={ui.subtitle}>
-            Skip the endless swiping. Describe the person, feeling, or connection you’d love to find, then inspect your top 5 matched cards.
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Edit your stories"
-          style={s.secondary}
-          onPress={onEdit}
-        >
-          <Text style={s.secondaryText}>Edit your stories 👤</Text>
-        </Pressable>
-      </View>
-
-      {/* Conversational Search Box (Luma Screenshot 1 Card + Pills) */}
-      <View style={[ui.card, s.chatCard]}>
-        <View style={s.chatHeaderRow}>
-          <Text style={s.chatEyebrow}>I’M LOOKING FOR...</Text>
-          <Text style={s.chatSubtitle}>
-            Tell the AI who you want to meet — your saved identity stays unchanged.
-          </Text>
-        </View>
-
-        {!!partnerPrompt && (
-          <View style={s.currentCriteriaBox}>
-            <Text style={s.currentCriteriaLabel}>CURRENTLY LOOKING FOR</Text>
-            <Text style={s.currentCriteriaText} numberOfLines={2}>
-              “{partnerPrompt}”
+        {/* Screen Header (Luma Screenshot 1 Style) */}
+        <View style={s.header}>
+          <View style={s.headerText}>
+            <Text style={s.eyebrow}>✦ MATCH DIFFERENTLY · PROMPT 2</Text>
+            <Text style={s.heading}>Now, tell us who you’re looking for.</Text>
+            <Text style={ui.subtitle}>
+              Skip the endless swiping. Describe the person, feeling, or connection you’d love to find, then inspect your top 5 matched cards.
             </Text>
           </View>
-        )}
-
-        {/* Story-style Input with Counter & Circular Submit */}
-        <TextInput
-          accessibilityLabel="Conversational partner search"
-          testID="conversational-partner-input"
-          style={[ui.input, s.chatInput]}
-          multiline
-          textAlignVertical="top"
-          maxLength={1000}
-          placeholder="A slow-burn romance, someone who loves bookstores, cafés, or weekend hikes…"
-          placeholderTextColor={colors.muted}
-          value={conversationalInput}
-          onChangeText={setConversationalInput}
-          editable={!searching}
-        />
-        <View style={s.searchFooterRow}>
-          <Text style={s.searchCounter}>{conversationalInput.length}/1,000</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Send search refinement"
-            disabled={searching || !conversationalInput.trim()}
-            style={[
-              s.searchSubmitCircle,
-              (searching || !conversationalInput.trim()) && s.disabled,
-            ]}
-            onPress={() => void handleConversationalRefine()}
+            accessibilityLabel="Edit your stories"
+            style={s.secondary}
+            onPress={onEdit}
           >
-            {searching ? (
-              <ActivityIndicator color={colors.white} />
-            ) : (
-              <Text style={s.searchSubmitArrow}>→</Text>
-            )}
+            <Text style={s.secondaryText}>Edit your stories 👤</Text>
           </Pressable>
         </View>
 
-        <Text style={s.dreamyCaption}>
-          Be as specific or dreamy as you like. We’ll handle the rest.
-        </Text>
-      </View>
+        {/* Conversational Search Box (Luma Screenshot 1 Card + Pills) */}
+        <View style={[ui.card, s.chatCard]}>
+          <View style={s.chatHeaderRow}>
+            <Text style={s.chatEyebrow}>I’M LOOKING FOR...</Text>
+            <Text style={s.chatSubtitle}>
+              Tell the AI who you want to meet — your saved identity stays unchanged.
+            </Text>
+          </View>
 
-      {/* AI probing prompt chips below the card */}
-      <View style={s.probingWrap}>
-        {probingSuggestions.map(suggestion => (
-          <Pressable
-            key={suggestion}
-            accessibilityRole="button"
-            accessibilityLabel={suggestion}
-            disabled={searching}
-            style={s.probingChip}
-            onPress={() => {
-              setConversationalInput(prev =>
-                prev ? `${prev} ${suggestion}` : suggestion
-              );
-            }}
-          >
-            <Text style={s.probingChipText}>{suggestion}</Text>
-          </Pressable>
-        ))}
-      </View>
+          {!!partnerPrompt && (
+            <View style={s.currentCriteriaBox}>
+              <Text style={s.currentCriteriaLabel}>CURRENTLY LOOKING FOR</Text>
+              <Text style={s.currentCriteriaText} numberOfLines={2}>
+                “{partnerPrompt}”
+              </Text>
+            </View>
+          )}
 
-      {!!response && <Pressable accessibilityRole="button" accessibilityLabel="Close search editor" style={s.secondary} onPress={() => setSearchEditorOpen(false)}>
-        <Text style={s.secondaryText}>Back to introductions</Text>
-      </Pressable>}
+          {/* Story-style Input with Counter & Circular Submit */}
+          <TextInput
+            accessibilityLabel="Conversational partner search"
+            testID="conversational-partner-input"
+            style={[ui.input, s.chatInput]}
+            multiline
+            textAlignVertical="top"
+            maxLength={1000}
+            placeholder="A slow-burn romance, someone who loves bookstores, cafés, or weekend hikes…"
+            placeholderTextColor={colors.muted}
+            value={conversationalInput}
+            onChangeText={setConversationalInput}
+            editable={!searching}
+          />
+          <View style={s.searchFooterRow}>
+            <Text style={s.searchCounter}>{conversationalInput.length}/1,000</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send search refinement"
+              disabled={searching || !conversationalInput.trim()}
+              style={[
+                s.searchSubmitCircle,
+                (searching || !conversationalInput.trim()) && s.disabled,
+              ]}
+              onPress={() => void handleConversationalRefine()}
+            >
+              {searching ? (
+                <ActivityIndicator color={colors.white} />
+              ) : (
+                <Text style={s.searchSubmitArrow}>→</Text>
+              )}
+            </Pressable>
+          </View>
+
+          <Text style={s.dreamyCaption}>
+            Be as specific or dreamy as you like. We’ll handle the rest.
+          </Text>
+        </View>
+
+        {/* AI probing prompt chips below the card */}
+        <View style={s.probingWrap}>
+          {probingSuggestions.map(suggestion => (
+            <Pressable
+              key={suggestion}
+              accessibilityRole="button"
+              accessibilityLabel={suggestion}
+              disabled={searching}
+              style={s.probingChip}
+              onPress={() => {
+                setConversationalInput(prev =>
+                  prev ? `${prev} ${suggestion}` : suggestion
+                );
+              }}
+            >
+              <Text style={s.probingChipText}>{suggestion}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {!!response && <Pressable accessibilityRole="button" accessibilityLabel="Close search editor" style={s.secondary} onPress={() => setSearchEditorOpen(false)}>
+          <Text style={s.secondaryText}>Back to introductions</Text>
+        </Pressable>}
       </>}
       {/* Error View */}
       {!!error && (
@@ -517,6 +528,17 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
                   {reserveQueueIds.length > 0 ? `${reserveQueueIds.length} more people in your queue` : 'Take your time. One introduction at a time.'}
                 </Text>
                 <View style={s.deckToolbarActions}>
+                  {reserveQueueIds.length > 0 && (
+                    <Pressable
+                      testID="draw-next-btn"
+                      accessibilityRole="button"
+                      accessibilityLabel="ดูคนถัดไป"
+                      style={s.toolbarChipHighlight}
+                      onPress={handleDrawNext}
+                    >
+                      <Text style={s.toolbarChipHighlightText}>+ ดูคนถัดไป ({reserveQueueIds.length})</Text>
+                    </Pressable>
+                  )}
                   {swapHistory.length > 0 && (
                     <Pressable
                       testID="undo-swap-btn"
@@ -538,46 +560,6 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
                     >
                       <Text style={s.toolbarChipText}>↻ Reset 5</Text>
                     </Pressable>
-                  )}
-                  {activePrimaryMatches.length > 1 && (
-                    <View style={s.viewToggleGroup}>
-                      <Pressable
-                        testID="deck-mode-all"
-                        accessibilityRole="button"
-                        accessibilityLabel="Show 5 cards deck"
-                        style={[
-                          s.viewToggleBtn,
-                          deckMode === 'deck' && s.viewToggleBtnActive,
-                        ]}
-                        onPress={() => setDeckMode('deck')}
-                      >
-                        <Text
-                          style={[
-                            s.viewToggleText,
-                            deckMode === 'deck' && s.viewToggleTextActive,
-                          ]}
-                        >
-                          Card grid
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        testID="deck-mode-focus"
-                        accessibilityRole="button"
-                        accessibilityLabel="Focus single card"
-                        style={[
-                          s.viewToggleBtn,
-                        ]}
-                        onPress={() => setDeckMode('focus')}
-                      >
-                        <Text
-                          style={[
-                            s.viewToggleText,
-                          ]}
-                        >
-                          One at a time
-                        </Text>
-                      </Pressable>
-                    </View>
                   )}
                 </View>
               </View>
@@ -663,8 +645,8 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
                               {noticed
                                 ? '✦ Noticed'
                                 : m.profile.occupation ||
-                                  m.profile.country ||
-                                  'Tap to inspect'}
+                                m.profile.country ||
+                                'Tap to inspect'}
                             </Text>
                           </View>
                         </View>
@@ -709,70 +691,25 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
             </View>
           )}
 
-          {/* Primary Active Cards: Either 5-Card Deck (Responsive Grid/Stack) or 1-by-1 Focus */}
-          {deckMode === 'focus' && focusedMatch ? (
-            <View>
-              <View style={s.focusNavRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Previous card in deck"
-                  disabled={focusedSlotIndex <= 0}
-                  style={[s.focusNavBtn, focusedSlotIndex <= 0 && s.disabled]}
-                  onPress={() => {
-                    const prev = activePrimaryMatches[focusedSlotIndex - 1];
-                    if (prev) setSelectedCardId(prev.profile.id);
-                  }}
-                >
-                  <Text style={s.focusNavText}>← Prev Card</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel="Switch to card grid" onPress={() => setDeckMode('deck')}>
-                  <Text style={s.focusNavIndicator}>{focusedSlotIndex + 1} / {activePrimaryMatches.length} · Grid ⊞</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Next card in deck"
-                  disabled={focusedSlotIndex >= activePrimaryMatches.length - 1}
-                  style={[
-                    s.focusNavBtn,
-                    focusedSlotIndex >= activePrimaryMatches.length - 1 && s.disabled,
-                  ]}
-                  onPress={() => {
-                    const next = activePrimaryMatches[focusedSlotIndex + 1];
-                    if (next) setSelectedCardId(next.profile.id);
-                  }}
-                >
-                  <Text style={s.focusNavText}>Next Card →</Text>
+          {/* Primary Active Cards: Show all 5 candidates simultaneously */}
+          {activePrimaryMatches.length === 0 ? (
+            <View style={s.emptyDeckCard}>
+              <Text style={s.emptyDeckTitle}>คุณดูคนในชุดนี้ครบแล้ว</Text>
+              <Text style={s.emptyDeckSubtitle}>
+                {reserveQueueIds.length > 0
+                  ? `ยังมีอีก ${reserveQueueIds.length} คนในคิวที่พร้อมแนะนำต่อ`
+                  : 'สามารถรีเซ็ตเพื่อดู 5 คนเดิมใหม่ หรือแก้ไขสเปกเพื่อหาคนใหม่ๆ'}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, justifyContent: 'center' }}>
+                {reserveQueueIds.length > 0 && (
+                  <Pressable style={s.drawNextBtnLarge} onPress={handleDrawNext}>
+                    <Text style={s.drawNextBtnText}>+ ดูคนถัดไป ({reserveQueueIds.length})</Text>
+                  </Pressable>
+                )}
+                <Pressable style={s.resetDeckBtnLarge} onPress={handleResetDeck}>
+                  <Text style={s.resetDeckBtnText}>↻ ดู 5 คนแรกใหม่</Text>
                 </Pressable>
               </View>
-
-              <PersonaMatchCard
-                key={focusedMatch.profile.id}
-                match={focusedMatch}
-                slotIndex={focusedSlotIndex}
-                totalSlots={activePrimaryMatches.length}
-                isSelected={true}
-                isExpanded={Boolean(expandedById[focusedMatch.profile.id])}
-                isSending={Boolean(sendingById[focusedMatch.profile.id])}
-                isNoticed={Boolean(noticedById[focusedMatch.profile.id])}
-                interestStatus={interestStatusById[focusedMatch.profile.id]}
-                error={cardErrorById[focusedMatch.profile.id]}
-                reserveCount={reserveQueueIds.length}
-                compactWidth={isCompactMobile}
-                onSelectCard={() => setSelectedCardId(focusedMatch.profile.id)}
-                onToggleExpand={() => handleToggleExpand(focusedMatch.profile.id)}
-                onNotice={() => handleNotice(focusedMatch.profile.id)}
-                onInterestComplete={() => {
-                  const candidates = [...activePrimaryMatches.slice(focusedSlotIndex + 1), ...activePrimaryMatches.slice(0, focusedSlotIndex)];
-                  const next = candidates.find(candidate => !noticedById[candidate.profile.id]);
-                  if (!next) return false;
-                  setSelectedCardId(next.profile.id);
-                  return true;
-                }}
-                onSwap={() => handleSwapPrimary(focusedMatch.profile.id)}
-              />
-              {swapHistory.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Undo last swap" style={s.secondary} onPress={handleUndoSwap}>
-                <Text style={s.secondaryText}>↶ Undo pass</Text>
-              </Pressable>}
             </View>
           ) : (
             <View style={[s.cardsDeckContainer, isWideWeb && s.cardsDeckGridWeb]}>
@@ -895,45 +832,45 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
             </View>
           )}
 
-      {/* Matching Score Explanation Method Card */}
-      {!!response && (
-        <View style={s.methodCard}>
-          {showMethod && <><Text style={s.methodTitle}>
-            {response.score_label || 'Two-way alignment score (RECON Reciprocal)'}
-          </Text>
-          <Text style={s.methodText}>
-            We measure alignment between the nodes both people described — not the probability of a relationship succeeding.
-          </Text></>}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="How matching scores work"
-            accessibilityState={{expanded: showMethod}}
-            style={s.methodToggle}
-            onPress={() => setShowMethod(value => !value)}
-          >
-            <Text style={s.methodLink}>
-              {showMethod ? 'Hide scoring method −' : 'How scoring and thresholds work +'}
-            </Text>
-          </Pressable>
-          {showMethod && (
-            <View style={s.methodDetails}>
-              <Text style={s.methodText}>
-                • Strong alignment: from {response.thresholds.primary}%
+          {/* Matching Score Explanation Method Card */}
+          {!!response && (
+            <View style={s.methodCard}>
+              {showMethod && <><Text style={s.methodTitle}>
+                {response.score_label || 'Two-way alignment score (RECON Reciprocal)'}
               </Text>
-              <Text style={s.methodText}>
-                • You might also like: from {response.thresholds.also_like}% up to below{' '}
-                {response.thresholds.primary}%
-              </Text>
-              <Text style={s.methodText}>
-                • Every hard requirement (Dealbreaker) must pass on both sides. Any conflict lowers the score immediately.
-              </Text>
-              <Text style={s.methodText}>
-                • The overall score considers both directions (Harmonic Mean): how well they match you and how well you match them.
-              </Text>
+                <Text style={s.methodText}>
+                  We measure alignment between the nodes both people described — not the probability of a relationship succeeding.
+                </Text></>}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="How matching scores work"
+                accessibilityState={{ expanded: showMethod }}
+                style={s.methodToggle}
+                onPress={() => setShowMethod(value => !value)}
+              >
+                <Text style={s.methodLink}>
+                  {showMethod ? 'Hide scoring method −' : 'How scoring and thresholds work +'}
+                </Text>
+              </Pressable>
+              {showMethod && (
+                <View style={s.methodDetails}>
+                  <Text style={s.methodText}>
+                    • Strong alignment: from {response.thresholds.primary}%
+                  </Text>
+                  <Text style={s.methodText}>
+                    • You might also like: from {response.thresholds.also_like}% up to below{' '}
+                    {response.thresholds.primary}%
+                  </Text>
+                  <Text style={s.methodText}>
+                    • Every hard requirement (Dealbreaker) must pass on both sides. Any conflict lowers the score immediately.
+                  </Text>
+                  <Text style={s.methodText}>
+                    • The overall score considers both directions (Harmonic Mean): how well they match you and how well you match them.
+                  </Text>
+                </View>
+              )}
             </View>
           )}
-        </View>
-      )}
 
           {/* Footer */}
           <View style={s.footer}>
@@ -954,27 +891,129 @@ export default function PersonaMatchesScreen({userId, onEdit}: Props) {
           </View>
         </>
       )}
+
+      {undoToast && (
+        <View style={s.undoFloatingToast} testID="undo-pass-toast">
+          <Text style={s.undoToastText}>ซ่อน {undoToast.name} แล้ว</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Undo pass" onPress={handleUndoSwap} style={s.undoToastBtn}>
+            <Text style={s.undoToastBtnText}>↶ เลิกทำ (Undo 5s)</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  searchSummary: {flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surfaceWarm, padding: 14, borderRadius: 16, marginBottom: 8},
-  searchSummaryText: {fontSize: 12, color: colors.inkSecondary, marginTop: 5},
-  loadingPage: {flex: 1, backgroundColor: colors.bg},
-  loadingBrand: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 24, paddingTop: 18},
-  loadingBrandHeart: {width: 24, height: 24, borderRadius: 12, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center'},
-  loadingBrandHeartText: {fontSize: 12, color: colors.white},
-  loadingBrandName: {fontFamily: fontFamilies.sans, fontSize: 17, fontWeight: '600', color: colors.ink},
-  loadingCenter: {flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, paddingBottom: 42},
-  loadingHeart: {width: 52, height: 52, borderRadius: 26, backgroundColor: colors.coralTint, alignItems: 'center', justifyContent: 'center', marginBottom: 28},
-  loadingHeartText: {fontSize: 24, color: colors.coral},
-  loadingPageEyebrow: {fontSize: 9, letterSpacing: 2, color: colors.coralText, fontWeight: '600', marginBottom: 22, textAlign: 'center'},
-  loadingPageTitle: {fontFamily: fontFamilies.serif, fontSize: 36, lineHeight: 39, letterSpacing: -1.4, color: colors.ink, fontWeight: '500', textAlign: 'center'},
-  loadingPageQuery: {fontFamily: fontFamilies.sans, fontSize: 11, lineHeight: 17, color: colors.inkSecondary, textAlign: 'center', maxWidth: 340, marginTop: 18},
-  loadingTrack: {width: 96, height: 2, backgroundColor: colors.line, overflow: 'hidden', marginTop: 30},
-  loadingLine: {width: 34, height: 2, backgroundColor: colors.coral},
-  wrap: {width: '100%', maxWidth: 880, alignSelf: 'center'},
+  undoFloatingToast: {
+    position: 'absolute',
+    bottom: 24,
+    left: 20,
+    right: 20,
+    backgroundColor: '#282623',
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 8,
+    zIndex: 999,
+  },
+  undoToastText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  undoToastBtn: {
+    backgroundColor: '#EE806F',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+  },
+  undoToastBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  toolbarChipHighlight: {
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: colors.coralTint,
+    borderWidth: 1,
+    borderColor: colors.coral,
+  },
+  toolbarChipHighlightText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.coralText,
+  },
+  emptyDeckCard: {
+    backgroundColor: colors.surfaceWarm,
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.line,
+    marginVertical: 16,
+  },
+  emptyDeckTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.ink,
+    marginBottom: 6,
+  },
+  emptyDeckSubtitle: {
+    fontSize: 14,
+    color: colors.inkSecondary,
+    textAlign: 'center',
+    maxWidth: 360,
+  },
+  drawNextBtnLarge: {
+    backgroundColor: colors.primary,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+  },
+  drawNextBtnText: {
+    color: colors.white,
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  resetDeckBtnLarge: {
+    backgroundColor: colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+  },
+  resetDeckBtnText: {
+    color: colors.ink,
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  searchSummary: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surfaceWarm, padding: 14, borderRadius: 16, marginBottom: 8 },
+  searchSummaryText: { fontSize: 12, color: colors.inkSecondary, marginTop: 5 },
+  loadingPage: { flex: 1, backgroundColor: colors.bg },
+  loadingBrand: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 24, paddingTop: 18 },
+  loadingBrandHeart: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.coral, alignItems: 'center', justifyContent: 'center' },
+  loadingBrandHeartText: { fontSize: 12, color: colors.white },
+  loadingBrandName: { fontFamily: fontFamilies.sans, fontSize: 17, fontWeight: '600', color: colors.ink },
+  loadingCenter: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, paddingBottom: 42 },
+  loadingHeart: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.coralTint, alignItems: 'center', justifyContent: 'center', marginBottom: 28 },
+  loadingHeartText: { fontSize: 24, color: colors.coral },
+  loadingPageEyebrow: { fontSize: 9, letterSpacing: 2, color: colors.coralText, fontWeight: '600', marginBottom: 22, textAlign: 'center' },
+  loadingPageTitle: { fontFamily: fontFamilies.serif, fontSize: 36, lineHeight: 39, letterSpacing: -1.4, color: colors.ink, fontWeight: '500', textAlign: 'center' },
+  loadingPageQuery: { fontFamily: fontFamilies.sans, fontSize: 11, lineHeight: 17, color: colors.inkSecondary, textAlign: 'center', maxWidth: 340, marginTop: 18 },
+  loadingTrack: { width: 96, height: 2, backgroundColor: colors.line, overflow: 'hidden', marginTop: 30 },
+  loadingLine: { width: 34, height: 2, backgroundColor: colors.coral },
+  wrap: { width: '100%', maxWidth: 880, alignSelf: 'center' },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -983,7 +1022,7 @@ const s = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 10,
   },
-  headerText: {flexShrink: 1, flex: 1, minWidth: 200},
+  headerText: { flexShrink: 1, flex: 1, minWidth: 200 },
   eyebrow: {
     fontSize: 11,
     letterSpacing: 1.8,
@@ -1009,7 +1048,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
   },
-  secondaryText: {fontSize: 12, fontWeight: '600', color: colors.inkSecondary},
+  secondaryText: { fontSize: 12, fontWeight: '600', color: colors.inkSecondary },
 
   // Conversational Search Card (Luma Screenshot 1)
   chatCard: {
@@ -1030,10 +1069,10 @@ const s = StyleSheet.create({
     color: colors.coralText,
     marginBottom: 4,
   },
-  chatIcon: {fontSize: 20},
-  chatTitleCol: {flex: 1},
-  chatTitle: {fontSize: 14, fontWeight: '600', color: colors.ink},
-  chatSubtitle: {fontSize: 13, color: colors.inkSecondary, marginTop: 2},
+  chatIcon: { fontSize: 20 },
+  chatTitleCol: { flex: 1 },
+  chatTitle: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  chatSubtitle: { fontSize: 13, color: colors.inkSecondary, marginTop: 2 },
   currentCriteriaBox: {
     backgroundColor: colors.surfaceWarm,
     padding: 12,
@@ -1069,7 +1108,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
-  probingChipText: {fontSize: 12, fontWeight: '500', color: colors.inkSecondary},
+  probingChipText: { fontSize: 12, fontWeight: '500', color: colors.inkSecondary },
   dreamyCaption: {
     fontSize: 12,
     color: colors.muted,
@@ -1093,7 +1132,7 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: 14,
   },
-  searchCounter: {fontSize: 12, color: colors.muted},
+  searchCounter: { fontSize: 12, color: colors.muted },
   searchSubmitCircle: {
     width: 52,
     height: 52,
@@ -1164,9 +1203,9 @@ const s = StyleSheet.create({
     color: colors.ink,
     marginBottom: 5,
   },
-  methodText: {fontSize: 12, lineHeight: 22, color: colors.inkSecondary},
-  methodToggle: {paddingVertical: 9, alignSelf: 'flex-start'},
-  methodLink: {fontSize: 12, color: colors.coralText, textDecorationLine: 'underline'},
+  methodText: { fontSize: 12, lineHeight: 22, color: colors.inkSecondary },
+  methodToggle: { paddingVertical: 9, alignSelf: 'flex-start' },
+  methodLink: { fontSize: 12, color: colors.coralText, textDecorationLine: 'underline' },
   methodDetails: {
     paddingTop: 7,
     gap: 7,
@@ -1446,7 +1485,7 @@ const s = StyleSheet.create({
     width: '100%',
   },
 
-  emptyTitle: {fontSize: 15, fontWeight: '600', color: colors.ink, marginBottom: 8},
+  emptyTitle: { fontSize: 15, fontWeight: '600', color: colors.ink, marginBottom: 8 },
   allSwappedCard: {
     alignItems: 'center',
     textAlign: 'center',
@@ -1456,12 +1495,12 @@ const s = StyleSheet.create({
     width: '100%',
     maxWidth: 280,
   },
-  alsoHeading: {marginTop: 26, marginBottom: 6},
-  alsoNote: {fontSize: 12, color: colors.muted, lineHeight: 21, marginBottom: 16},
-  alsoEmpty: {backgroundColor: colors.surfaceWarm},
-  disabled: {opacity: 0.5},
+  alsoHeading: { marginTop: 26, marginBottom: 6 },
+  alsoNote: { fontSize: 12, color: colors.muted, lineHeight: 21, marginBottom: 16 },
+  alsoEmpty: { backgroundColor: colors.surfaceWarm },
+  disabled: { opacity: 0.5 },
 
-  footer: {paddingVertical: 10, gap: 14, alignItems: 'center'},
+  footer: { paddingVertical: 10, gap: 14, alignItems: 'center' },
   footnote: {
     fontSize: 10,
     lineHeight: 18,

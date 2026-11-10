@@ -29,6 +29,55 @@ pub(crate) async fn login(
     Ok(Json(login_usecase(&service, input).await?))
 }
 
+pub(crate) fn is_mock_otp_allowed(phone: &str) -> bool {
+    let is_prod = std::env::var("APP_ENV").as_deref() == Ok("production");
+    let demo = std::env::var("DEMO_MODE").as_deref() == Ok("true");
+
+    // In production, mock OTP bypass is NEVER allowed unless DEMO_MODE=true is explicitly set
+    if is_prod && !demo {
+        return false;
+    }
+
+    // Must be in non-production or DEMO_MODE=true AND must match an existing catalog mock user
+    (demo || !is_prod) && crate::mock_users::find_mock_user_by_phone(phone).is_some()
+}
+
+pub(crate) fn should_expose_demo_code(phone: &str) -> bool {
+    let is_prod = std::env::var("APP_ENV").as_deref() == Ok("production");
+    let demo = std::env::var("DEMO_MODE").as_deref() == Ok("true");
+
+    if is_prod && !demo {
+        return false;
+    }
+
+    demo || (!is_prod && crate::mock_users::find_mock_user_by_phone(phone).is_some())
+}
+
+pub(crate) fn is_admin_authorized(headers: &HeaderMap) -> bool {
+    let is_prod = std::env::var("APP_ENV").as_deref() == Ok("production");
+    let configured_key = std::env::var("ADMIN_API_KEY")
+        .ok()
+        .filter(|k| !k.trim().is_empty());
+
+    if let Some(expected_key) = configured_key {
+        let provided_key = headers
+            .get("x-admin-key")
+            .and_then(|v| v.to_str().ok())
+            .or_else(|| {
+                headers
+                    .get("authorization")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|h| h.strip_prefix("Bearer "))
+            });
+        provided_key == Some(expected_key.as_str())
+    } else {
+        // When ADMIN_API_KEY is not set:
+        // In production, forbid all unauthenticated administrative operations.
+        // In development/test, allow for local migrations.
+        !is_prod
+    }
+}
+
 #[derive(Deserialize)]
 pub struct OtpRequestInput {
     pub phone: String,
@@ -43,14 +92,14 @@ pub(crate) async fn otp_request(
     let cooldown_sec: u64 = 60;
     let ttl_sec: u64 = 300;
     let now = Utc::now().timestamp();
-    let demo = std::env::var("DEMO_MODE").as_deref() == Ok("true");
-    let is_mock_phone = phone.starts_with("+66810000");
+    let mock_allowed = is_mock_otp_allowed(&phone);
+    let expose_demo = should_expose_demo_code(&phone);
 
     // Shared atomic OTP port (Redis Lua when configured, in-memory otherwise).
     if let Some(otp) = &service.otp {
         let cooldown = match otp.request_otp(&phone).await {
             Ok(c) => c,
-            Err(DomainError::OtpRateLimited) if is_mock_phone => 0,
+            Err(DomainError::OtpRateLimited) if mock_allowed => 0,
             Err(DomainError::OtpRateLimited) => {
                 return Err(HttpError::App(AppError(
                     ErrorKind::Conflict,
@@ -59,7 +108,7 @@ pub(crate) async fn otp_request(
             }
             Err(other) => return Err(HttpError::App(AppError::from(other))),
         };
-        let body = if demo || is_mock_phone {
+        let body = if expose_demo {
             let mock = otp.last_mock_code(&phone).await;
             json!({
                 "status": "sent",
@@ -78,7 +127,7 @@ pub(crate) async fn otp_request(
     // Store-backed fallback when no OTP port is wired (offline tests).
     let issued_code = {
         let store = service.repository.as_ref();
-        if !demo && !is_mock_phone {
+        if !mock_allowed {
             if let Some(existing) = store.get("otp_cooldown", &phone).await? {
                 let expires_at = existing["expires_at"].as_i64().unwrap_or(0);
                 if expires_at > now {
@@ -151,7 +200,7 @@ pub(crate) async fn otp_request(
         issued_code
     };
 
-    if demo {
+    if expose_demo {
         Ok(Json(json!({
             "status": "sent",
             "cooldown_sec": cooldown_sec,
@@ -185,11 +234,10 @@ pub(crate) async fn otp_verify(
         )));
     }
 
-    let demo = std::env::var("DEMO_MODE").as_deref() == Ok("true");
-    let is_mock_phone = phone.starts_with("+66810000");
+    let mock_allowed = is_mock_otp_allowed(&phone);
 
     // Shared atomic OTP port (single-use, attempt-limited Lua when Redis is configured).
-    let matched = if (demo || is_mock_phone) && code == "123456" {
+    let matched = if mock_allowed && code == "123456" {
         true
     } else if let Some(otp) = &service.otp {
         match otp.verify_otp(&phone, code).await {
@@ -282,17 +330,20 @@ pub(crate) async fn otp_verify(
     }
 
     let store = service.repository.as_ref();
-    let mock_user = crate::mock_users::find_mock_user_by_phone(&phone);
+    let mock_user = if mock_allowed {
+        crate::mock_users::find_mock_user_by_phone(&phone)
+    } else {
+        None
+    };
 
-    // Canonical identity resolution:
-    // 1. If it's a known mock user from the catalog, strictly bind to their canonical seeded UUID
-    //    and self-heal any prior ghost/diverged phone_account records.
-    // 2. Otherwise, check the relational `users` table for an existing user registered with this phone.
-    // 3. Otherwise, check `phone_account` record.
-    // 4. Otherwise, generate a fresh canonical UUID.
+    // Canonical identity resolution with concurrency-safe atomic mapping:
+    // 1. If it's an authorized catalog mock user, strictly bind to their canonical seeded UUID.
+    // 2. Otherwise, check relational `users` table without swallowing DB errors.
+    // 3. Otherwise, check `phone_account` store.
+    // 4. Otherwise, generate a fresh canonical UUID and insert atomically, fetching winner on race.
     let user_id = if let Some(ref m) = mock_user {
         let canonical_id = m.id.clone();
-        let _ = store
+        store
             .put(
                 "phone_account",
                 &phone,
@@ -300,11 +351,11 @@ pub(crate) async fn otp_verify(
                 "",
                 json!({ "id": canonical_id, "phone": phone }),
             )
-            .await;
+            .await?;
         canonical_id
-    } else if let Ok(Some(u)) = store.get_user_by_phone(&phone).await {
+    } else if let Some(u) = store.get_user_by_phone(&phone).await? {
         let uid = u.id.to_string();
-        let _ = store
+        store
             .put(
                 "phone_account",
                 &phone,
@@ -312,13 +363,15 @@ pub(crate) async fn otp_verify(
                 "",
                 json!({ "id": uid, "phone": phone }),
             )
-            .await;
+            .await?;
         uid
-    } else if let Ok(Some(acc)) = store.get("phone_account", &phone).await {
+    } else if let Some(acc) = store.get("phone_account", &phone).await? {
         let uid = acc["id"].as_str().unwrap_or("").to_string();
-        if uid.is_empty() {
+        if !uid.is_empty() {
+            uid
+        } else {
             let new_id = Uuid::new_v4().to_string();
-            let _ = store
+            let created = store
                 .create(
                     "phone_account",
                     &phone,
@@ -326,14 +379,25 @@ pub(crate) async fn otp_verify(
                     "",
                     json!({ "id": new_id, "phone": phone }),
                 )
-                .await;
-            new_id
-        } else {
-            uid
+                .await?;
+            if !created {
+                store
+                    .get("phone_account", &phone)
+                    .await?
+                    .and_then(|v| v["id"].as_str().map(str::to_owned))
+                    .ok_or_else(|| {
+                        AppError(
+                            ErrorKind::Internal,
+                            "Failed to resolve user account after concurrent creation".into(),
+                        )
+                    })?
+            } else {
+                new_id
+            }
         }
     } else {
         let new_id = Uuid::new_v4().to_string();
-        let _ = store
+        let created = store
             .create(
                 "phone_account",
                 &phone,
@@ -341,15 +405,35 @@ pub(crate) async fn otp_verify(
                 "",
                 json!({ "id": new_id, "phone": phone }),
             )
-            .await;
-        new_id
+            .await?;
+        if !created {
+            store
+                .get("phone_account", &phone)
+                .await?
+                .and_then(|v| v["id"].as_str().map(str::to_owned))
+                .ok_or_else(|| {
+                    AppError(
+                        ErrorKind::Internal,
+                        "Failed to resolve user account after concurrent creation".into(),
+                    )
+                })?
+        } else {
+            new_id
+        }
     };
 
-    if let Ok(uid_uuid) = Uuid::parse_str(&user_id) {
-        let display_name = mock_user.as_ref().map(|m| m.display_name.as_str()).unwrap_or("");
-        let email = mock_user.as_ref().map(|m| m.email.as_str());
-        let _ = store.ensure_user(uid_uuid, &phone, display_name, email).await;
-    }
+    let uid_uuid = Uuid::parse_str(&user_id).map_err(|_| {
+        AppError(
+            ErrorKind::Internal,
+            "Invalid user identifier format".into(),
+        )
+    })?;
+
+    let display_name = mock_user.as_ref().map(|m| m.display_name.as_str()).unwrap_or("");
+    let email = mock_user.as_ref().map(|m| m.email.as_str());
+    store
+        .ensure_user(uid_uuid, &phone, display_name, email)
+        .await?;
 
     // Ensure mock user profile exists in records table so /v1/profile returns complete data
     if let Some(ref m) = mock_user {
@@ -452,8 +536,16 @@ pub(crate) struct BindPhonesInput {
 
 pub(crate) async fn bind_phones(
     State(service): State<AppState>,
+    headers: HeaderMap,
     Json(input): Json<BindPhonesInput>,
 ) -> ApiResult {
+    if !is_admin_authorized(&headers) {
+        return Err(HttpError::App(AppError(
+            ErrorKind::Forbidden,
+            "Admin authorization required to bind phone accounts".into(),
+        )));
+    }
+
     let store = service.repository.as_ref();
     let mut bound_count = 0;
     for item in input.items {
@@ -463,6 +555,9 @@ pub(crate) async fn bind_phones(
         };
 
         let resolved_id = if let Some(uid_str) = item.user_id {
+            if Uuid::parse_str(&uid_str).is_err() {
+                continue;
+            }
             Some(uid_str)
         } else if let Some(mock) = crate::mock_users::find_mock_user_by_phone(&phone) {
             Some(mock.id)
@@ -478,7 +573,7 @@ pub(crate) async fn bind_phones(
         };
 
         if let Some(uid_str) = resolved_id {
-            let _ = store
+            store
                 .put(
                     "phone_account",
                     &phone,
@@ -486,12 +581,12 @@ pub(crate) async fn bind_phones(
                     "",
                     json!({ "id": uid_str, "phone": phone }),
                 )
-                .await;
+                .await?;
             if let Ok(uid_uuid) = Uuid::parse_str(&uid_str) {
                 let name = item.display_name.as_deref().unwrap_or("");
-                let _ = store
+                store
                     .ensure_user(uid_uuid, &phone, name, item.email.as_deref())
-                    .await;
+                    .await?;
             }
             bound_count += 1;
         }

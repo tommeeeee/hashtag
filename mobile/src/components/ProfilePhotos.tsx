@@ -1,17 +1,23 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Image, Pressable, StyleSheet, Text, View} from 'react-native';
 import {api, mediaUrl} from '../lib/api';
-import {listPhotos, Photo} from '../lib/media';
+import {listPhotos, Photo, VisualProfileSummary} from '../lib/media';
 import {usePhotoUpload} from '../lib/usePhotoUpload';
 import {colors, fontFamilies, ui} from '../lib/theme';
 
 export default function ProfilePhotos() {
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [visualSummary, setVisualSummary] = useState<VisualProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const mounted = useRef(true);
   async function refresh() {
     const data = await listPhotos();
-    if (mounted.current) setPhotos(data.assets);
+    if (mounted.current) {
+      setPhotos(data.assets);
+      if (data.visual_profile) {
+        setVisualSummary(data.visual_profile);
+      }
+    }
   }
   const {busy, progress, error, retry, run, send, pick, setError, setRetry} = usePhotoUpload(() => {
     void refresh().catch(() => {});
@@ -140,6 +146,38 @@ export default function ProfilePhotos() {
           <Text style={s.action}>Refresh photos</Text>
         </Pressable>
       )}
+
+      {photos.length > 0 && visualSummary && (
+        <View style={s.archetypeCard} testID="visual-archetype-card">
+          <View style={s.archetypeHeader}>
+            <Text style={s.archetypeEyebrow}>✦ AI VISUAL ARCHETYPE</Text>
+            <View style={s.archetypeBadge}>
+              <Text style={s.archetypeBadgeText}>เฉลี่ยจาก {photos.length}/5 รูป</Text>
+            </View>
+          </View>
+          <Text style={s.archetypeTitle}>
+            {visualSummary.dominant_archetype}
+            {visualSummary.vibes.length > 0 ? ` · ${visualSummary.vibes[0]}` : ''}
+          </Text>
+          <Text style={s.archetypeDesc}>
+            AI วิเคราะห์สไตล์และลุคของคุณโดยเฉลี่ยจากรูปถ่ายทั้งหมด ช่วยให้คนที่ค้นหาตามสเปก (เช่น หนุ่มตี๋, สาวหมวย, สาวแซ่บ, สาวหน้าอินเตอร์) แมตช์เจอคุณได้อย่างแม่นยำ
+          </Text>
+          {visualSummary.vibes.length > 0 && (
+            <View style={s.archetypeChips}>
+              {visualSummary.archetypes.slice(0, 3).map((a, i) => (
+                <View key={`arch-${i}`} style={s.archetypeChip}>
+                  <Text style={s.archetypeChipText}>✦ {a}</Text>
+                </View>
+              ))}
+              {visualSummary.vibes.map((v, i) => (
+                <View key={`vibe-${i}`} style={s.vibeChip}>
+                  <Text style={s.vibeChipText}>#{v}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -199,4 +237,75 @@ const s = StyleSheet.create({
   },
   action: {color: colors.ink, fontWeight: '600', fontSize: 12, padding: 4},
   actionDelete: {color: colors.coralText, fontWeight: '600', fontSize: 12, padding: 4},
+  archetypeCard: {
+    backgroundColor: colors.surfaceWarm,
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.goldBorder,
+    marginTop: 12,
+  },
+  archetypeHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  archetypeEyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    color: colors.coralText,
+  },
+  archetypeBadge: {
+    backgroundColor: colors.surfaceSubtle,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  archetypeBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: colors.inkSecondary,
+  },
+  archetypeTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.ink,
+    marginBottom: 4,
+  },
+  archetypeDesc: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.inkSecondary,
+    marginBottom: 10,
+  },
+  archetypeChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  archetypeChip: {
+    backgroundColor: colors.coralTint,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  archetypeChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.coralText,
+  },
+  vibeChip: {
+    backgroundColor: colors.surfaceSubtle,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  vibeChipText: {
+    fontSize: 11,
+    color: colors.inkSecondary,
+  },
 });

@@ -35,9 +35,13 @@ async function main() {
   for (let i = 0; i < items.length; i += CHUNK_SIZE) {
     const chunk = items.slice(i, i + CHUNK_SIZE);
     process.stdout.write(`Binding users [${i + 1}..${i + chunk.length}]... `);
+    const headers = { 'Content-Type': 'application/json' };
+    if (process.env.ADMIN_API_KEY) {
+      headers['x-admin-key'] = process.env.ADMIN_API_KEY;
+    }
     const res = await fetch(`${API_BASE}/v1/auth/bind-phones`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ items: chunk }),
     });
 

@@ -212,6 +212,63 @@ fn eligibility_alone_does_not_create_compatibility() {
 }
 
 #[test]
+fn match_explanation_uses_only_scored_evidence() {
+    let a = person("cat", "cat");
+    let b = person("dog", "dog");
+    let score = score_pair(&a, &b).unwrap();
+    let explanation = build_match_explanation(&score, true, &[]);
+    // Reciprocal directions exist and are summarized without leaking the other side's
+    // private preference values.
+    assert!(explanation.you_to_them.len() >= 1);
+    assert!(explanation.them_to_you.len() >= 1);
+    assert!(!explanation
+        .them_to_you
+        .iter()
+        .any(|e| e.text.contains("dog") || e.text.contains("cat")));
+    assert!(explanation.birth_chart.is_none());
+    assert!(!explanation.summary.is_empty());
+    assert!(explanation.score_note.contains("not a probability"));
+}
+
+#[test]
+fn match_explanation_flags_unknowns_without_fabrication() {
+    let a = person("cat", "cat");
+    let mut b = person("cat", "cat");
+    b.partner_preferences
+        .criteria
+        .push(criterion("occupation", "Engineer", "soft"));
+    let score = score_pair(&a, &b).unwrap();
+    let explanation = build_match_explanation(&score, true, &[]);
+    assert!(explanation
+        .unknowns
+        .iter()
+        .any(|e| e.label == "Work" && e.text.contains("No information yet")));
+    // One-sided assessment must say reciprocal fit is unknown.
+    let one_sided = build_match_explanation(&score, false, &[]);
+    assert!(one_sided
+        .unknowns
+        .iter()
+        .any(|e| e.text.contains("reciprocal fit is unknown")));
+}
+
+#[test]
+fn match_explanation_shared_entries_are_deterministic() {
+    let a = person("cat", "cat");
+    let b = person("cat", "cat");
+    let score = score_pair(&a, &b).unwrap();
+    let shared = serde_json::json!([
+        {"kind": "trait", "attribute": "pet_affinity", "value": "cat"},
+        {"kind": "trait", "attribute": "pet_affinity", "value": "cat"}
+    ]);
+    let explanation = build_match_explanation(&score, true, shared.as_array().unwrap());
+    assert_eq!(explanation.shared.len(), 2);
+    assert!(explanation
+        .shared
+        .iter()
+        .all(|e| e.text.contains("You both mention cat")));
+}
+
+#[test]
 fn test_gumo_triples_durability_and_serde() {
     assert!(Durability::Transient < Durability::Situational);
     assert!(Durability::Situational < Durability::Persistent);

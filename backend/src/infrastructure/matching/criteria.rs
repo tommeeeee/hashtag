@@ -247,12 +247,23 @@ pub fn demo_prompt_criteria(prompt: &str) -> PromptCriteria {
         .iter()
         .any(|w| words.contains(w))
         || text.contains("ผู้หญิง")
+        || text.contains("สาวหมวย")
+        || text.contains("สาวแซ่บ")
+        || text.contains("สาวฝรั่ง")
+        || text.contains("สาวหน้าอินเตอร์")
+        || text.contains("สาวเท่")
+        || text.contains("สาวหวาน")
     {
         Some("female".into())
     } else if ["man", "men", "male", "guy", "gentleman"]
         .iter()
         .any(|w| words.contains(w))
         || text.contains("ผู้ชาย")
+        || text.contains("หนุ่มตี๋")
+        || text.contains("หนุ่มคมเข้ม")
+        || text.contains("หนุ่มแว่น")
+        || text.contains("หนุ่มเซอร์")
+        || text.contains("หนุ่มสปอร์ต")
     {
         Some("male".into())
     } else if words.contains("non-binary") || words.contains("nonbinary") {
@@ -391,6 +402,18 @@ pub fn demo_prompt_criteria(prompt: &str) -> PromptCriteria {
             if present && !tags.contains(&hobby.to_string()) {
                 tags.push(hobby.to_string());
             }
+        }
+    }
+
+    // Visual archetypes in prompt
+    let visual_keywords = [
+        "ตี๋", "หนุ่มตี๋", "หมวย", "สาวหมวย", "แซ่บ", "สาวแซ่บ", "คมเข้ม", "หนุ่มคมเข้ม",
+        "ฝรั่ง", "สาวฝรั่ง", "หน้าอินเตอร์", "สาวหน้าอินเตอร์", "หนุ่มแว่น", "หนุ่มเซอร์",
+        "เกาหลี", "โอปป้า", "ลูกครึ่ง", "สายฝอ", "สายเกา", "มินิมอล"
+    ];
+    for vk in &visual_keywords {
+        if text.contains(vk) && !tags.contains(&vk.to_string()) {
+            tags.push(vk.to_string());
         }
     }
 
@@ -769,7 +792,28 @@ pub fn score_candidate(
     let (shared_with_user, matched_prompt_hobbies) =
         compute_shared_interests_detail(candidate, user, criteria);
 
-    let similarity = (raw_similarity + astro_bonus).clamp(0.0, 1.0);
+    // Visual archetype match bonus (e.g. หนุ่มตี๋, สาวหมวย, สาวแซ่บ, หนุ่มคมเข้ม)
+    let mut visual_matches = Vec::new();
+    for tag in &criteria.tags {
+        let tag_l = tag.to_lowercase();
+        for arch in &candidate.visual_archetypes {
+            let arch_l = arch.to_lowercase();
+            if arch_l.contains(&tag_l) || tag_l.contains(&arch_l) {
+                if !visual_matches.contains(arch) {
+                    visual_matches.push(arch.clone());
+                }
+            }
+        }
+        if let Some(ref summary) = candidate.visual_summary {
+            let sum_l = summary.to_lowercase();
+            if sum_l.contains(&tag_l) && !visual_matches.contains(tag) {
+                visual_matches.push(tag.clone());
+            }
+        }
+    }
+    let visual_bonus = if !visual_matches.is_empty() { 0.08 } else { 0.0 };
+
+    let similarity = (raw_similarity + astro_bonus + visual_bonus).clamp(0.0, 1.0);
     breakdown.vector_similarity = similarity;
 
     let matched_tags_desc = if breakdown.matched_tags.is_empty() {
@@ -791,8 +835,22 @@ pub fn score_candidate(
         shared_with_user.join(", ")
     };
 
+    let visual_desc = if !visual_matches.is_empty() {
+        format!(
+            " Visual Archetype Match: [{}{}].",
+            visual_matches.join(", "),
+            candidate
+                .visual_summary
+                .as_deref()
+                .map(|s| format!(" - {}", s))
+                .unwrap_or_default()
+        )
+    } else {
+        String::new()
+    };
+
     let reason = format!(
-        "Vector similarity: {:.2}. Criteria breakdown: [Matched tags: {}; Shared hobbies: {}; All interests: {}; Intent: {}; Location: {}; Occupation/Education: {} / {}; Hard filters: 100% satisfied; Mutual constraints: satisfied]. Astrology & Birth Chart: [{}]. Suggested from shared interests: {}.",
+        "Vector similarity: {:.2}. Criteria breakdown: [Matched tags: {}; Shared hobbies: {}; All interests: {}; Intent: {}; Location: {}; Occupation/Education: {} / {}; Hard filters: 100% satisfied; Mutual constraints: satisfied]. Astrology & Birth Chart: [{}].{} Suggested from shared interests: {}.",
         similarity,
         matched_tags_desc,
         shared_user_desc,
@@ -802,6 +860,7 @@ pub fn score_candidate(
         candidate.occupation,
         candidate.education,
         astro_summary,
+        visual_desc,
         candidate
             .hobbies
             .iter()

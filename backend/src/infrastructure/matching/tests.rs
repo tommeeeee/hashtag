@@ -22,6 +22,8 @@ fn test_profile(
         preferences: pref.into(),
         country: country.into(),
         birth_chart: None,
+        visual_archetypes: vec![],
+        visual_summary: None,
     }
 }
 

@@ -1,0 +1,9 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "infra/Dockerfile"
+
+[deploy]
+startCommand = "/usr/local/bin/hastag-api"
+healthcheckPath = "/health"
+restartPolicyType = "ON_FAILURE"
+

@@ -25,3 +25,13 @@ data/
 .agents/
 .artifacts/
 infra/chat-load-pairs.json
+
+# Python & ML Worker
+venv/
+worker/venv/
+__pycache__/
+*.pyc
+
+# Local Test Screenshots
+test_*.png
+crop_*.png

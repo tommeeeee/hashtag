@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const API_BASE = process.env.API_URL || 'https://hastag-api-production.up.railway.app';
+const ADMIN_API_KEY = process.env.ADMIN_API_KEY || '';
 const DATASET_PATH = resolve(process.cwd(), 'data/mock_users_200.json');
 
 async function main() {
@@ -11,9 +12,13 @@ async function main() {
   const items = users.map(u => ({ email: u.email, phone: u.phone }));
 
   console.log(`Sending ${items.length} phones to ${API_BASE}/v1/auth/bind-phones...`);
+  const headers = { 'Content-Type': 'application/json' };
+  if (ADMIN_API_KEY) {
+    headers['x-admin-key'] = ADMIN_API_KEY;
+  }
   const res = await fetch(`${API_BASE}/v1/auth/bind-phones`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ items }),
   });
 
