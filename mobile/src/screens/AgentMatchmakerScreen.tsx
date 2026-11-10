@@ -336,7 +336,7 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                     </Text>
                   </View>
 
-                  {/* 5-Candidate Cards Cluster in Apple iMessage Format */}
+                  {/* 5-Candidate Cards Cluster in Apple iMessage Photo Stack Format */}
                   {!isUser && msg.matches && msg.matches.length > 0 && (
                     <View style={styles.candidateClusterWrap}>
                       <View style={styles.clusterBadgeRow}>
@@ -344,30 +344,61 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                           ✨ คัดมาให้ {msg.matches.length} คนที่ตรงใจแก:
                         </Text>
                         <Text style={styles.clusterPageIndicator}>
-                          {activeCardIdx + 1}/{msg.matches.length}
+                          {activeCardIdx + 1} / {msg.matches.length}
                         </Text>
                       </View>
 
-                      {/* Card Carousel / Stack */}
-                      <ScrollView
-                        horizontal
-                        pagingEnabled
-                        showsHorizontalScrollIndicator={false}
-                        onScroll={(e) => {
-                          const offsetX = e.nativeEvent.contentOffset.x;
-                          const cardW = Math.min(width - 48, 380);
-                          const newIdx = Math.round(offsetX / cardW);
-                          if (newIdx >= 0 && newIdx < (msg.matches?.length || 0)) {
-                            setActiveCardIndexByMsgId((prev) => ({
-                              ...prev,
-                              [msg.id]: newIdx,
-                            }));
-                          }
-                        }}
-                        scrollEventThrottle={16}
-                        contentContainerStyle={styles.cardsScrollTrack}
-                      >
-                        {msg.matches.map((item, index) => {
+                      {/* Apple iMessage Photo Stack */}
+                      <View style={[styles.photoStackWrapper, { width: Math.min(width - 56, 360) }]}>
+                        {/* Background Stack Card 2 (Deepest Peek - tilted left) */}
+                        {msg.matches.length > 2 && (
+                          <View
+                            style={[
+                              styles.stackPeekCard,
+                              styles.stackPeekDeep,
+                              {
+                                width: Math.min(width - 56, 360),
+                              },
+                            ]}
+                          >
+                            <Image
+                              source={{
+                                uri:
+                                  msg.matches[(activeCardIdx + 2) % msg.matches.length].photos?.[0]?.url ||
+                                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
+                              }}
+                              style={styles.stackPeekImage}
+                              resizeMode="cover"
+                            />
+                          </View>
+                        )}
+
+                        {/* Background Stack Card 1 (Mid Peek - tilted right like iMessage) */}
+                        {msg.matches.length > 1 && (
+                          <View
+                            style={[
+                              styles.stackPeekCard,
+                              styles.stackPeekMid,
+                              {
+                                width: Math.min(width - 56, 360),
+                              },
+                            ]}
+                          >
+                            <Image
+                              source={{
+                                uri:
+                                  msg.matches[(activeCardIdx + 1) % msg.matches.length].photos?.[0]?.url ||
+                                  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
+                              }}
+                              style={styles.stackPeekImage}
+                              resizeMode="cover"
+                            />
+                          </View>
+                        )}
+
+                        {/* Active Foreground Card */}
+                        {(() => {
+                          const item = msg.matches[activeCardIdx] || msg.matches[0];
                           const isSkipped = !!skippedById[item.user_id];
                           const isNoticed = !!noticedById[item.user_id];
                           const isSendingNotice = !!sendingNoticeById[item.user_id];
@@ -376,32 +407,15 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                               ? item.photos[0].url
                               : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80';
 
-                          if (isSkipped) {
-                            return (
-                              <View
-                                key={item.user_id}
-                                style={[
-                                  styles.iMessageCard,
-                                  styles.skippedCard,
-                                  { width: Math.min(width - 56, 360) },
-                                ]}
-                              >
-                                <Text style={styles.skippedText}>
-                                  ✕ ข้าม {item.display_name} แล้ว
-                                </Text>
-                              </View>
-                            );
-                          }
-
                           return (
                             <View
                               key={item.user_id}
                               style={[
-                                styles.iMessageCard,
+                                styles.activeStackCard,
                                 { width: Math.min(width - 56, 360) },
                               ]}
                             >
-                              {/* Photo with iMessage Rounded Corners */}
+                              {/* Photo with Rounded Corners */}
                               <View style={styles.cardImageContainer}>
                                 <Image
                                   source={{ uri: photoUrl }}
@@ -409,12 +423,50 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                                   resizeMode="cover"
                                 />
 
-                                {/* Fit Badge */}
-                                <View style={styles.cardFitBadge}>
-                                  <Text style={styles.cardFitText}>
-                                    ⚡ {percentage(item.score)} FIT
-                                  </Text>
+                                {/* Fit Badge & Slot counter */}
+                                <View style={styles.topBadgesRow}>
+                                  <View style={styles.cardFitBadge}>
+                                    <Text style={styles.cardFitText}>
+                                      ⚡ {percentage(item.score)} FIT
+                                    </Text>
+                                  </View>
+                                  <View style={styles.cardSlotBadge}>
+                                    <Text style={styles.cardSlotText}>
+                                      {activeCardIdx + 1}/{msg.matches.length}
+                                    </Text>
+                                  </View>
                                 </View>
+
+                                {/* Navigation Arrows */}
+                                {activeCardIdx > 0 && (
+                                  <Pressable
+                                    accessibilityLabel="คนก่อนหน้า"
+                                    onPress={() => {
+                                      setActiveCardIndexByMsgId((prev) => ({
+                                        ...prev,
+                                        [msg.id]: activeCardIdx - 1,
+                                      }));
+                                    }}
+                                    style={[styles.stackArrowBtn, styles.stackArrowLeft]}
+                                  >
+                                    <Text style={styles.stackArrowText}>‹</Text>
+                                  </Pressable>
+                                )}
+
+                                {activeCardIdx < msg.matches.length - 1 && (
+                                  <Pressable
+                                    accessibilityLabel="คนถัดไป"
+                                    onPress={() => {
+                                      setActiveCardIndexByMsgId((prev) => ({
+                                        ...prev,
+                                        [msg.id]: activeCardIdx + 1,
+                                      }));
+                                    }}
+                                    style={[styles.stackArrowBtn, styles.stackArrowRight]}
+                                  >
+                                    <Text style={styles.stackArrowText}>›</Text>
+                                  </Pressable>
+                                )}
 
                                 {/* Card Header Overlay */}
                                 <View style={styles.cardOverlayGradient}>
@@ -433,33 +485,46 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                                 </View>
                               </View>
 
-                              {/* Card Body */}
-                              <View style={styles.cardBody}>
-                                <Text style={styles.cardSharedPoints} numberOfLines={2}>
-                                  {item.why_matched && item.why_matched.length > 0
-                                    ? item.why_matched[0]
-                                    : 'มีจุดร่วมและไลฟ์สไตล์ที่ตรงกับสเปคของคุณ'}
-                                </Text>
-
+                              {/* Clean White Card Footer matching Image 1 exactly */}
+                              <View style={styles.cardFooterWhite}>
                                 <Pressable
                                   onPress={() => setInspectModalMatch(item)}
-                                  style={styles.viewCriteriaPill}
+                                  style={styles.criteriaHeaderRow}
+                                  accessibilityRole="button"
+                                  accessibilityLabel="View profile & why you match"
                                 >
-                                  <Text style={styles.viewCriteriaText}>
-                                    ดูโปรไฟล์และเหตุผลที่แมตช์ 15 ข้อ ↗
+                                  <Text style={styles.criteriaHeaderLeft}>
+                                    View profile & why you match
+                                  </Text>
+                                  <Text style={styles.criteriaHeaderRight}>
+                                    15 criteria ↗
                                   </Text>
                                 </Pressable>
 
-                                {/* The 3 Buttons */}
+                                {/* The 3 Pill Action Buttons */}
                                 <View style={styles.cardActionRow}>
                                   <Pressable
-                                    onPress={() => handleSkip(item.user_id)}
+                                    testID={`swap-match-${item.user_id}`}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`ไม่สนใจ ${item.display_name}`}
+                                    onPress={() => {
+                                      handleSkip(item.user_id);
+                                      if (activeCardIdx < msg.matches.length - 1) {
+                                        setActiveCardIndexByMsgId((prev) => ({
+                                          ...prev,
+                                          [msg.id]: activeCardIdx + 1,
+                                        }));
+                                      }
+                                    }}
                                     style={styles.skipButton}
                                   >
                                     <Text style={styles.skipButtonText}>✕ ไม่สนใจ</Text>
                                   </Pressable>
 
                                   <Pressable
+                                    testID={`why-match-${item.user_id}`}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`ทำไมถึงแมตช์ ${item.display_name}`}
                                     onPress={() => setInspectModalMatch(item)}
                                     style={styles.inspectButton}
                                   >
@@ -469,6 +534,9 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                                   </Pressable>
 
                                   <Pressable
+                                    testID={`notice-match-${item.user_id}`}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`ส่ง Notice ถึง ${item.display_name}`}
                                     onPress={() => handleNotice(item)}
                                     disabled={isNoticed || isSendingNotice}
                                     style={[
@@ -480,7 +548,7 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                                       <ActivityIndicator size="small" color="#FFFFFF" />
                                     ) : (
                                       <Text style={styles.noticeButtonText}>
-                                        {isNoticed ? '✓ ส่งแล้ว 🏹' : '🏹 ส่ง Notice'}
+                                        {isNoticed ? '♥ ส่ง Notice แล้ว ✓' : '♥ ส่ง Notice'}
                                       </Text>
                                     )}
                                   </Pressable>
@@ -488,19 +556,29 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                               </View>
                             </View>
                           );
-                        })}
-                      </ScrollView>
+                        })()}
+                      </View>
 
                       {/* Dot indicators */}
                       <View style={styles.dotsWrap}>
                         {msg.matches.map((_, i) => (
-                          <View
+                          <Pressable
                             key={i}
-                            style={[
-                              styles.dot,
-                              i === activeCardIdx && styles.dotActive,
-                            ]}
-                          />
+                            onPress={() => {
+                              setActiveCardIndexByMsgId((prev) => ({
+                                ...prev,
+                                [msg.id]: i,
+                              }));
+                            }}
+                            hitSlop={8}
+                          >
+                            <View
+                              style={[
+                                styles.dot,
+                                i === activeCardIdx && styles.dotActive,
+                              ]}
+                            />
+                          </Pressable>
                         ))}
                       </View>
                     </View>
@@ -860,26 +938,45 @@ const styles = StyleSheet.create({
     color: '#8E8E93',
     fontWeight: '500',
   },
-  cardsScrollTrack: {
-    gap: 12,
-    paddingRight: 16,
+  photoStackWrapper: {
+    position: 'relative',
+    alignSelf: 'center',
+    marginVertical: 6,
   },
-  iMessageCard: {
-    backgroundColor: '#1C1C1E',
+  stackPeekCard: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 380,
     borderRadius: 24,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#2C2C2E',
-    marginRight: 8,
   },
-  skippedCard: {
-    padding: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
+  stackPeekDeep: {
+    transform: [{ rotate: '-4deg' }, { translateX: -10 }, { translateY: -4 }],
+    opacity: 0.55,
+    zIndex: 1,
   },
-  skippedText: {
-    color: '#8E8E93',
-    fontSize: 13,
+  stackPeekMid: {
+    transform: [{ rotate: '4.5deg' }, { translateX: 12 }, { translateY: -2 }],
+    opacity: 0.8,
+    zIndex: 2,
+  },
+  stackPeekImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 24,
+  },
+  activeStackCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    overflow: 'hidden',
+    zIndex: 10,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    elevation: 4,
   },
   cardImageContainer: {
     width: '100%',
@@ -892,10 +989,17 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
   },
-  cardFitBadge: {
+  topBadgesRow: {
     position: 'absolute',
     top: 14,
     left: 14,
+    right: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  cardFitBadge: {
     backgroundColor: 'rgba(0,0,0,0.65)',
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -907,6 +1011,42 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  cardSlotBadge: {
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  cardSlotText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  stackArrowBtn: {
+    position: 'absolute',
+    top: '44%',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 15,
+  },
+  stackArrowLeft: {
+    left: 10,
+  },
+  stackArrowRight: {
+    right: 10,
+  },
+  stackArrowText: {
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontWeight: 'bold',
+    lineHeight: 26,
   },
   cardOverlayGradient: {
     position: 'absolute',
@@ -945,27 +1085,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     marginTop: 2,
   },
-  cardBody: {
-    padding: 14,
+  cardFooterWhite: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
-  cardSharedPoints: {
-    color: '#AEAEC2',
-    fontSize: 13,
-    lineHeight: 18,
-    marginBottom: 10,
-  },
-  viewCriteriaPill: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    marginBottom: 14,
+  criteriaHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 10,
+    paddingHorizontal: 2,
   },
-  viewCriteriaText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '600',
+  criteriaHeaderLeft: {
+    color: '#9E3D30',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  criteriaHeaderRight: {
+    color: '#9E3D30',
+    fontSize: 13,
+    fontWeight: '500',
   },
   cardActionRow: {
     flexDirection: 'row',
@@ -974,44 +1117,50 @@ const styles = StyleSheet.create({
   },
   skipButton: {
     flex: 1,
-    paddingVertical: 11,
-    backgroundColor: '#2C2C2E',
-    borderRadius: 18,
+    height: 44,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#E5E5EA',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   skipButtonText: {
-    color: '#E5E5EA',
+    color: '#1C1C1E',
     fontSize: 13,
     fontWeight: '600',
   },
   inspectButton: {
     flex: 1.3,
-    paddingVertical: 11,
-    backgroundColor: 'rgba(238, 128, 111, 0.15)',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(238, 128, 111, 0.4)',
+    height: 44,
+    backgroundColor: '#FBEEEC',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#B84A3B',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   inspectButtonText: {
-    color: '#EE806F',
-    fontSize: 12,
-    fontWeight: '600',
+    color: '#9E3D30',
+    fontSize: 13,
+    fontWeight: '700',
   },
   noticeButton: {
-    flex: 1.4,
-    paddingVertical: 11,
-    backgroundColor: '#EE806F',
-    borderRadius: 18,
+    flex: 1.3,
+    height: 44,
+    backgroundColor: '#282623',
+    borderRadius: 999,
     alignItems: 'center',
-    shadowColor: '#EE806F',
+    justifyContent: 'center',
+    shadowColor: '#282623',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 2,
   },
   noticeButtonDone: {
     backgroundColor: '#34C759',
+    shadowColor: '#34C759',
   },
   noticeButtonText: {
     color: '#FFFFFF',
