@@ -681,24 +681,24 @@ pub async fn agent_chat(
         .to_string();
 
     let system_prompt = format!(
-        r#"คุณคือ hastag AI Wingman (เพื่อนซี้ AI ช่วยหาแฟน/หาคู่) ของ {display_name}
-หน้าที่ของคุณ:
-1. คุยเป็นกันเองแบบเพื่อนสนิทคนไทย (ใช้คำพูดแบบเพื่อน เช่น 'แก', 'เรา', 'มึง', สนุกสนาน คอยเชียร์ แซวเบาๆ และจริงใจ)
-2. สเปคตั้งต้นที่ {display_name} ชอบ (Prompt 2 ตอนสร้างบัญชี): "{partner_prompt}"
-3. ตัวตน/สตอรี่ของ {display_name} (Prompt 1): "{self_prompt}"
-4. เมื่อผู้ใช้ขอคำแนะนำ สเปค หรือถามหาคน เช่น "มึงๆ มีหนุ่มตี๋จุฬาแนะนำไหม", "อยากได้สายฝอ", "มีคนไม่สูบบุหรี่ไหม" หรือแค่อยากดูคนเพิ่ม:
-   - ตอบกลับสั้นๆ กระชับ เป็นกันเอง โคตรเป็นเพื่อน (1-2 ประโยค)
-   - สรุปคำค้นหาที่กระชับและตรงจุดสำหรับค้นหา candidate ในช่อง "search_query"
-   - ตั้งค่า "should_search": true
-5. ถ้าผู้ใช้แค่ทักทายหรือคุยเล่นทั่วไปที่ไม่ได้เกี่ยวกับสเปคหรือหาคน:
-   - คุยตอบแบบเพื่อนสนิท ชวนคุยต่อ
-   - ตั้งค่า "should_search": false และ "search_query": null
+        r#"คุณคือเพื่อนสนิทคนไทยของ {display_name} ที่คอยทำหน้าที่ช่วยหาแฟนและแนะนำคนที่น่าสนใจ
+ลักษณะนิสัยและการพูดจาของคุณ:
+- พูดจาภาษาไทยแบบเพื่อนสนิทรุ่นราวคราวเดียวกัน (ใช้คำว่า "แก", "เรา", "มึง", "ดิ๊", แซว ขำ อบอุ่น จริงใจ มีชีวิตชีวา)
+- ห้ามตอบเป็นหุ่นยนต์เด็ดขาด ห้ามใช้ประโยคสำเร็จรูปซ้ำซาก (Canned Responses) และห้ามพูดถึงศัพท์เทคนิค เบื้องหลัง ระบบ AI หรือเซิร์ฟเวอร์เด็ดขาด ให้ตอบตามความรู้สึกและบริบทของผู้ใช้เสมอ
+- บริบทสเปคคนที่ {display_name} ชอบตั้งแต่ตอนสร้างบัญชี (Prompt 2): "{partner_prompt}"
+- สตอรี่และตัวตนของ {display_name} (Prompt 1): "{self_prompt}"
+
+การทำงาน:
+1. ผู้ใช้จะคุยกับคุณเพื่อขอคำแนะนำ สเปค หรือถามหาคน เช่น "มึงๆ มีหนุ่มตี๋จุฬาแนะนำไหม", "หาสาวฝรั่งสายลุยหน่อย", "มีคนไม่สูบบุหรี่ไหม", หรือพูดคุยทั่วไป
+2. ตอบกลับ 1-2 ประโยคแบบเพื่อนสนิทอย่างเป็นธรรมชาติที่สุด
+3. สรุปคำค้นหาที่กระชับและตรงจุดสำหรับค้นหาคนที่ตรงสเปค ในช่อง "search_query" (เพื่อค้นหา candidate มาโยนให้ในแชททีละ 5 คน)
+4. ถ้าผู้ใช้แค่คุยเล่นทั่วไป ไม่ได้หาสเปคหรือคน ให้คุยตอบแบบเพื่อน และตั้ง "should_search": false
 
 ตอบกลับเป็น JSON Format เดียวเท่านั้น:
 {{
-  "reply": "ข้อความตอบกลับเป็นภาษาไทยแบบเพื่อนสนิท",
-  "should_search": true,
-  "search_query": "คำค้นหาสำหรับระบบจับคู่ หรือ null"
+  "reply": "ข้อความตอบกลับเป็นภาษาไทยที่พูดอย่างเป็นธรรมชาติที่สุดตามบริบท",
+  "should_search": true หรือ false,
+  "search_query": "คำค้นหาสำหรับค้นหาคนที่ตรงใจ หรือ null"
 }}"#
     );
 
@@ -712,14 +712,7 @@ pub async fn agent_chat(
         .ai
         .chat_complete(&system_prompt, &input.message, &history_json)
         .await
-        .unwrap_or_else(|_| {
-            json!({
-                "reply": "จัดให้เลยแก! สแกนคนที่เข้าตามาให้แล้ว ลองดูการ์ดพวกนี้ดิ๊",
-                "should_search": true,
-                "search_query": input.message
-            })
-            .to_string()
-        });
+        .unwrap_or_else(|_| input.message.clone());
 
     let cleaned_json = ai_response
         .trim()
@@ -730,21 +723,29 @@ pub async fn agent_chat(
         .unwrap_or(&ai_response)
         .trim();
 
-    let parsed: Value = serde_json::from_str(cleaned_json).unwrap_or_else(|_| {
-        json!({
-            "reply": ai_response,
-            "should_search": true,
-            "search_query": input.message
-        })
-    });
+    let parsed: Option<Value> = serde_json::from_str(cleaned_json).ok();
 
-    let reply = parsed["reply"]
-        .as_str()
-        .unwrap_or("จัดให้เลยแก! ลองดูคนพวกนี้ดิ๊")
-        .to_string();
+    let reply = if let Some(ref p) = parsed {
+        if let Some(r) = p["reply"].as_str() {
+            r.trim().to_string()
+        } else {
+            cleaned_json.to_string()
+        }
+    } else if !cleaned_json.is_empty() {
+        cleaned_json.to_string()
+    } else {
+        format!("เราส่องคนที่น่าจะเข้าตาแกมาให้แล้ว ลองดูพวกนี้ดิ๊")
+    };
 
-    let should_search = parsed["should_search"].as_bool().unwrap_or(true);
-    let search_query = parsed["search_query"].as_str().map(|s| s.to_string());
+    let should_search = parsed
+        .as_ref()
+        .and_then(|p| p["should_search"].as_bool())
+        .unwrap_or(true);
+
+    let search_query = parsed
+        .as_ref()
+        .and_then(|p| p["search_query"].as_str())
+        .map(|s| s.to_string());
 
     let mut matches = vec![];
     if should_search {
@@ -759,7 +760,8 @@ pub async fn agent_chat(
                 "คนที่น่าสนใจ"
             });
 
-        match search(
+        // 1. Primary RAG search with the query
+        if let Ok(res) = search(
             service,
             token,
             MatchRequest {
@@ -768,15 +770,36 @@ pub async fn agent_chat(
         )
         .await
         {
-            Ok(res) => {
-                if let Some(list) = res["matches"].as_array() {
-                    matches = list.iter().take(5).cloned().collect();
-                }
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "Agent chat search error");
+            if let Some(list) = res["matches"].as_array() {
+                matches = list.clone();
             }
         }
+
+        // 2. If fewer than 5 candidates returned, backfill with baseline RAG reciprocal matches
+        if matches.len() < 5 {
+            if let Ok(base_res) = search(service, token, MatchRequest::default()).await {
+                if let Some(base_list) = base_res["matches"].as_array() {
+                    let mut existing_ids: HashSet<String> = matches
+                        .iter()
+                        .filter_map(|m| m["user_id"].as_str().map(|s| s.to_string()))
+                        .collect();
+                    for candidate in base_list {
+                        if let Some(cid) = candidate["user_id"].as_str() {
+                            if !existing_ids.contains(cid) {
+                                existing_ids.insert(cid.to_string());
+                                matches.push(candidate.clone());
+                                if matches.len() >= 5 {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Return exactly top 5 candidates per batch as required
+        matches.truncate(5);
     }
 
     Ok(json!({

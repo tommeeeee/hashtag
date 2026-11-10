@@ -273,7 +273,7 @@ export default function App() {
           <ChatScreen />
         </View>
       ) : userId && page === 'Discover' ? (
-        <View style={[s.chatPage, isMobile && s.chatPageMobile]}>
+        <View style={[s.chatPage, isMobile && s.chatPageMobile, { backgroundColor: '#000000', paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 }]}>
           <AgentMatchmakerScreen
             userId={userId}
             onEdit={() => setPage('Profile')}
