@@ -70,6 +70,8 @@ fs.writeFileSync(bundlePath, finalBundle, "utf8");
 console.log("Rebuilt cleanly!");
 ' && node -e '
 const { chromium } = require("playwright");
+  const fs = require("fs"), nodePath = require("path");
+  fs.mkdirSync(nodePath.resolve(process.cwd(), "artifacts"), { recursive: true });
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -77,10 +79,10 @@ const { chromium } = require("playwright");
   page.on("pageerror", err => errors.push(err.message));
   await page.goto("http://localhost:8081", { waitUntil: "networkidle", timeout: 10000 });
   await page.waitForTimeout(500);
-  await page.screenshot({ path: "/Users/nammon/.gemini/antigravity/brain/7a5954d9-a269-48eb-94e8-72aa1b4cbd45/preview-mobile.png", fullPage: true });
+  await page.screenshot({ path: nodePath.resolve(process.cwd(), "artifacts/preview-mobile.png"), fullPage: true });
   await page.setViewportSize({ width: 920, height: 980 });
   await page.waitForTimeout(400);
-  await page.screenshot({ path: "/Users/nammon/.gemini/antigravity/brain/7a5954d9-a269-48eb-94e8-72aa1b4cbd45/preview-desktop.png", fullPage: true });
+  await page.screenshot({ path: nodePath.resolve(process.cwd(), "artifacts/preview-desktop.png"), fullPage: true });
   console.log("Screenshots captured! Page errors:", errors);
   await browser.close();
 })();

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Re-analyze existing synthetic accounts exclusively through authenticated backend APIs. */
-import {readFile, writeFile, mkdir} from 'node:fs/promises';
+import {readFile, writeFile, mkdir, access} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 
 const base = process.env.API_URL || 'http://127.0.0.1:8080';
@@ -16,6 +16,16 @@ async function paceExtraction() {
   const scheduled = Math.max(Date.now(), nextExtractionAt);
   nextExtractionAt = scheduled + intervalMs;
   await new Promise(resolve => setTimeout(resolve, Math.max(0, scheduled - Date.now())));
+}
+try {
+  await access(manifestPath);
+} catch {
+  console.error(
+    `Persona manifest not found: ${manifestPath}\n` +
+      'Generate it first with `npm run seed` (writes fixtures/test-users-1000.json), then run:\n' +
+      '  PERSONA_MANIFEST=fixtures/test-users-1000.json npm run seed:provider:200'
+  );
+  process.exit(1);
 }
 const source = JSON.parse(await readFile(manifestPath, 'utf8'));
 if (!source.synthetic && !source.users?.every(user => user.confirmed)) throw new Error('Expected an explicitly synthetic fixture manifest');

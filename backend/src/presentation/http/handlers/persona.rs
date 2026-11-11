@@ -129,8 +129,15 @@ pub(crate) struct BatchPublishItem {
 
 pub(crate) async fn persona_batch_publish(
     State(service): State<AppState>,
+    headers: HeaderMap,
     Json(items): Json<Vec<BatchPublishItem>>,
 ) -> ApiResult {
+    if !super::auth::is_admin_authorized(&headers) {
+        return Err(HttpError::App(AppError(
+            ErrorKind::Forbidden,
+            "Admin authorization required to batch publish personas".into(),
+        )));
+    }
     let p_svc = persona_service(&service)?;
     let total = items.len();
     for item in items {

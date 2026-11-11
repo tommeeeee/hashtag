@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const base=process.env.BASE_URL || 'http://127.0.0.1:8092';
-const fixtures=JSON.parse(await readFile(new URL('../fixtures/users.json',import.meta.url),'utf8'));
+const fixtures=JSON.parse(await readFile(new URL('../data/mock_users_200.json',import.meta.url),'utf8'));
 async function call(path,body,token){const r=await fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();assert.equal(r.status,200,JSON.stringify(data));return data;}
 const user=fixtures[0];const auth=await call('/v1/auth/login',{email:user.email,password:user.password});
 const result=await call('/v1/matches',{prompt:'A man in Thailand who likes hiking and coffee'},auth.token);

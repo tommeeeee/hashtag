@@ -9,8 +9,9 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const API_BASE = process.env.API_URL || 'https://hastag-api-production.up.railway.app';
-const GEMINI_KEY = process.env.GEMINI_API_KEY || 'AQ.Ab8RN6K2XH0QT-33jVrZy0g-FTMVGmET5JCm01Jy6JnHcCw-tw';
+const { resolveApiBase } = await import('./lib/api-target.mjs');
+const API_BASE = resolveApiBase();
+const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_EMBED_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/embeddings';
 
 function getEmbeddingTexts(user) {
@@ -143,7 +144,10 @@ async function main() {
     process.stdout.write(`  💾 Publishing to persona_profiles & profile_vectors... `);
     const pubRes = await fetch(`${API_BASE}/v2/persona/batch-publish`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(process.env.ADMIN_API_KEY ? { 'x-admin-key': process.env.ADMIN_API_KEY } : {}),
+      },
       body: JSON.stringify(items),
     });
 

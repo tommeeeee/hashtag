@@ -320,8 +320,40 @@ pub async fn process_asset(service: &Services, asset_id: &str) -> Result<(), App
         "Photo processed and published"
     );
 
+    // FairFace needs the original bytes, and those are deleted at the end of this function;
+    // inference is CPU-bound so it runs off the async runtime.
+    let gender_hint = service
+        .repository
+        .get("profile", &asset.profile_id)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|p| p.get("gender").and_then(|g| g.as_str().map(str::to_owned)));
+    let photo_id = asset.id.clone();
+    let position = asset.position.max(0) as usize;
+    let (frame_w, frame_h) = (rendered.width, rendered.height);
+    let analysed = tokio::task::spawn_blocking(move || {
+        crate::domain::visual_profile::analyze_photo_with_onnx_or_fallback(
+            &photo_id,
+            position,
+            frame_w,
+            frame_h,
+            Some(&body),
+            gender_hint.as_deref(),
+        )
+    })
+    .await;
+    if let Ok(analysis) = analysed {
+        tracing::info!(
+            race = %analysis.primary_race,
+            confidence = analysis.race_confidence,
+            "Photo classified"
+        );
+        persist_photo_analysis(service, &asset.profile_id, analysis, true).await;
+    }
+
     // Re-classify and average visual archetype across up to 5 profile photos
-    let _ = refresh_profile_visual_summary(service, &asset.profile_id).await;
+    let _ = refresh_profile_visual_summary(service, &asset.profile_id, true).await;
 
     if ports
         .media
@@ -338,11 +370,44 @@ pub async fn process_asset(service: &Services, asset_id: &str) -> Result<(), App
     Ok(())
 }
 
+/// Per-photo FairFace results live on the profile record so the aggregate can be recomputed
+/// without re-downloading originals that were deleted after publish.
+async fn persist_photo_analysis(
+    service: &Services,
+    profile_id: &str,
+    analysis: crate::domain::visual_profile::PhotoVisualAnalysis,
+    keep: bool,
+) {
+    let Ok(Some(mut value)) = service.repository.get("profile", profile_id).await else {
+        return;
+    };
+    let Some(profile) = value.as_object_mut() else { return };
+    let entry = profile
+        .entry("visual_photo_analyses")
+        .or_insert_with(|| json!({}));
+    let Some(map) = entry.as_object_mut() else { return };
+    if keep {
+        map.insert(analysis.photo_id.clone(), json!(analysis));
+    } else {
+        map.remove(&analysis.photo_id);
+    }
+    if let Err(error) = service
+        .repository
+        .put("profile", profile_id, profile_id, "", value)
+        .await
+    {
+        tracing::warn!(%error, profile_id, "visual analysis cache write failed");
+    }
+}
+
 /// Recalculates and aggregates the visual archetype for a profile across all ready photos (up to 5),
-/// averaging predictions to prevent a single photo from skewing the user's archetype, and updating the profile record.
+/// averaging predictions to prevent a single photo from skewing the user's archetype.
+/// When `persist` is true the profile record is updated; read paths must pass false so a
+/// GET never writes.
 pub async fn refresh_profile_visual_summary(
     service: &Services,
     profile_id: &str,
+    persist: bool,
 ) -> Result<crate::domain::visual_profile::VisualProfileSummary, AppError> {
     let ports = ports(service)?;
     let assets = ports.media.list_active_assets(profile_id).await?;
@@ -352,26 +417,38 @@ pub async fn refresh_profile_visual_summary(
         .take(5)
         .collect();
 
-    let gender_hint = service
+    let profile_value = service
         .repository
         .get("profile", profile_id)
         .await
         .ok()
-        .flatten()
-        .and_then(|p| p.get("gender").and_then(|g| g.as_str().map(str::to_owned)));
+        .flatten();
+    let gender_hint = profile_value
+        .as_ref()
+        .and_then(|p| p.get("gender"))
+        .and_then(|g| g.as_str())
+        .map(str::to_owned);
+    let stored: std::collections::HashMap<String, crate::domain::visual_profile::PhotoVisualAnalysis> =
+        profile_value
+            .as_ref()
+            .and_then(|p| p.get("visual_photo_analyses"))
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
 
     let analyses: Vec<crate::domain::visual_profile::PhotoVisualAnalysis> = ready_assets
         .iter()
         .enumerate()
         .map(|(idx, asset)| {
-            crate::domain::visual_profile::analyze_photo_with_onnx_or_fallback(
-                &asset.id,
-                idx,
-                asset.width.unwrap_or(800) as u32,
-                asset.height.unwrap_or(800) as u32,
-                None,
-                gender_hint.as_deref(),
-            )
+            stored.get(&asset.id).cloned().unwrap_or_else(|| {
+                crate::domain::visual_profile::analyze_photo_with_onnx_or_fallback(
+                    &asset.id,
+                    idx,
+                    asset.width.unwrap_or(800) as u32,
+                    asset.height.unwrap_or(800) as u32,
+                    None,
+                    gender_hint.as_deref(),
+                )
+            })
         })
         .collect();
 
@@ -380,7 +457,7 @@ pub async fn refresh_profile_visual_summary(
         gender_hint.as_deref(),
     );
 
-    if !ready_assets.is_empty() {
+    if persist && !ready_assets.is_empty() {
         if let Ok(Some(mut prof_val)) = service.repository.get("profile", profile_id).await {
             if let Some(prof_obj) = prof_val.as_object_mut() {
                 prof_obj.insert("visual_archetypes".into(), serde_json::json!(visual_summary.archetypes));
@@ -443,7 +520,7 @@ pub async fn list_media(service: &Services, token: Option<&str>) -> AppResult {
         assets.iter().filter(|asset| asset.status.counts_toward_quota()).count()
     };
 
-    let visual_summary = refresh_profile_visual_summary(service, &uid)
+    let visual_summary = refresh_profile_visual_summary(service, &uid, false)
         .await
         .unwrap_or_else(|_| crate::domain::visual_profile::aggregate_photo_analyses(&[], None));
 
@@ -468,6 +545,8 @@ pub async fn reorder_media(service: &Services, token: Option<&str>, ids: Vec<Str
     let active_ids: Vec<String> = active.iter().map(|asset| asset.id.clone()).collect();
     validate_order(&active_ids, &ids).map_err(|e| invalid(&e))?;
     ports.media.set_positions(&ids).await?;
+    // The archetype average depends on photo order, so recompute after a reorder.
+    let _ = refresh_profile_visual_summary(service, &uid, true).await;
     let assets = ports.media.list_active_assets(&uid).await?;
     Ok(json!({
         "assets": assets.iter().map(MediaAsset::to_json).collect::<Vec<_>>(),
@@ -487,6 +566,23 @@ pub async fn delete_media(service: &Services, token: Option<&str>, asset_id: &st
         return Err(missing());
     }
     cleanup_objects(&ports, &asset).await;
+    // The stored archetype average must not keep the deleted photo's contribution.
+    persist_photo_analysis(
+        service,
+        &asset.profile_id,
+        crate::domain::visual_profile::PhotoVisualAnalysis {
+            photo_id: asset.id.clone(),
+            primary_race: String::new(),
+            race_confidence: 0.0,
+            archetypes: Vec::new(),
+            vibes: Vec::new(),
+            aesthetic_style: String::new(),
+            skin_tone: String::new(),
+        },
+        false,
+    )
+    .await;
+    let _ = refresh_profile_visual_summary(service, &asset.profile_id, true).await;
     Ok(json!({ "deleted": asset.id }))
 }
 

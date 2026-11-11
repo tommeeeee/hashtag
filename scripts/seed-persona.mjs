@@ -1,13 +1,13 @@
 const API = "http://127.0.0.1:8080";
 
 async function loginUser(phoneNumber) {
-  const r1 = await fetch(`${API}/api/auth/otp/request`, {
+  const r1 = await fetch(`${API}/v1/auth/otp/request`, {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({phone: phoneNumber})
   });
   const b1 = await r1.json();
-  const r2 = await fetch(`${API}/api/auth/otp/verify`, {
+  const r2 = await fetch(`${API}/v1/auth/otp/verify`, {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({phone: phoneNumber, code: b1.demo_code})

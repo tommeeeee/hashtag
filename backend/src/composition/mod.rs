@@ -67,6 +67,7 @@ fn app_with_storage(
     let run_workers = matches!(app_role.as_str(), "all" | "worker");
 
     let relay_handle = if run_workers {
+        spawn_expired_records_reaper(store.clone());
         spawn_outbox_relay(
             store.clone(),
             event_bus.clone(),
@@ -150,6 +151,20 @@ pub fn app_with_components(
     app_with_all_components(store, Some(otp), event_bus, fanout)
 }
 
+/// Loads FairFace eagerly so the first upload does not pay the model-parse cost, and logs
+/// whether real inference is available in this deployment.
+fn warm_visual_model() {
+    tokio::task::spawn_blocking(|| {
+        if crate::domain::visual_profile::onnx_model_available() {
+            tracing::info!("FairFace ONNX loaded; photo classification runs in-process");
+        } else {
+            tracing::warn!(
+                "FairFace ONNX missing; photo classification degrades to the deterministic heuristic"
+            );
+        }
+    });
+}
+
 /// Builds the application router with explicit configuration options.
 /// Requires a live Redis connection to honor `redis_url`; use this from async contexts.
 pub async fn build_app(
@@ -157,6 +172,10 @@ pub async fn build_app(
     redis_url: Option<&str>,
     kafka_brokers: Option<&str>,
 ) -> (axum::Router, OutboxRelayHandle) {
+    crate::infrastructure::adapters::sms::init_sms_delivery(
+        crate::infrastructure::adapters::sms::sms_delivery_from_env(),
+    );
+    warm_visual_model();
     let kafka = Arc::new(KafkaEventBus::new(kafka_brokers));
     let redis_adapter = Arc::new(match redis_url {
         Some(url) if !url.trim().is_empty() => RedisAdapter::connect_or_in_memory(url).await,
@@ -186,6 +205,10 @@ pub async fn build_app_async(
 /// Wires PostgreSQL/SQLite store, Redis (OTP, rate limits, caches, fanout), Kafka producer,
 /// and spawns the Outbox Relay worker.
 pub async fn app(store: Store) -> axum::Router {
+    crate::infrastructure::adapters::sms::init_sms_delivery(
+        crate::infrastructure::adapters::sms::sms_delivery_from_env(),
+    );
+    warm_visual_model();
     let kafka = Arc::new(KafkaEventBus::from_env());
     let redis_url = std::env::var("REDIS_URL").ok();
     let redis_adapter = Arc::new(match redis_url.as_deref() {

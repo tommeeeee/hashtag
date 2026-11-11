@@ -16,9 +16,10 @@ services:
       context: ..
       dockerfile: infra/Dockerfile
     restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2
     depends_on:
       db: {condition: service_healthy}
-      vector-db: {condition: service_healthy}
       redis: {condition: service_healthy}
       kafka: {condition: service_healthy}
     environment:
@@ -28,7 +29,6 @@ services:
       DEMO_MODE: ${DEMO_MODE:-true}
       BIND_ADDR: 0.0.0.0:8080
       DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-hastag}:${POSTGRES_PASSWORD:-hastag_dev_pass}@db:5432/${POSTGRES_DB:-hastag}}
-      VECTOR_DATABASE_URL: ${VECTOR_DATABASE_URL:-postgres://${VECTOR_DB_USER:-hastag_vec}:${VECTOR_DB_PASSWORD:-hastag_vec_pass}@vector-db:5432/${VECTOR_DB_NAME:-hastag_vectors}}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:29092}
       KAFKA_REQUIRED: ${KAFKA_REQUIRED:-true}
@@ -48,9 +48,10 @@ services:
       context: ..
       dockerfile: infra/Dockerfile
     restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2
     depends_on:
       db: {condition: service_healthy}
-      vector-db: {condition: service_healthy}
       redis: {condition: service_healthy}
       kafka: {condition: service_healthy}
     environment:
@@ -60,7 +61,6 @@ services:
       DEMO_MODE: ${DEMO_MODE:-true}
       BIND_ADDR: 0.0.0.0:8080
       DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-hastag}:${POSTGRES_PASSWORD:-hastag_dev_pass}@db:5432/${POSTGRES_DB:-hastag}}
-      VECTOR_DATABASE_URL: ${VECTOR_DATABASE_URL:-postgres://${VECTOR_DB_USER:-hastag_vec}:${VECTOR_DB_PASSWORD:-hastag_vec_pass}@vector-db:5432/${VECTOR_DB_NAME:-hastag_vectors}}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:29092}
       DB_MAX_CONNECTIONS: ${CHAT_DB_MAX_CONNECTIONS:-16}
@@ -83,9 +83,10 @@ services:
       context: ..
       dockerfile: infra/Dockerfile
     restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2
     depends_on:
       db: {condition: service_healthy}
-      vector-db: {condition: service_healthy}
       redis: {condition: service_healthy}
       kafka: {condition: service_healthy}
     environment:
@@ -95,7 +96,6 @@ services:
       DEMO_MODE: ${DEMO_MODE:-true}
       BIND_ADDR: 0.0.0.0:8080
       DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-hastag}:${POSTGRES_PASSWORD:-hastag_dev_pass}@db:5432/${POSTGRES_DB:-hastag}}
-      VECTOR_DATABASE_URL: ${VECTOR_DATABASE_URL:-postgres://${VECTOR_DB_USER:-hastag_vec}:${VECTOR_DB_PASSWORD:-hastag_vec_pass}@vector-db:5432/${VECTOR_DB_NAME:-hastag_vectors}}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:29092}
       KAFKA_REQUIRED: ${KAFKA_REQUIRED:-true}
@@ -113,6 +113,8 @@ services:
     image: nginx:1.27-alpine
     container_name: hastag-lb
     restart: unless-stopped
+    mem_limit: 128m
+    cpus: 1
     depends_on:
       backend:
         condition: service_healthy

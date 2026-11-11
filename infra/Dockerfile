@@ -1,4 +1,20 @@
-FROM rust:1-bookworm AS builder
+# syntax=docker/dockerfile:1
+FROM rust:1-bookworm AS chef
+
+# Installed once and reused by the planner/builder stages. BuildKit cache mounts
+# keep the crates.io registry warm across rebuilds.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo install cargo-chef --locked
+
+WORKDIR /build/backend
+
+FROM chef AS planner
+
+COPY backend/ ./
+RUN cargo chef prepare --recipe-path recipe.json
+
+FROM chef AS builder
 
 # Build the locked Kafka client from source instead of using Debian's older librdkafka.
 RUN apt-get update && \
@@ -7,9 +23,16 @@ RUN apt-get update && \
 
 WORKDIR /build/backend
 
-# Copy source and build
+# Cook dependencies first so source-only changes reuse the cached dependency build.
+COPY --from=planner /build/backend/recipe.json recipe.json
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo chef cook --release --locked --no-default-features --features vendored-kafka --recipe-path recipe.json
+
 COPY backend/ ./
-RUN cargo build --locked --release --no-default-features --features vendored-kafka --bin hastag-api && \
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo build --locked --release --no-default-features --features vendored-kafka --bin hastag-api && \
     cp target/release/hastag-api /usr/local/bin/hastag-api
 
 FROM debian:bookworm-slim AS runtime

@@ -18,10 +18,12 @@ import {
 import { api, Interest } from '../lib/api';
 import { recordInterest, useRealtime } from '../lib/realtime';
 import {
-  PersonaMatch,
+  attributeLabel,
+  NormalizedMatch,
   personaApi,
   percentage,
 } from '../lib/persona';
+import { photoCardUrl } from '../lib/media';
 import { CupidArrowAnimation } from '../components/CupidArrowAnimation';
 
 type Props = {
@@ -35,7 +37,7 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   createdAt: string;
-  matches?: PersonaMatch[];
+  matches?: NormalizedMatch[];
   searchQuery?: string;
 }
 
@@ -64,13 +66,13 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
   const [sendingNoticeById, setSendingNoticeById] = useState<Record<string, boolean>>({});
   const [noticedById, setNoticedById] = useState<Record<string, boolean>>({});
   const [skippedById, setSkippedById] = useState<Record<string, boolean>>({});
-  const [inspectModalMatch, setInspectModalMatch] = useState<PersonaMatch | null>(null);
+  const [inspectModalMatch, setInspectModalMatch] = useState<NormalizedMatch | null>(null);
 
   // Cupid arrow animation trigger
   const [showCupidAnim, setShowCupidAnim] = useState(false);
   const [noticedTargetName, setNoticedTargetName] = useState('');
 
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   // Realtime interests to sync noticed status
   const { interests: liveInterests } = useRealtime();
@@ -102,12 +104,15 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
         if (!active) return;
 
         const pPrompt = personaData.partner_prompt || '';
-        const name = personaData.identity?.display_name || personaData.persona?.self_profile?.display_name || 'เพื่อน';
+        const identityName = personaData.identity
+          ? [personaData.identity.first_name, personaData.identity.last_name].filter(Boolean).join(' ')
+          : '';
+        const name = identityName || personaData.persona?.self_profile?.display_name || 'เพื่อน';
         setPartnerPrompt(pPrompt);
         setDisplayName(name);
 
         // Fetch initial 5 matches from RAG
-        let initialMatches: PersonaMatch[] = [];
+        let initialMatches: NormalizedMatch[] = [];
         try {
           const matchRes = await personaApi.matches();
           initialMatches = (matchRes.matches || []).slice(0, 5);
@@ -199,7 +204,7 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
   };
 
   // Handle notice action with Cupid Arrow animation
-  const handleNotice = async (match: PersonaMatch) => {
+  const handleNotice = async (match: NormalizedMatch) => {
     const candidateId = match.user_id;
     if (sendingNoticeById[candidateId] || noticedById[candidateId]) return;
 
@@ -364,7 +369,7 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                             <Image
                               source={{
                                 uri:
-                                  msg.matches[(activeCardIdx + 2) % msg.matches.length].photos?.[0]?.url ||
+                                  photoCardUrl(msg.matches[(activeCardIdx + 2) % msg.matches.length].photos?.[0]) ||
                                   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
                               }}
                               style={styles.stackPeekImage}
@@ -387,7 +392,7 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                             <Image
                               source={{
                                 uri:
-                                  msg.matches[(activeCardIdx + 1) % msg.matches.length].photos?.[0]?.url ||
+                                  photoCardUrl(msg.matches[(activeCardIdx + 1) % msg.matches.length].photos?.[0]) ||
                                   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
                               }}
                               style={styles.stackPeekImage}
@@ -398,14 +403,15 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
 
                         {/* Active Foreground Card */}
                         {(() => {
-                          const item = msg.matches[activeCardIdx] || msg.matches[0];
+                          const list = msg.matches;
+                          if (!list || list.length === 0) return null;
+                          const item = list[activeCardIdx] || list[0];
                           const isSkipped = !!skippedById[item.user_id];
                           const isNoticed = !!noticedById[item.user_id];
                           const isSendingNotice = !!sendingNoticeById[item.user_id];
                           const photoUrl =
-                            item.photos && item.photos.length > 0
-                              ? item.photos[0].url
-                              : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80';
+                            photoCardUrl(item.photos?.[0]) ||
+                            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80';
 
                           return (
                             <View
@@ -509,7 +515,7 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                                     accessibilityLabel={`ไม่สนใจ ${item.display_name}`}
                                     onPress={() => {
                                       handleSkip(item.user_id);
-                                      if (activeCardIdx < msg.matches.length - 1) {
+                                      if (activeCardIdx < list.length - 1) {
                                         setActiveCardIndexByMsgId((prev) => ({
                                           ...prev,
                                           [msg.id]: activeCardIdx + 1,
@@ -719,7 +725,7 @@ export default function AgentMatchmakerScreen({ userId, onEdit, onNavigateToPeop
                     {inspectModalMatch.shared_attributes.map((attr, i) => (
                       <View key={i} style={styles.sharedTag}>
                         <Text style={styles.sharedTagText}>
-                          {attr.label ? `${attr.label}: ` : ''}{attr.value}
+                          {attributeLabel(attr.attribute)}: {attr.value}
                         </Text>
                       </View>
                     ))}

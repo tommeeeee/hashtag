@@ -11,13 +11,26 @@
  *
  * Requires the 1000-persona seed (scripts/persona-1000.mjs) and DEMO_MODE=true.
  */
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { createPersonaUser, request } from './persona-1000.mjs';
 
 const API = (process.env.BASE_URL || process.env.API_URL || 'http://127.0.0.1:8080')
   .replace(/\/$/, '');
 const MIN_USERS = Number(process.env.MIN_PERSONAS || '1000');
-const MANIFEST = new URL('../fixtures/personas-1000.json', import.meta.url);
+const MANIFEST = new URL(
+  process.argv[2] || process.env.PERSONA_MANIFEST || '../fixtures/personas-1000.json',
+  import.meta.url
+);
+try {
+  await access(MANIFEST);
+} catch {
+  console.error(
+    `Persona manifest not found: ${MANIFEST.pathname}\n` +
+      'Generate it first with `node scripts/persona-1000.mjs` (writes fixtures/personas-1000.json),\n' +
+      'or pass a path: `node scripts/verify-personas.mjs <manifest.json>` / PERSONA_MANIFEST=...'
+  );
+  process.exit(1);
+}
 const PASSWORD = 'HastagPersona!2026';
 const INTERESTS = ['coffee', 'cats', 'hiking', 'reading', 'cooking', 'running'];
 

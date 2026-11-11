@@ -187,20 +187,20 @@ export default function DashboardScreen({
         <StatCard
           dark
           icon="✦"
-          value={peopleMatched || 7}
+          value={peopleMatched}
           label="People matched"
-          caption={insights?.summary ? `+${weekly.total || 2} from last week` : '+2 from last week'}
+          caption={`+${weekly.total} from last week`}
           wide={!isMobile}
           onPress={onOpenHistory}
         />
         <StatCard
           icon="♡"
-          value={mutual || 2}
+          value={mutual}
           label={'Mutual\nconnections'}
           caption={
             pendingIncoming > 0
               ? `${pendingIncoming} waiting on your reply`
-              : 'Waiting on one reply'
+              : 'No pending replies'
           }
           wide={!isMobile}
           onPress={onOpenConnections}
@@ -208,7 +208,7 @@ export default function DashboardScreen({
         <StatCard
           icon="→"
           iconTone="sage"
-          value={conversations.filter(c => !!c.last_message).length || 1}
+          value={conversations.filter(c => !!c.last_message).length}
           label="Conversations"
           caption={unreadMessages > 0 ? `${unreadMessages} unread messages` : 'All caught up'}
           wide={!isMobile}
@@ -216,7 +216,7 @@ export default function DashboardScreen({
         />
         <StatCard
           icon="👁"
-          value={impressions || 18}
+          value={impressions}
           label="Profile views"
           caption={
             weekly.total > 0 ? `Most active on ${DAY_LABELS[weekly.peak]}` : 'Quiet week so far'

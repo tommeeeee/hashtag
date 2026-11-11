@@ -132,12 +132,76 @@ impl Store {
     async fn migrate(&self) -> Result<(), DbErr> {
         // Portable SQL deliberately avoids vendor-specific JSON storage. Schema
         // creation is idempotent for local startup; deploy migrations before replicas.
-        let migration = without_sql_comments(include_str!("../../../migrations/001_records.sql"));
-        for sql in migration.split(';') {
-            let trimmed = sql.trim();
-            if !trimmed.is_empty() {
-                let sql_stmt = if self.db.get_database_backend() == sea_orm::DatabaseBackend::Sqlite
-                {
+        let backend = self.db.get_database_backend();
+        let is_postgres = backend == sea_orm::DatabaseBackend::Postgres;
+
+        // Tracking table: each migration file is applied at most once per database.
+        self.db
+            .execute(Statement::from_string(
+                backend,
+                "CREATE TABLE IF NOT EXISTS _migrations (name VARCHAR(255) PRIMARY KEY, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+                    .to_owned(),
+            ))
+            .await?;
+        let applied_rows = self
+            .db
+            .query_all(Statement::from_string(
+                backend,
+                "SELECT name FROM _migrations".to_owned(),
+            ))
+            .await?;
+        let applied: std::collections::HashSet<String> = applied_rows
+            .iter()
+            .filter_map(|row| row.try_get::<String>("", "name").ok())
+            .collect();
+
+        // Chronological order; pg_only files are skipped on SQLite (handled below).
+        let migrations: [(&str, &str, bool); 6] = [
+            (
+                "001_records.sql",
+                include_str!("../../../migrations/001_records.sql"),
+                false,
+            ),
+            (
+                "002_pgvector.sql",
+                include_str!("../../../migrations/002_pgvector.sql"),
+                true,
+            ),
+            (
+                "003_rag_profile_chunks.sql",
+                include_str!("../../../migrations/003_rag_profile_chunks.sql"),
+                true,
+            ),
+            (
+                "004_match_impressions.sql",
+                include_str!("../../../migrations/004_match_impressions.sql"),
+                false,
+            ),
+            (
+                "005_media_assets.sql",
+                include_str!("../../../migrations/005_media_assets.sql"),
+                false,
+            ),
+            (
+                "006_chat_ordering.sql",
+                include_str!("../../../migrations/006_chat_ordering.sql"),
+                true,
+            ),
+        ];
+
+        for (name, sql, pg_only) in migrations {
+            if pg_only && !is_postgres {
+                continue;
+            }
+            if applied.contains(name) {
+                continue;
+            }
+            for stmt in without_sql_comments(sql).split(';') {
+                let trimmed = stmt.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let sql_stmt = if backend == sea_orm::DatabaseBackend::Sqlite {
                     trimmed
                         .replace("DEFAULT NOW()", "DEFAULT CURRENT_TIMESTAMP")
                         .replace("default now()", "default CURRENT_TIMESTAMP")
@@ -145,94 +209,19 @@ impl Store {
                     trimmed.to_owned()
                 };
                 self.db
-                    .execute(Statement::from_string(
-                        self.db.get_database_backend(),
-                        sql_stmt,
-                    ))
+                    .execute(Statement::from_string(backend, sql_stmt))
                     .await?;
             }
+            self.db
+                .execute(Statement::from_sql_and_values(
+                    backend,
+                    "INSERT INTO _migrations(name) VALUES ($1)",
+                    vec![name.to_owned().into()],
+                ))
+                .await?;
         }
-        let migration = without_sql_comments(include_str!(
-            "../../../migrations/004_match_impressions.sql"
-        ));
-        for sql in migration.split(';') {
-            let trimmed = sql.trim();
-            if !trimmed.is_empty() {
-                let sql_stmt = if self.db.get_database_backend() == sea_orm::DatabaseBackend::Sqlite
-                {
-                    trimmed.replace("DEFAULT NOW()", "DEFAULT CURRENT_TIMESTAMP")
-                } else {
-                    trimmed.to_owned()
-                };
-                self.db
-                    .execute(Statement::from_string(
-                        self.db.get_database_backend(),
-                        sql_stmt,
-                    ))
-                    .await?;
-            }
-        }
-        let migration =
-            without_sql_comments(include_str!("../../../migrations/005_media_assets.sql"));
-        for sql in migration.split(';') {
-            let trimmed = sql.trim();
-            if !trimmed.is_empty() {
-                let sql_stmt = if self.db.get_database_backend() == sea_orm::DatabaseBackend::Sqlite
-                {
-                    trimmed
-                        .replace("DEFAULT NOW()", "DEFAULT CURRENT_TIMESTAMP")
-                        .replace("default now()", "default CURRENT_TIMESTAMP")
-                } else {
-                    trimmed.to_owned()
-                };
-                self.db
-                    .execute(Statement::from_string(
-                        self.db.get_database_backend(),
-                        sql_stmt,
-                    ))
-                    .await?;
-            }
-        }
-        if self.db.get_database_backend() == sea_orm::DatabaseBackend::Postgres {
-            let migration_006 =
-                without_sql_comments(include_str!("../../../migrations/006_chat_ordering.sql"));
-            for sql in migration_006.split(';') {
-                let trimmed = sql.trim();
-                if !trimmed.is_empty() {
-                    self.db
-                        .execute(Statement::from_string(
-                            self.db.get_database_backend(),
-                            trimmed.to_owned(),
-                        ))
-                        .await?;
-                }
-            }
-            let migration =
-                without_sql_comments(include_str!("../../../migrations/002_pgvector.sql"));
-            for sql in migration.split(';') {
-                if !sql.trim().is_empty() {
-                    self.db
-                        .execute(Statement::from_string(
-                            self.db.get_database_backend(),
-                            sql.to_owned(),
-                        ))
-                        .await?;
-                }
-            }
-            let migration_003 = without_sql_comments(include_str!(
-                "../../../migrations/003_rag_profile_chunks.sql"
-            ));
-            for sql in migration_003.split(';') {
-                let trimmed = sql.trim();
-                if !trimmed.is_empty() {
-                    self.db
-                        .execute(Statement::from_string(
-                            self.db.get_database_backend(),
-                            trimmed.to_owned(),
-                        ))
-                        .await?;
-                }
-            }
+
+        if is_postgres {
             if let Some(ref vdb) = self.vector_db {
                 if vdb.get_database_backend() == sea_orm::DatabaseBackend::Postgres {
                     for m in [
@@ -255,7 +244,7 @@ impl Store {
                     }
                 }
             }
-        } else if self.db.get_database_backend() == sea_orm::DatabaseBackend::Sqlite {
+        } else if backend == sea_orm::DatabaseBackend::Sqlite {
             // 006 (SQLite): ADD COLUMN has no IF NOT EXISTS, so probe the schema first.
             let columns = self
                 .db

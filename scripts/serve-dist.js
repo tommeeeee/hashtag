@@ -23,7 +23,15 @@ const server = http.createServer((req, res) => {
     return;
   }
   const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
-  let filePath = path.join(root, urlPath === "/" ? "index.html" : urlPath);
+  let filePath = path.resolve(root, "." + path.posix.normalize("/" + urlPath));
+  if (!filePath.startsWith(root + path.sep) && filePath !== root) {
+    res.writeHead(403);
+    res.end("Forbidden");
+    return;
+  }
+  if (filePath === root) {
+    filePath = path.join(root, "index.html");
+  }
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(root, "index.html");
   }
@@ -35,6 +43,6 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(filePath).pipe(res);
 });
 
-server.listen(8081, "0.0.0.0", () => {
+server.listen(8081, "127.0.0.1", () => {
   console.log("Serving mobile/dist on http://localhost:8081");
 });

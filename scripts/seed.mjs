@@ -1,9 +1,31 @@
 #!/usr/bin/env node
 /** Synthetic adult fixtures only. Never use these publicly documented credentials in production. */
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
-const personas = JSON.parse(await readFile(new URL('../fixtures/users.json', import.meta.url), 'utf8'));
+// Committed dataset (flat shape) adapted to the nested { email, password, profile } shape buildUsers expects.
+const rawUsers = JSON.parse(
+  await readFile(new URL('../data/mock_users_200.json', import.meta.url), 'utf8')
+);
+const personas = rawUsers.map((u) =>
+  u.profile
+    ? u
+    : {
+        email: u.email,
+        password: u.password,
+        profile: {
+          display_name: u.display_name,
+          gender: u.gender,
+          birth_date: u.birth_date,
+          country: u.country,
+          education: u.education,
+          occupation: u.occupation,
+          hobbies: u.hobbies || [],
+          preferences: u.preferences,
+          status: u.status,
+        },
+      }
+);
 
 /** Generate deterministic 1536-dimensional mock embedding vector for testing */
 export function generateTestVector(seed, dimensions = 1536) {
@@ -180,7 +202,7 @@ async function seedSingleUser(base, user) {
   let userId = '';
 
   // 1. Request OTP (or fallback to email login if phone is in 60s cooldown from a recent run)
-  let reqRes = await request(base, '/api/auth/otp/request', { phone: user.phone });
+  let reqRes = await request(base, '/v1/auth/otp/request', { phone: user.phone });
   if (!reqRes.ok && reqRes.status === 404) {
     reqRes = await request(base, '/v1/auth/otp/request', { phone: user.phone });
   }
@@ -195,7 +217,7 @@ async function seedSingleUser(base, user) {
       code: demoCode,
       ...(challengeId ? { challenge_id: challengeId } : {}),
     };
-    let verifyRes = await request(base, '/api/auth/otp/verify', verifyBody);
+    let verifyRes = await request(base, '/v1/auth/otp/verify', verifyBody);
     if (!verifyRes.ok && verifyRes.status === 404) {
       verifyRes = await request(base, '/v1/auth/otp/verify', verifyBody);
     }
@@ -238,7 +260,7 @@ async function seedSingleUser(base, user) {
   // 4. Save profile & index 1536-dim embedding on the backend
   let saved = await request(base, '/v1/profile', user.profile, token, 'PUT');
   if (!saved.ok && saved.status === 404) {
-    saved = await request(base, '/api/profile', user.profile, token, 'PUT');
+    saved = await request(base, '/v1/profile', user.profile, token, 'PUT');
   }
   if (!saved.ok) {
     throw new Error(`Cannot save profile for ${user.phone}: ${saved.data?.error || saved.status}`);
@@ -289,6 +311,7 @@ export async function seedUsers({
   }
 
   if (manifestPath) {
+    await mkdir(new URL('.', manifestPath), { recursive: true });
     await writeFile(
       manifestPath,
       JSON.stringify(

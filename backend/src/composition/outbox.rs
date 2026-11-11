@@ -5,7 +5,7 @@ use crate::{
     domain::entities::OutboxEvent,
     infrastructure::store::Store,
 };
-use sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
+use sea_orm::{ConnectionTrait, DatabaseConnection, Statement, TransactionTrait};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
 
@@ -90,13 +90,15 @@ fn parse_outbox_row(row: &sea_orm::QueryResult) -> Result<OutboxEvent, sea_orm::
     })
 }
 
-/// Polls pending unpublished outbox events from the database.
+/// Polls pending unpublished outbox events from the database without claiming them.
+///
+/// Note: this performs no locking; use `claim_unprocessed_outbox_events` in relay
+/// loops where multiple replicas may run concurrently.
 pub async fn poll_unprocessed_outbox_events(
     db: &DatabaseConnection,
     limit: usize,
 ) -> Result<Vec<OutboxEvent>, sea_orm::DbErr> {
     let backend = db.get_database_backend();
-    // SKIP LOCKED lets multiple relay replicas poll concurrently without duplicate delivery.
     let lock = if backend == sea_orm::DatabaseBackend::Postgres {
         " FOR UPDATE SKIP LOCKED"
     } else {
@@ -118,6 +120,93 @@ pub async fn poll_unprocessed_outbox_events(
         }
     }
     Ok(events)
+}
+
+/// Atomically claims pending outbox events by marking them processed in the same
+/// statement that selects them, so concurrent relay replicas never deliver duplicates.
+/// Callers must release the claim via `release_outbox_event_claim` when publishing fails.
+pub async fn claim_unprocessed_outbox_events(
+    db: &DatabaseConnection,
+    limit: usize,
+) -> Result<Vec<OutboxEvent>, sea_orm::DbErr> {
+    let backend = db.get_database_backend();
+    let select_cols = "id, aggregate_type, aggregate_id, event_type, payload, created_at, processed_at";
+    if backend == sea_orm::DatabaseBackend::Postgres {
+        let sql = format!(
+            "UPDATE outbox_events SET processed_at = NOW() \
+             WHERE id IN ( \
+                SELECT id FROM outbox_events \
+                WHERE processed_at IS NULL \
+                ORDER BY created_at ASC \
+                LIMIT $1 FOR UPDATE SKIP LOCKED \
+             ) RETURNING {select_cols}"
+        );
+        let stmt = Statement::from_sql_and_values(backend, sql, vec![(limit as u64).into()]);
+        let rows = db.query_all(stmt).await?;
+        let mut events = Vec::new();
+        for row in rows {
+            if let Ok(event) = parse_outbox_row(&row) {
+                events.push(event);
+            }
+        }
+        return Ok(events);
+    }
+
+    // SQLite: no SKIP LOCKED / UPDATE...IN(SELECT...LIMIT) support; a single relay
+    // instance is expected, so a transaction-guarded select-then-update is sufficient.
+    let tx = db.begin().await?;
+    let select_sql = format!(
+        "SELECT id FROM outbox_events WHERE processed_at IS NULL ORDER BY created_at ASC LIMIT $1"
+    );
+    let id_rows = tx
+        .query_all(Statement::from_sql_and_values(
+            backend,
+            select_sql,
+            vec![(limit as u64).into()],
+        ))
+        .await?;
+    let ids: Vec<uuid::Uuid> = id_rows
+        .iter()
+        .filter_map(|row| row.try_get::<uuid::Uuid>("", "id").ok())
+        .collect();
+    if ids.is_empty() {
+        tx.commit().await?;
+        return Ok(Vec::new());
+    }
+    let placeholders: Vec<String> = (0..ids.len()).map(|i| format!("${}", i + 1)).collect();
+    let update_sql = format!(
+        "UPDATE outbox_events SET processed_at = CURRENT_TIMESTAMP \
+         WHERE processed_at IS NULL AND id IN ({}) RETURNING {select_cols}",
+        placeholders.join(",")
+    );
+    let values: Vec<sea_orm::Value> = ids.into_iter().map(uuid::Uuid::into).collect();
+    let rows = tx
+        .query_all(Statement::from_sql_and_values(backend, update_sql, values))
+        .await?;
+    tx.commit().await?;
+    let mut events = Vec::new();
+    for row in rows {
+        if let Ok(event) = parse_outbox_row(&row) {
+            events.push(event);
+        }
+    }
+    Ok(events)
+}
+
+/// Releases a claimed outbox event (sets processed_at back to NULL) after a failed
+/// publish attempt so the relay can retry it later.
+pub async fn release_outbox_event_claim(
+    db: &DatabaseConnection,
+    id: uuid::Uuid,
+) -> Result<(), sea_orm::DbErr> {
+    let backend = db.get_database_backend();
+    db.execute(Statement::from_sql_and_values(
+        backend,
+        "UPDATE outbox_events SET processed_at = NULL WHERE id = $1",
+        vec![id.into()],
+    ))
+    .await?;
+    Ok(())
 }
 
 /// Marks an outbox event as processed in the database.
@@ -270,7 +359,7 @@ pub async fn run_outbox_relay_loop(
             break;
         }
 
-        match poll_unprocessed_outbox_events(&store.db, 50).await {
+        match claim_unprocessed_outbox_events(&store.db, 50).await {
             Ok(events) => {
                 if events.is_empty() {
                     backoff = poll_interval;
@@ -287,6 +376,10 @@ pub async fn run_outbox_relay_loop(
                         // Poison-event backoff: one failing event must not starve the queue.
                         if let Some((attempts, next_at)) = failures.get(&event.id) {
                             if now < *next_at {
+                                // Not due yet: release the claim so a later pass can retry it.
+                                if let Err(e) = release_outbox_event_claim(&store.db, event.id).await {
+                                    tracing::warn!(event_id = %event.id, error = %e, "Failed to release outbox claim");
+                                }
                                 any_failure = true;
                                 continue;
                             }
@@ -296,6 +389,9 @@ pub async fn run_outbox_relay_loop(
                                     attempts = *attempts,
                                     "Outbox event exceeded retry budget; needs operator attention"
                                 );
+                                if let Err(e) = release_outbox_event_claim(&store.db, event.id).await {
+                                    tracing::warn!(event_id = %event.id, error = %e, "Failed to release outbox claim");
+                                }
                                 any_failure = true;
                                 continue;
                             }
@@ -327,6 +423,10 @@ pub async fn run_outbox_relay_loop(
                                 failures.remove(&event_id);
                             }
                             Err(err) => {
+                                // Publishing failed: release the claim so the event is retried.
+                                if let Err(e) = release_outbox_event_claim(&store.db, event_id).await {
+                                    tracing::warn!(event_id = %event_id, error = %e, "Failed to release outbox claim");
+                                }
                                 let attempts = failures
                                     .get(&event_id)
                                     .map(|(count, _)| count + 1)
@@ -381,4 +481,43 @@ pub fn spawn_outbox_relay(
         shutdown_tx,
         worker_handle,
     }
+}
+
+/// Deletes expired session and fallback rate-limit rows from `records`.
+///
+/// These kinds store their expiry inside the JSON payload and have no TTL,
+/// so without periodic pruning the table and its indexes grow unbounded.
+pub async fn cleanup_expired_records(db: &DatabaseConnection) -> Result<u64, sea_orm::DbErr> {
+    if db.get_database_backend() != sea_orm::DatabaseBackend::Postgres {
+        return Ok(0);
+    }
+    let now = chrono::Utc::now().timestamp();
+    let sql = "DELETE FROM records WHERE \
+         (kind = 'session' AND data::jsonb->>'expires_at' ~ '^[0-9]+$' \
+            AND (data::jsonb->>'expires_at')::bigint < $1) \
+         OR (kind = 'rate_limit' AND data::jsonb->>'reset_at' ~ '^[0-9]+$' \
+            AND (data::jsonb->>'reset_at')::bigint < $1)";
+    let result = db
+        .execute(Statement::from_sql_and_values(
+            sea_orm::DatabaseBackend::Postgres,
+            sql,
+            vec![now.into()],
+        ))
+        .await?;
+    Ok(result.rows_affected())
+}
+
+/// Spawns an hourly background reaper that prunes expired session/rate-limit records.
+pub fn spawn_expired_records_reaper(store: Store) {
+    tokio::spawn(async move {
+        let interval = Duration::from_secs(3600);
+        loop {
+            tokio::time::sleep(interval).await;
+            match cleanup_expired_records(&store.db).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(pruned = n, "Pruned expired session/rate-limit records"),
+                Err(e) => tracing::warn!(error = %e, "Expired records cleanup failed"),
+            }
+        }
+    });
 }

@@ -170,6 +170,13 @@ pub trait OtpPort: Send + Sync {
     }
 }
 
+/// Port for outbound SMS delivery (OTP codes, notifications).
+#[async_trait]
+pub trait SmsDeliveryPort: Send + Sync {
+    /// Deliver an OTP code to the given phone number.
+    async fn send_otp(&self, phone: &str, code: &str) -> Result<(), DomainError>;
+}
+
 /// Port for per-user request throttling shared across all API replicas.
 #[async_trait]
 pub trait RateLimiterPort: Send + Sync {

@@ -163,6 +163,46 @@ export type PersonaMatchResponse = {
   match_history_queued?: boolean;
 };
 
+// Flat view-model over PersonaMatch: the backend nests identity under `profile`,
+// while chat cards consume top-level user_id/display_name/score/photos.
+export type NormalizedMatch = PersonaMatch & {
+  user_id: string;
+  display_name: string;
+  score: number;
+  photos?: Photo[];
+  bio?: string;
+  why_matched?: string[];
+};
+
+export type NormalizedMatchResponse = Omit<PersonaMatchResponse, 'matches' | 'also_like'> & {
+  matches: NormalizedMatch[];
+  also_like: NormalizedMatch[];
+};
+
+export type AgentChatResult = Omit<AgentChatResponse, 'matches'> & {
+  matches: NormalizedMatch[];
+};
+
+export function normalizePersonaMatch(raw: PersonaMatch): NormalizedMatch {
+  const partial = raw as Partial<NormalizedMatch> & PersonaMatch;
+  const profile = raw.profile;
+  const userId = partial.user_id || profile?.id || '';
+  const photos = partial.photos ?? profile?.photos;
+  const displayName = partial.display_name || profile?.display_name || `Member ${userId.slice(0, 6)}`;
+  const score = typeof partial.score === 'number' ? partial.score : (raw.match_percent ?? 0);
+  const whyMatched = partial.why_matched
+    ?? (raw.match_explanation
+      ? [...(raw.match_explanation.shared || []), ...(raw.match_explanation.you_to_them || [])]
+          .map((entry) => entry.text || entry.label)
+          .filter(Boolean)
+      : undefined)
+    ?? (raw.shared_attributes || []).map((attr) => `${attributeLabel(attr.attribute)}: ${attr.value}`);
+  const bio = partial.bio
+    || [profile?.occupation, profile?.country].filter(Boolean).join(' · ')
+    || undefined;
+  return {...raw, user_id: userId, display_name: displayName, score, photos, bio, why_matched: whyMatched};
+}
+
 export type MatchHistoryItem = PersonaMatch & {
   id: string;
   search_id: string;
@@ -218,13 +258,22 @@ export const personaApi = {
       ...(identity ? {identity} : {}),
     }),
   confirm: (draft_id: string, accept_personality_observations = false) => api<SavedPersona>('/v2/persona/confirm', 'POST', {draft_id, accept_personality_observations}),
-  matches: (prompt?: string) => api<PersonaMatchResponse>('/v2/matches', 'POST', prompt ? {prompt} : {}),
+  matches: async (prompt?: string): Promise<NormalizedMatchResponse> => {
+    const res = await api<PersonaMatchResponse>('/v2/matches', 'POST', prompt ? {prompt} : {});
+    return {
+      ...res,
+      matches: (res.matches || []).map(normalizePersonaMatch),
+      also_like: (res.also_like || []).map(normalizePersonaMatch),
+    };
+  },
   history: (lang: MatchLanguage = 'en', limit = 50) =>
     api<MatchHistoryResponse>(`/v2/match-history?lang=${lang}&limit=${limit}`),
   insights: (lang: MatchLanguage = 'en') =>
     api<MatchInsightsResponse>(`/v2/match-insights?period=week&lang=${lang}`),
-  agentChat: (message: string, history: Array<{ role: string; content: string }> = []) =>
-    api<AgentChatResponse>('/v2/agent/chat', 'POST', { message, history }),
+  agentChat: async (message: string, history: Array<{ role: string; content: string }> = []): Promise<AgentChatResult> => {
+    const res = await api<AgentChatResponse>('/v2/agent/chat', 'POST', { message, history });
+    return {...res, matches: (res.matches || []).map(normalizePersonaMatch)};
+  },
 };
 
 export interface AgentChatResponse {

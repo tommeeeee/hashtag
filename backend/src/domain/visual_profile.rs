@@ -18,6 +18,14 @@ pub const FAIRFACE_CLASSES: [&str; 7] = [
 
 type OnnxModelPlan = SimplePlan<TypedFact, Box<dyn TypedOp>, Graph<TypedFact, Box<dyn TypedOp>>>;
 
+static MODEL: std::sync::OnceLock<Option<OnnxModelPlan>> = std::sync::OnceLock::new();
+
+/// Loads the FairFace model on first call and reports whether it is usable.
+/// Deployment check: a `false` here means every photo silently falls back to the heuristic.
+pub fn onnx_model_available() -> bool {
+    MODEL.get_or_init(load_fairface_onnx_model).is_some()
+}
+
 fn load_fairface_onnx_model() -> Option<OnnxModelPlan> {
     let candidate_paths = [
         "backend/assets/fairface_yolov8m.onnx",
@@ -65,7 +73,6 @@ pub fn classify_image_with_onnx(image_bytes: &[u8]) -> Option<(String, f32)> {
 
     let input_tensor = tract_onnx::prelude::Tensor::from_shape(&[1, 3, 224, 224], &tensor_data).ok()?;
 
-    static MODEL: std::sync::OnceLock<Option<OnnxModelPlan>> = std::sync::OnceLock::new();
     let model = MODEL.get_or_init(load_fairface_onnx_model).as_ref()?;
 
     let outputs = model.run(tvec!(input_tensor.into())).ok()?;
@@ -407,71 +414,6 @@ pub fn analyze_photo_with_onnx_or_fallback(
     }
 
     infer_photo_visual_traits(photo_id, index, width, height, gender_hint)
-}
-
-/// Invokes the Python FairFace YOLOv8 worker (Anzhc/Race-Classification-FairFace-YOLOv8) if available.
-/// Falls back seamlessly to internal heuristic if the python worker is not available.
-pub async fn run_visual_profiler_model(
-    photo_paths: &[String],
-    gender_hint: Option<&str>,
-) -> Option<VisualProfileSummary> {
-    if photo_paths.is_empty() {
-        return None;
-    }
-    let worker_script = std::path::Path::new("worker/visual_profiler.py");
-    let venv_python = std::path::Path::new("worker/venv/bin/python3");
-    if !worker_script.exists() || !venv_python.exists() {
-        return None;
-    }
-
-    let mut cmd = tokio::process::Command::new(venv_python);
-    cmd.arg(worker_script);
-    for p in photo_paths {
-        cmd.arg(p);
-    }
-    if let Some(g) = gender_hint {
-        cmd.arg(format!("--gender={g}"));
-    }
-
-    let output = cmd.output().await.ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let val: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
-    let dominant_archetype = val["dominant_archetype"].as_str()?.to_string();
-    let archetypes: Vec<String> = val["archetypes"]
-        .as_array()?
-        .iter()
-        .filter_map(|v| v.as_str().map(str::to_owned))
-        .collect();
-    let vibes: Vec<String> = val["vibes"]
-        .as_array()?
-        .iter()
-        .filter_map(|v| v.as_str().map(str::to_owned))
-        .collect();
-    let primary_race = val["primary_race"]
-        .as_str()
-        .unwrap_or("Southeast Asian")
-        .to_string();
-    let average_confidence = val["average_confidence"].as_f64().unwrap_or(0.8) as f32;
-    let photo_count = val["photo_count"]
-        .as_u64()
-        .unwrap_or(photo_paths.len() as u64) as usize;
-    let summary_th = val["summary_phrase"]
-        .as_str()
-        .unwrap_or(&dominant_archetype)
-        .to_string();
-
-    Some(VisualProfileSummary {
-        dominant_archetype,
-        archetypes,
-        vibes,
-        primary_race,
-        average_confidence,
-        photo_count,
-        aesthetic_style: "casual".into(),
-        summary_th,
-    })
 }
 
 #[cfg(test)]

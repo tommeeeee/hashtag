@@ -54,7 +54,7 @@ async fn phone_otp_authentication_flow_rate_limit_lockout_and_single_use() {
     let (status, req_res) = request(
         &app,
         "POST",
-        "/api/auth/otp/request",
+        "/v1/auth/otp/request",
         "",
         Some(json!({"phone": phone})),
     )
@@ -67,7 +67,7 @@ async fn phone_otp_authentication_flow_rate_limit_lockout_and_single_use() {
     let (rate_status, rate_res) = request(
         &app,
         "POST",
-        "/api/auth/otp/request",
+        "/v1/auth/otp/request",
         "",
         Some(json!({"phone": phone})),
     )
@@ -81,7 +81,7 @@ async fn phone_otp_authentication_flow_rate_limit_lockout_and_single_use() {
     let (bad_status, bad_res) = request(
         &app,
         "POST",
-        "/api/auth/otp/verify",
+        "/v1/auth/otp/verify",
         "",
         Some(json!({"phone": phone, "code": "000000"})),
     )
@@ -93,7 +93,7 @@ async fn phone_otp_authentication_flow_rate_limit_lockout_and_single_use() {
         let (attempt_status, _) = request(
             &app,
             "POST",
-            "/api/auth/otp/verify",
+            "/v1/auth/otp/verify",
             "",
             Some(json!({"phone": phone, "code": "000000"})),
         )
@@ -108,7 +108,7 @@ async fn phone_otp_authentication_flow_rate_limit_lockout_and_single_use() {
     let (lockout_status, lockout_res) = request(
         &app,
         "POST",
-        "/api/auth/otp/verify",
+        "/v1/auth/otp/verify",
         "",
         Some(json!({"phone": phone, "code": "000000"})),
     )
@@ -124,7 +124,7 @@ async fn phone_otp_authentication_flow_rate_limit_lockout_and_single_use() {
     let (req2_status, req2_res) = request(
         &app,
         "POST",
-        "/api/auth/otp/request",
+        "/v1/auth/otp/request",
         "",
         Some(json!({"phone": phone_valid})),
     )
@@ -138,7 +138,7 @@ async fn phone_otp_authentication_flow_rate_limit_lockout_and_single_use() {
     let (succ_status, succ_res) = request(
         &app,
         "POST",
-        "/api/auth/otp/verify",
+        "/v1/auth/otp/verify",
         "",
         Some(json!({"phone": phone_valid, "code": valid_code})),
     )
@@ -151,7 +151,7 @@ async fn phone_otp_authentication_flow_rate_limit_lockout_and_single_use() {
     let (reuse_status, reuse_res) = request(
         &app,
         "POST",
-        "/api/auth/otp/verify",
+        "/v1/auth/otp/verify",
         "",
         Some(json!({"phone": phone_valid, "code": valid_code})),
     )
@@ -273,7 +273,7 @@ async fn notification_and_outbox_flow_persistence_and_read_state() {
     let (read_status, read_res) = request(
         &app,
         "POST",
-        "/api/notifications/read",
+        "/v1/notifications/read",
         &token_b,
         Some(json!({"ids": [notif_id_str]})),
     )

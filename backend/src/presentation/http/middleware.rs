@@ -83,9 +83,7 @@ pub(crate) async fn load_shed(request: Request, next: Next) -> Response {
             }
         }
     };
-    let _auth_permit = if request.uri().path().starts_with("/v1/auth/")
-        || request.uri().path().starts_with("/api/auth/")
-    {
+    let _auth_permit = if request.uri().path().starts_with("/v1/auth/") {
         let auth_sem = AUTH
             .get_or_init(|| Arc::new(Semaphore::new(max_auth())))
             .clone();

@@ -1,8 +1,10 @@
 import { chromium } from '@playwright/test';
 import path from 'node:path';
+import fs from 'node:fs';
 
 async function main() {
-  const artifactDir = '/Users/nammon/.gemini/antigravity/brain/0bddad2b-85bb-4698-a45b-f3b1c5d3e097';
+  const artifactDir = path.resolve(process.cwd(), 'artifacts');
+  fs.mkdirSync(artifactDir, { recursive: true });
 
   const browser = await chromium.launch({
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -32,7 +34,7 @@ async function main() {
   // Trigger search with "หาสาวฝรั่ง" to load fresh matches
   await mobilePage.evaluate(async () => {
     const token = localStorage.getItem('hastag_token');
-    await fetch('https://hastag-api-production.up.railway.app/v2/matches', {
+    await fetch('http://127.0.0.1:8080/v2/matches', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

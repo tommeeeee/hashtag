@@ -88,7 +88,7 @@ export const PersonaMatchCard = memo(function PersonaMatchCard({
         if (!alive.current || !finished) return;
         latest.current.onSwap();
       } else {
-        const finished = await moveTo(reducedMotion.current ? 0 : (decision === 'pass' ? -1 : 1) * (width + cardWidth.current));
+        const finished = await moveTo(reducedMotion.current ? 0 : width + cardWidth.current);
         if (!alive.current || !finished) return;
         latest.current.onInterestComplete?.();
       }
@@ -662,6 +662,8 @@ const s = StyleSheet.create({
   backdrop: {flex: 1, backgroundColor: 'rgba(40,38,35,0.42)', alignItems: 'center', justifyContent: 'center', padding: 16},
   dialog: {width: '100%', maxWidth: 680, backgroundColor: colors.surface, borderRadius: 24, overflow: 'hidden', padding: 18},
   dialogHeader: {flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16},
+  identity: {flex: 1},
+  eyebrow: {fontSize: 10, fontWeight: '700', letterSpacing: 1.3, color: colors.inkSecondary},
   dialogName: {fontFamily: fontFamilies.serif, fontSize: 28, color: colors.ink, marginTop: 5},
   close: {width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceSubtle, justifyContent: 'center', alignItems: 'center'},
   closeLabel: {fontSize: 18, color: colors.ink},
@@ -677,6 +679,9 @@ const s = StyleSheet.create({
   fitScore: {flex: 1, padding: 14, borderRadius: 16, backgroundColor: colors.surfaceWarm},
   fitValue: {fontSize: 24, fontWeight: '700', color: colors.coralText},
   sectionLabel: {fontSize: 10, fontWeight: '700', letterSpacing: 1.3, color: colors.inkSecondary, marginTop: 24, marginBottom: 10},
+  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
+  chip: {borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceSubtle, paddingHorizontal: 12, paddingVertical: 6},
+  chipText: {fontSize: 12, color: colors.text},
   trait: {fontSize: 14, color: colors.ink, lineHeight: 23, marginBottom: 4},
   explanation: {fontSize: 13, lineHeight: 22, color: colors.inkSecondary},
   criterion: {borderWidth: 1, borderColor: colors.line, borderRadius: 14, marginTop: 10, overflow: 'hidden'},

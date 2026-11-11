@@ -165,7 +165,7 @@ export class TesterAgent {
 
   /** Mark notifications as read */
   async markNotificationsRead(ids) {
-    return this.api('/api/notifications/read', 'POST', { ids });
+    return this.api('/v1/notifications/read', 'POST', { ids });
   }
 }
 

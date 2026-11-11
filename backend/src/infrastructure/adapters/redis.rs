@@ -480,10 +480,8 @@ impl OtpPort for RedisAdapter {
             let status = res.first().map(|s| s.as_str()).unwrap_or("");
             match status {
                 "OK" => {
+                    super::sms::deliver_otp(phone, &code).await;
                     if !is_production_env() {
-                        println!("[OTP MOCK] Sent OTP {} to {}", code, phone);
-                        eprintln!("[OTP MOCK] Sent OTP {} to {}", code, phone);
-                        tracing::info!("[OTP MOCK] Sent OTP {} to {}", code, phone);
                         self.last_codes
                             .write()
                             .await
@@ -534,10 +532,8 @@ impl OtpPort for RedisAdapter {
                 .insert(phone.to_string(), (now, Duration::from_secs(cooldown_sec)));
             state.attempts.remove(phone);
 
+            super::sms::deliver_otp(phone, &code).await;
             if !is_production_env() {
-                println!("[OTP MOCK] Sent OTP {} to {}", code, phone);
-                eprintln!("[OTP MOCK] Sent OTP {} to {}", code, phone);
-                tracing::info!("[OTP MOCK] Sent OTP {} to {}", code, phone);
                 self.last_codes
                     .write()
                     .await

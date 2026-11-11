@@ -10,7 +10,8 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const API_BASE = process.env.API_URL || 'https://hastag-api-production.up.railway.app';
+const { resolveApiBase } = await import('./lib/api-target.mjs');
+const API_BASE = resolveApiBase();
 const DATASET_PATH = resolve(process.cwd(), 'data/mock_users_200.json');
 
 async function main() {

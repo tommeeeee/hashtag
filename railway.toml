@@ -6,4 +6,5 @@ dockerfilePath = "infra/Dockerfile"
 startCommand = "/usr/local/bin/hastag-api"
 healthcheckPath = "/health"
 restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
 

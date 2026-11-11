@@ -258,8 +258,6 @@ pub async fn search(
     pool.retain(|(id, _)| id != &uid && !blocked.contains(id));
     pool.truncate(MAX_MATCH_POOL);
 
-    let is_search_query = input.prompt.is_some();
-
     // Deserialization + scoring are CPU-bound; keep them off the async executor threads.
     let (mut primary, mut also) = tokio::task::spawn_blocking(move || {
         let mut primary = Vec::new();
@@ -781,10 +779,18 @@ pub async fn agent_chat(
                 if let Some(base_list) = base_res["matches"].as_array() {
                     let mut existing_ids: HashSet<String> = matches
                         .iter()
-                        .filter_map(|m| m["user_id"].as_str().map(|s| s.to_string()))
+                        .filter_map(|m| {
+                            m["profile"]["id"]
+                                .as_str()
+                                .or_else(|| m["user_id"].as_str())
+                                .map(|s| s.to_string())
+                        })
                         .collect();
                     for candidate in base_list {
-                        if let Some(cid) = candidate["user_id"].as_str() {
+                        if let Some(cid) = candidate["profile"]["id"]
+                            .as_str()
+                            .or_else(|| candidate["user_id"].as_str())
+                        {
                             if !existing_ids.contains(cid) {
                                 existing_ids.insert(cid.to_string());
                                 matches.push(candidate.clone());

@@ -3,6 +3,7 @@ mod matcher;
 mod redis;
 mod repository;
 mod security;
+pub mod sms;
 
 pub use matcher::*;
 pub use redis::*;

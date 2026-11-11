@@ -15,6 +15,13 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 pub async fn setup_app_and_store() -> (Router, Store) {
+    // Process-wide env mutation must be serialized: cargo runs integration tests
+    // on parallel threads and concurrent set_var/read of the environment is racy.
+    static ENV_LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
+    let _guard = ENV_LOCK
+        .get_or_init(|| std::sync::Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     std::env::set_var("DEMO_MODE", "true");
     let store = Store::connect("sqlite::memory:").await.unwrap();
     let router = app(store.clone()).await;
@@ -110,7 +117,7 @@ pub async fn authenticate_phone(app: &Router, store: &Store, phone: &str) -> (St
     let (req_status, req_val) = request_json(
         app,
         "POST",
-        "/api/auth/otp/request",
+        "/v1/auth/otp/request",
         "",
         Some(json!({"phone": phone})),
     )
@@ -134,7 +141,7 @@ pub async fn authenticate_phone(app: &Router, store: &Store, phone: &str) -> (St
     let (ver_status, ver_val) = request_json(
         app,
         "POST",
-        "/api/auth/otp/verify",
+        "/v1/auth/otp/verify",
         "",
         Some(json!({"phone": phone, "code": code})),
     )

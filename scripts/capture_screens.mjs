@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 async function main() {
-  const artifactDir = '/Users/nammon/.gemini/antigravity/brain/0bddad2b-85bb-4698-a45b-f3b1c5d3e097';
+  const artifactDir = path.resolve(process.cwd(), 'artifacts');
   await mkdir(artifactDir, { recursive: true });
 
   const browser = await chromium.launch({

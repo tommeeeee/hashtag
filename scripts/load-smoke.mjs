@@ -2,7 +2,7 @@
 import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 const base=process.env.BASE_URL || 'http://127.0.0.1:8092';
-const [user]=JSON.parse(await readFile(new URL('../fixtures/users.json',import.meta.url),'utf8'));
+const [user]=JSON.parse(await readFile(new URL('../data/mock_users_200.json',import.meta.url),'utf8'));
 const response=await fetch(base+'/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:user.email,password:user.password})});
 if(!response.ok)throw new Error('Synthetic account login failed');
 const {token}=await response.json();

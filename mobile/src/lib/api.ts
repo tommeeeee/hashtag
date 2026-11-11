@@ -164,7 +164,7 @@ export async function requestPhoneOtp(
     cooldown_sec?: number;
     retry_after?: number;
     demo_code?: string;
-  }>('/api/auth/otp/request', 'POST', { phone });
+  }>('/v1/auth/otp/request', 'POST', { phone });
 
   return {
     status: result.status || 'sent',
@@ -181,7 +181,7 @@ export async function verifyPhoneOtp(
     token: string;
     user?: any;
     user_id?: string;
-  }>('/api/auth/otp/verify', 'POST', { phone, code });
+  }>('/v1/auth/otp/verify', 'POST', { phone, code });
 
   const token = result.token;
   const user = result.user || { id: result.user_id, phone };
@@ -215,7 +215,7 @@ export async function getNotifications(
 }
 
 export async function markNotificationsRead(ids: string[]): Promise<void> {
-  await api<{ status?: string }>('/api/notifications/read', 'POST', { ids });
+  await api<{ status?: string }>('/v1/notifications/read', 'POST', { ids });
 }
 
 export type NatalChartInterpretation = {

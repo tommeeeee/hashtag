@@ -614,11 +614,6 @@ function SignedInNav({
                     </Text>
                   </View>
                 )}
-                {p === 'History' && (
-                  <View style={s.tabCountBadge}>
-                    <Text style={s.tabCountText}>3</Text>
-                  </View>
-                )}
               </View>
               {isDesktop && <Text style={[s.sideNavText, active && s.sideNavTextActive]}>{p}</Text>}
             </Pressable>

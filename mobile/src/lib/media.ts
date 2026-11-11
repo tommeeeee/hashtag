@@ -1,5 +1,8 @@
 import {api, getToken, mediaUrl} from './api';
 export type Photo = {id: string; position: number; status?: 'pending' | 'processing' | 'ready'; urls: {thumb?: string; card?: string; hero?: string}};
+
+export const photoCardUrl = (photo?: Photo | null): string | undefined =>
+  photo?.urls?.card || photo?.urls?.hero || photo?.urls?.thumb || undefined;
 export type VisualProfileSummary = {
   dominant_archetype: string;
   archetypes: string[];

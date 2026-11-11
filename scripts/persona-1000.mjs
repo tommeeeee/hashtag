@@ -9,7 +9,7 @@
  * Requires DEMO_MODE=true (deterministic extractor) and PostgreSQL for more than 500
  * candidates. Never use these fixtures in production.
  */
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 const CLUSTERS = [
@@ -154,9 +154,9 @@ async function sleep(ms) {
 
 async function authenticate(base, persona) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const challenge = await request(base, '/api/auth/otp/request', { phone: persona.phone });
+    const challenge = await request(base, '/v1/auth/otp/request', { phone: persona.phone });
     if (challenge.ok && challenge.data.demo_code) {
-      const verified = await request(base, '/api/auth/otp/verify', {
+      const verified = await request(base, '/v1/auth/otp/verify', {
         phone: persona.phone,
         code: challenge.data.demo_code,
       });
@@ -363,6 +363,7 @@ export async function seedPersonas({
     users,
   };
   if (manifestPath) {
+    await mkdir(new URL('.', manifestPath), { recursive: true });
     await writeFile(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
   }
   return manifest;

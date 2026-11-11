@@ -38,6 +38,8 @@ fn sample_valid_persona_v3() -> Persona {
             schwartz_values: vec![],
             cultural_capital: None,
             lifestyle_aio: vec![],
+            visual_archetypes: vec![],
+            visual_summary: None,
         },
         partner_preferences: PartnerPreferences {
             discovered_attributes: vec![DiscoveredAttribute {

@@ -2,12 +2,14 @@
  * Native Platform Storage Implementation
  * File: mobile/src/platform/storage/storage.native.ts
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { StorageAdapter, STORAGE_KEYS, NativePersistenceProvider } from './types';
 
 const memoryCache = new Map<string, string>();
 let hydrated = false;
 
-// Fallback in-memory persistence provider (used if native storage package is omitted or during tests)
+// Fallback in-memory persistence provider (used during tests or if native modules are unavailable)
 const inMemoryProvider: NativePersistenceProvider = {
   async getItem(key: string): Promise<string | null> {
     return memoryCache.get(key) ?? null;
@@ -23,24 +25,50 @@ const inMemoryProvider: NativePersistenceProvider = {
   },
 };
 
-// Pluggable persistence provider with resilient dynamic binding
-let persistenceProvider: NativePersistenceProvider = inMemoryProvider;
+// Sensitive material (auth tokens) goes to the OS keychain/keystore via SecureStore;
+// everything else persists in AsyncStorage.
+const SENSITIVE_KEYS = new Set<string>([STORAGE_KEYS.AUTH_TOKEN]);
 
-try {
-  // Dynamically resolve @react-native-async-storage/async-storage if installed
-  // Using standard require to prevent bundler errors when the package is not installed
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const req = typeof require !== 'undefined' ? require : null;
-  if (req) {
-    const asyncStoragePkg = req('@react-native-async-storage/async-storage');
-    const AsyncStorage = asyncStoragePkg?.default || asyncStoragePkg;
-    if (AsyncStorage && typeof AsyncStorage.getItem === 'function') {
-      persistenceProvider = AsyncStorage;
-    }
-  }
-} catch {
-  // Native storage package not installed; fallback gracefully to inMemoryProvider
+const secureProvider: NativePersistenceProvider = {
+  async getItem(key: string): Promise<string | null> {
+    return SecureStore.getItemAsync(key);
+  },
+  async setItem(key: string, value: string): Promise<void> {
+    await SecureStore.setItemAsync(key, value);
+  },
+  async removeItem(key: string): Promise<void> {
+    await SecureStore.deleteItemAsync(key);
+  },
+};
+
+function route(key: string): NativePersistenceProvider {
+  return SENSITIVE_KEYS.has(key) ? secureProvider : AsyncStorage;
 }
+
+const compositeProvider: NativePersistenceProvider = {
+  getItem: (key: string) => route(key).getItem(key),
+  setItem: (key: string, value: string) => route(key).setItem(key, value),
+  removeItem: (key: string) => route(key).removeItem(key),
+  async clear(): Promise<void> {
+    await Promise.all([
+      AsyncStorage.clear(),
+      ...[...SENSITIVE_KEYS].map((key) => SecureStore.deleteItemAsync(key).catch(() => {})),
+    ]);
+  },
+};
+
+// Pluggable persistence provider; defaults to SecureStore + AsyncStorage when the
+// native modules load, and degrades to memory-only otherwise.
+let persistenceProvider: NativePersistenceProvider = (() => {
+  try {
+    if (typeof AsyncStorage?.getItem === 'function' && typeof SecureStore?.getItemAsync === 'function') {
+      return compositeProvider;
+    }
+  } catch {
+    // native modules unavailable; fall through to in-memory
+  }
+  return inMemoryProvider;
+})();
 
 /**
  * Allows custom injection of persistence providers (e.g. SecureStore or mock engines in tests)

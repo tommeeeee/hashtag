@@ -1,8 +1,10 @@
 import { chromium } from '@playwright/test';
 import path from 'node:path';
+import fs from 'node:fs';
 
 async function main() {
-  const artifactDir = '/Users/nammon/.gemini/antigravity/brain/0bddad2b-85bb-4698-a45b-f3b1c5d3e097';
+  const artifactDir = path.resolve(process.cwd(), 'artifacts');
+  fs.mkdirSync(artifactDir, { recursive: true });
   const browser = await chromium.launch({
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     headless: true,

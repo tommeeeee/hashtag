@@ -388,6 +388,7 @@ pub async fn search_store(
         AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$2 AND b.peer=p.id) OR (b.owner=p.id AND b.peer=$2)))
         AND ($4='' OR lower(p.data::jsonb->>'country')=$4)
         AND ($5='' OR CASE lower(p.data::jsonb->>'gender') WHEN 'woman' THEN 'female' WHEN 'women' THEN 'female' WHEN 'ผู้หญิง' THEN 'female' WHEN 'man' THEN 'male' WHEN 'men' THEN 'male' WHEN 'ผู้ชาย' THEN 'male' ELSE lower(p.data::jsonb->>'gender') END=$5)
+        AND (p.data::jsonb->>'birth_date') ~ '^\d{4}-\d{2}-\d{2}$'
         AND EXTRACT(YEAR FROM age(CURRENT_DATE,(p.data::jsonb->>'birth_date')::date)) BETWEEN $6 AND $7
         ORDER BY v.embedding <=> $1::vector LIMIT 50"#;
 

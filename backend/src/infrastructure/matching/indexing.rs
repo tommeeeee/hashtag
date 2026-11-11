@@ -271,7 +271,7 @@ pub async fn index_profile(
         let stmt = Statement::from_sql_and_values(
             DatabaseBackend::Postgres,
             "INSERT INTO profile_vectors(profile_id, embedding, model, profile_fingerprint, tags, intent, exclusions, constraints) \
-             VALUES ($1, $2::vector, $3, $4, string_to_array(trim(both '[]' from $5), ',')::text[], $6, '{}'::text[], $7::jsonb) \
+             VALUES ($1, $2::vector, $3, $4, ARRAY(SELECT jsonb_array_elements_text($5::jsonb)), $6, '{}'::text[], $7::jsonb) \
              ON CONFLICT(profile_id) DO UPDATE SET \
                 embedding = EXCLUDED.embedding, \
                 model = EXCLUDED.model, \

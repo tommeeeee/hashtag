@@ -76,8 +76,6 @@ pub fn router(services: impl Into<Arc<Services>>) -> Router {
                     .put(media::sandbox_put)
                     .layer(DefaultBodyLimit::max(12 * 1024 * 1024)),
             )
-            .route("/api/auth/otp/request", post(auth::otp_request))
-            .route("/api/auth/otp/verify", post(auth::otp_verify))
             .route("/v1/auth/otp/request", post(auth::otp_request))
             .route("/v1/auth/otp/verify", post(auth::otp_verify))
             .route("/v1/auth/bind-phones", post(auth::bind_phones))
@@ -89,10 +87,6 @@ pub fn router(services: impl Into<Arc<Services>>) -> Router {
             )
             .route(
                 "/v1/profile/birth-chart/interpret",
-                post(profile::birth_chart_interpret).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
-            )
-            .route(
-                "/api/profile/birth-chart/interpret",
                 post(profile::birth_chart_interpret).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
             )
             .route("/v1/matches", post(matching::matches))
@@ -121,11 +115,9 @@ pub fn router(services: impl Into<Arc<Services>>) -> Router {
                 "/v1/conversations/{id}/read",
                 post(social::conversation_read),
             )
+            // Legacy alias kept for the mobile notifications feed; the /v1 variant
+            // below is served by a different handler (social::notifications).
             .route("/api/notifications", get(notifications::notifications_get))
-            .route(
-                "/api/notifications/read",
-                post(notifications::notifications_read),
-            )
             .route("/v1/notifications", get(social::notifications))
             .route(
                 "/v1/notifications/read",

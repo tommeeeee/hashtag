@@ -47,14 +47,14 @@ export async function apiOtpLogin(
   phone = generateUniquePhone()
 ): Promise<SeededSession> {
   const challenge = await checkedJson(
-    await request.post(`${API_URL}/api/auth/otp/request`, {
+    await request.post(`${API_URL}/v1/auth/otp/request`, {
       data: { phone },
     })
   );
   expect(challenge.demo_code).toMatch(/^\d{6}$/);
 
   const result = await checkedJson(
-    await request.post(`${API_URL}/api/auth/otp/verify`, {
+    await request.post(`${API_URL}/v1/auth/otp/verify`, {
       data: { phone, code: challenge.demo_code },
     })
   );
