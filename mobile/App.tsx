@@ -21,11 +21,9 @@ import {
 import { colors, fontFamilies, ui, useBreakpoint } from './src/lib/theme';
 import PersonaScreen from './src/screens/PersonaScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
-import PersonaMatchesScreen from './src/screens/PersonaMatchesScreen';
-import AgentMatchmakerScreen from './src/screens/AgentMatchmakerScreen';
+import AgentMatchmakerScreen, { type ChatMessage } from './src/screens/AgentMatchmakerScreen';
+import MatchResultsScreen, { MatchBatch } from './src/screens/MatchResultsScreen';
 import SocialScreen from './src/screens/SocialScreen';
-import MatchHistoryScreen from './src/screens/MatchHistoryScreen';
-import DashboardScreen from './src/screens/DashboardScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import IntroScreen from './src/screens/IntroScreen';
 import NotificationBell from './src/components/NotificationBell';
@@ -44,24 +42,20 @@ function getStoredUserId() {
   return getToken() && user ? user.id || user.user_id || 'user' : '';
 }
 
-type PageKey = 'Discover' | 'Home' | 'History' | 'Chat' | 'Connections' | 'Profile';
+type PageKey = 'Discover' | 'Results' | 'Chat' | 'Connections' | 'Profile';
 const INTRO_SEEN_KEY = 'hastag_intro_seen_v1';
 
 const MOBILE_NAV_ITEMS: Array<{ key: PageKey; icon: string }> = [
   { key: 'Discover', icon: '♥' },
-  { key: 'Home', icon: '⌂' },
   { key: 'Chat', icon: '✉' },
   { key: 'Connections', icon: '✦' },
-  { key: 'History', icon: '↺' },
   { key: 'Profile', icon: '' },
 ];
 
 const DESKTOP_NAV_ITEMS: Array<{ key: PageKey; icon: string }> = [
   { key: 'Discover', icon: '♥' },
-  { key: 'Home', icon: '⌂' },
   { key: 'Connections', icon: '✦' },
   { key: 'Chat', icon: '✉' },
-  { key: 'History', icon: '↺' },
   { key: 'Profile', icon: '' },
 ];
 
@@ -78,6 +72,13 @@ export default function App() {
     () => !getStoredUserId() && storage.getItemSync(INTRO_SEEN_KEY) !== 'true',
   );
   const [page, setPage] = useState<PageKey>('Discover');
+  // Newest batch first: an updated Prompt 2 pushes a fresh five on top of the stack.
+  const [matchBatches, setMatchBatches] = useState<MatchBatch[]>([]);
+  // Kept at app level so the Audrey conversation survives trips to the results page.
+  const [agentMessages, setAgentMessages] = useState<ChatMessage[]>([]);
+  // One-shot request consumed by the results page: a "show me more" turn must pull a
+  // fresh batch even though Prompt 2 did not change.
+  const [resultsRequest, setResultsRequest] = useState<{ id: number; fresh: boolean } | null>(null);
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -220,6 +221,8 @@ export default function App() {
     setDemoCode('');
     setError('');
     setDisplayName('');
+    setMatchBatches([]);
+    setAgentMessages([]);
     bindRealtimeUser('');
     setRealtimeNavigator(null);
     setPage('Discover');
@@ -234,9 +237,13 @@ export default function App() {
     return <IntroScreen onComplete={completeIntro} />;
   }
 
+  // The agent chat and the match list own the whole screen, like a messaging app.
+  const isFullscreenPage = !!userId && (page === 'Discover' || page === 'Results');
+
   return (
     <SafeAreaView style={s.root}>
       {/* Editorial Single-Row Header */}
+      {!isFullscreenPage && (
       <View style={s.topBarWrap}>
         <View style={s.topBar}>
           <View style={s.logoGroup} accessibilityLabel="luma home">
@@ -260,6 +267,7 @@ export default function App() {
           )}
         </View>
       </View>
+      )}
 
       {!!userId && (
         <SessionBinder
@@ -273,11 +281,25 @@ export default function App() {
           <ChatScreen />
         </View>
       ) : userId && page === 'Discover' ? (
-        <View style={[s.chatPage, isMobile && s.chatPageMobile, { backgroundColor: '#000000', paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 }]}>
+        <View style={[s.chatPage, s.fullscreenPage, isMobile && s.chatPageMobile]}>
           <AgentMatchmakerScreen
-            userId={userId}
-            onEdit={() => setPage('Profile')}
-            onNavigateToPeopleChat={() => setPage('Chat')}
+            onBack={() => setPage('Profile')}
+            onOpenResults={(freshBatch) => {
+              setResultsRequest({ id: Date.now(), fresh: freshBatch });
+              setPage('Results');
+            }}
+            initialMessages={agentMessages}
+            onMessagesChange={setAgentMessages}
+          />
+        </View>
+      ) : userId && page === 'Results' ? (
+        <View style={[s.chatPage, s.fullscreenPage, isMobile && s.chatPageMobile]}>
+          <MatchResultsScreen
+            batches={matchBatches}
+            onBatchesChange={setMatchBatches}
+            onBack={() => setPage('Discover')}
+            request={resultsRequest}
+            onRequestHandled={() => setResultsRequest(null)}
           />
         </View>
       ) : (
@@ -449,24 +471,14 @@ export default function App() {
               {page === 'Profile' ? (
                 <ProfileScreen
                   userId={userId}
+                  displayName={displayName}
                   onOpenDiscover={() => setPage('Discover')}
+                  onOpenConnections={() => setPage('Connections')}
+                  onOpenChat={() => setPage('Chat')}
                   onSaved={name => {
                     if (name) setDisplayName(name);
                   }}
                 />
-              ) : page === 'Home' ? (
-                <DashboardScreen
-                  userId={userId}
-                  displayName={displayName}
-                  onOpenHistory={() => setPage('History')}
-                  onOpenDiscover={() => setPage('Discover')}
-                  onOpenConnections={() => setPage('Connections')}
-                  onOpenChat={() => setPage('Chat')}
-                />
-              ) : page === 'Discover' ? (
-                <PersonaMatchesScreen userId={userId} onEdit={() => setPage('Profile')} />
-              ) : page === 'History' ? (
-                <MatchHistoryScreen userId={userId} onDiscover={() => setPage('Discover')} />
               ) : page === 'Chat' ? null : (
                 <SocialScreen userId={userId} />
               )}
@@ -482,7 +494,7 @@ export default function App() {
         </ScrollView>
       )}
 
-      {!!userId && (
+      {!!userId && !isFullscreenPage && (
         <SignedInNav page={page} displayName={displayName} onChangePage={setPage} />
       )}
     </SafeAreaView>
@@ -870,6 +882,12 @@ const s = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 8,
+  },
+  fullscreenPage: {
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    backgroundColor: '#FFFFFF',
   },
   chatPageMobile: {
     paddingHorizontal: 8,

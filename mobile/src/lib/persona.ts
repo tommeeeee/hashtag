@@ -179,10 +179,6 @@ export type NormalizedMatchResponse = Omit<PersonaMatchResponse, 'matches' | 'al
   also_like: NormalizedMatch[];
 };
 
-export type AgentChatResult = Omit<AgentChatResponse, 'matches'> & {
-  matches: NormalizedMatch[];
-};
-
 export function normalizePersonaMatch(raw: PersonaMatch): NormalizedMatch {
   const partial = raw as Partial<NormalizedMatch> & PersonaMatch;
   const profile = raw.profile;
@@ -258,8 +254,11 @@ export const personaApi = {
       ...(identity ? {identity} : {}),
     }),
   confirm: (draft_id: string, accept_personality_observations = false) => api<SavedPersona>('/v2/persona/confirm', 'POST', {draft_id, accept_personality_observations}),
-  matches: async (prompt?: string): Promise<NormalizedMatchResponse> => {
-    const res = await api<PersonaMatchResponse>('/v2/matches', 'POST', prompt ? {prompt} : {});
+  matches: async (prompt?: string, exclude?: string[]): Promise<NormalizedMatchResponse> => {
+    const body: Record<string, unknown> = {};
+    if (prompt) body.prompt = prompt;
+    if (exclude && exclude.length) body.exclude = exclude;
+    const res = await api<PersonaMatchResponse>('/v2/matches', 'POST', body);
     return {
       ...res,
       matches: (res.matches || []).map(normalizePersonaMatch),
@@ -270,18 +269,18 @@ export const personaApi = {
     api<MatchHistoryResponse>(`/v2/match-history?lang=${lang}&limit=${limit}`),
   insights: (lang: MatchLanguage = 'en') =>
     api<MatchInsightsResponse>(`/v2/match-insights?period=week&lang=${lang}`),
-  agentChat: async (message: string, history: Array<{ role: string; content: string }> = []): Promise<AgentChatResult> => {
-    const res = await api<AgentChatResponse>('/v2/agent/chat', 'POST', { message, history });
-    return {...res, matches: (res.matches || []).map(normalizePersonaMatch)};
-  },
+  agentChat: (
+    message: string,
+    history: Array<{ role: string; content: string }> = [],
+  ): Promise<AgentChatResponse> =>
+    api<AgentChatResponse>('/v2/agent/chat', 'POST', {message, history}),
 };
 
 export interface AgentChatResponse {
   reply: string;
-  search_query?: string | null;
-  should_search: boolean;
-  matches: PersonaMatch[];
   partner_prompt: string;
+  prompt_updated?: boolean;
+  ready_to_search?: boolean;
   display_name: string;
 }
 

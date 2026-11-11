@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import ProfilePhotos from '../components/ProfilePhotos';
 import PersonaScreen from './PersonaScreen';
+import DashboardScreen from './DashboardScreen';
+import MatchHistoryScreen from './MatchHistoryScreen';
 import {api, interpretNatalChartImage, mediaUrl} from '../lib/api';
 import {listPhotos, Photo, VisualProfileSummary} from '../lib/media';
 import {
@@ -27,9 +29,20 @@ import {colors, fontFamilies, ui} from '../lib/theme';
 
 type Props = {
   userId: string;
+  displayName?: string;
   onOpenDiscover: () => void;
+  onOpenConnections: () => void;
+  onOpenChat?: () => void;
   onSaved?: (displayName: string) => void;
 };
+
+type ProfileTab = 'profile' | 'stats' | 'history';
+
+const PROFILE_TABS: Array<{key: ProfileTab; label: string}> = [
+  {key: 'profile', label: 'โปรไฟล์'},
+  {key: 'stats', label: 'สถิติ'},
+  {key: 'history', label: 'ประวัติแมตช์'},
+];
 
 type UserProfileData = {
   id?: string;
@@ -49,8 +62,16 @@ function initials(name: string) {
   return (parts[0][0] + (parts[1]?.[0] || '')).toUpperCase();
 }
 
-export default function ProfileScreen({userId, onOpenDiscover, onSaved}: Props) {
+export default function ProfileScreen({
+  userId,
+  displayName,
+  onOpenDiscover,
+  onOpenConnections,
+  onOpenChat,
+  onSaved,
+}: Props) {
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<ProfileTab>('profile');
   const [error, setError] = useState('');
   const [isNewUser, setIsNewUser] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -264,6 +285,37 @@ export default function ProfileScreen({userId, onOpenDiscover, onSaved}: Props) 
         </View>
       </View>
 
+      <View style={s.tabBar}>
+        {PROFILE_TABS.map(item => {
+          const active = tab === item.key;
+          return (
+            <Pressable
+              key={item.key}
+              testID={`profile-tab-${item.key}`}
+              accessibilityRole="tab"
+              accessibilityState={{selected: active}}
+              onPress={() => setTab(item.key)}
+              style={[s.tab, active && s.tabActive]}
+            >
+              <Text style={[s.tabText, active && s.tabTextActive]}>{item.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {tab === 'stats' ? (
+        <DashboardScreen
+          userId={userId}
+          displayName={displayName || name}
+          onOpenHistory={() => setTab('history')}
+          onOpenDiscover={onOpenDiscover}
+          onOpenConnections={onOpenConnections}
+          onOpenChat={onOpenChat}
+        />
+      ) : tab === 'history' ? (
+        <MatchHistoryScreen userId={userId} onDiscover={onOpenDiscover} />
+      ) : (
+        <>
       {/* Private Birth Chart Section (For User's Eyes Only) */}
       <View style={s.birthChartCard} testID="private-birth-chart-section">
         <View style={s.birthChartHeader}>
@@ -330,6 +382,8 @@ export default function ProfileScreen({userId, onOpenDiscover, onSaved}: Props) 
           </View>
         )}
       </View>
+        </>
+      )}
 
       {/* On-Demand Edit Modal */}
       <Modal
@@ -373,6 +427,32 @@ export default function ProfileScreen({userId, onOpenDiscover, onSaved}: Props) 
 }
 
 const s = StyleSheet.create({
+  tabBar: {
+    flexDirection: 'row',
+    gap: 8,
+    marginVertical: 16,
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+  },
+  tabActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  tabText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.inkSecondary,
+  },
+  tabTextActive: {
+    color: colors.white,
+  },
   container: {
     padding: 16,
     paddingBottom: 48,

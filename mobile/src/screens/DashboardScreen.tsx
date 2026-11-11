@@ -117,7 +117,6 @@ export default function DashboardScreen({
   const mutual = conversations.length;
   const unreadMessages = conversations.reduce((a, c) => a + (c.unread_count || 0), 0);
   const peopleMatched = insights?.matched_people ?? weekly.total;
-  const impressions = insights?.impression_count ?? 0;
 
   const recent = items.slice(0, 3);
   const firstName = (displayName || '').trim().split(/\s+/)[0];
@@ -214,15 +213,6 @@ export default function DashboardScreen({
           wide={!isMobile}
           onPress={onOpenChat || onOpenConnections}
         />
-        <StatCard
-          icon="👁"
-          value={impressions}
-          label="Profile views"
-          caption={
-            weekly.total > 0 ? `Most active on ${DAY_LABELS[weekly.peak]}` : 'Quiet week so far'
-          }
-          wide={!isMobile}
-        />
       </View>
 
       <View style={[s.row, !isMobile && s.rowWide]}>
@@ -237,7 +227,7 @@ export default function DashboardScreen({
             )}
           </View>
           <Text style={s.panelTitle}>
-            {weekly.total > 0 ? 'Your profile is getting noticed.' : 'A calm start to the week.'}
+            {weekly.total > 0 ? `Most active on ${DAY_LABELS[weekly.peak]}.` : 'A calm start to the week.'}
           </Text>
           <View style={s.bars}>
             {weekly.counts.map((count, idx) => {

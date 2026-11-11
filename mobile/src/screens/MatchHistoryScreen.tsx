@@ -172,10 +172,6 @@ export default function MatchHistoryScreen({userId, onDiscover}: Props) {
               <Text style={s.statValue}>{text.people(insights.matched_people)}</Text>
               <Text style={s.statLabel}>{language === 'th' ? 'คนไม่ซ้ำ' : 'Unique people'}</Text>
             </View>
-            <View style={s.stat}>
-              <Text style={s.statValue}>{text.impressions(insights.impression_count)}</Text>
-              <Text style={s.statLabel}>{language === 'th' ? 'ทั้งหมด' : 'All impressions'}</Text>
-            </View>
           </View>
           <Text style={s.period}>
             {text.week} {formatDate(insights.week_start, language)}

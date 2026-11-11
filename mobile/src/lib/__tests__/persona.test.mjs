@@ -239,18 +239,29 @@ test('Suite 7 & 8: Codebase Contract (Dynamic Discovered Attributes & Conversati
     path.join(mobileRoot, 'src/screens/PersonaScreen.tsx'),
     'utf8'
   );
-  const personaMatchesCode = fs.readFileSync(
-    path.join(mobileRoot, 'src/screens/PersonaMatchesScreen.tsx'),
+  const agentChatCode = fs.readFileSync(
+    path.join(mobileRoot, 'src/screens/AgentMatchmakerScreen.tsx'),
+    'utf8'
+  );
+  const matchResultsCode = fs.readFileSync(
+    path.join(mobileRoot, 'src/screens/MatchResultsScreen.tsx'),
     'utf8'
   );
   const personaLibCode = fs.readFileSync(personaTsPath, 'utf8');
 
   assert.ok(!/ยังไม่ได้ระบุ/.test(personaScreenCode));
-  assert.ok(!/ยังไม่ได้ระบุ/.test(personaMatchesCode));
+  assert.ok(!/ยังไม่ได้ระบุ/.test(agentChatCode));
+  assert.ok(!/ยังไม่ได้ระบุ/.test(matchResultsCode));
   assert.ok(!/ยังไม่ได้ระบุ/.test(personaLibCode));
 
   assert.ok(/DiscoveredAttributesSection/.test(personaScreenCode));
   assert.ok(/groupAttributesByDimension/.test(personaScreenCode));
-  assert.ok(/probingSuggestions/.test(personaMatchesCode));
-  assert.ok(/handleConversationalRefine/.test(personaMatchesCode));
+  // The agent chat only carries preferences: no candidate cards, no deferred search call.
+  assert.ok(/personaApi\.agentChat/.test(agentChatCode));
+  assert.ok(!/agentSearch/.test(agentChatCode));
+  assert.ok(!/NormalizedMatch/.test(agentChatCode));
+  assert.ok(/ready_to_search/.test(agentChatCode));
+  // Results page stacks batches and excludes everyone already shown.
+  assert.ok(/personaApi\.matches/.test(matchResultsCode));
+  assert.ok(/exclude/.test(personaLibCode));
 });
