@@ -1,5 +1,5 @@
 export const colors = {
-  // Brand & Primary (Luma Warm Charcoal & Signature Coral)
+  // Brand & Primary (Hashtag Warm Charcoal & Signature Coral)
   primary: '#282623',
   primaryDark: '#191715',
   coral: '#EE806F',
@@ -25,7 +25,7 @@ export const colors = {
   borderSoft: '#F2F2F7',
   borderStrong: '#D1D1D6',
 
-  // Accents & Decorative (Mapped to Luma Coral & Clean Slate)
+  // Accents & Decorative (Mapped to Hashtag Coral & Clean Slate)
   accent: '#F9F9FA',
   accentBorder: '#E5E5EA',
   gold: '#EE806F', // Signature Coral Accent

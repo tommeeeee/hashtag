@@ -179,34 +179,32 @@ export default function AgentMatchmakerScreen({
         <View style={styles.header}>
           <Pressable
             onPress={onBack}
-            style={styles.headerSideButton}
+            style={styles.headerBack}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="ย้อนกลับ"
             testID="agent-chat-back"
           >
             <Text style={styles.headerBackArrow}>‹</Text>
-            <Text style={styles.headerBackText}>กลับ</Text>
           </Pressable>
 
-          <View style={styles.headerCenter}>
-            <View style={styles.avatarRing}>
-              <View style={styles.avatarCircle}>
-                <Text style={styles.avatarText}>A</Text>
-              </View>
-              <View style={styles.avatarStatusDot} />
+          <View style={styles.avatarRing}>
+            <View style={styles.avatarCircle}>
+              <Text style={styles.avatarText}>H</Text>
             </View>
-            <Text style={styles.headerName}>Audrey</Text>
+            <View style={styles.avatarStatusDot} />
+          </View>
+
+          <View style={styles.headerTitleCol}>
+            <Text style={styles.headerName} numberOfLines={1}>Hashtag</Text>
             <Text style={styles.headerSubtitle} numberOfLines={1}>
               เพื่อนซี้ที่ช่วยจัดสเปคให้แก
             </Text>
           </View>
 
-          <View style={styles.headerSideButton}>
-            <Text style={styles.headerEditText} numberOfLines={1}>
-              {displayName || ' '}
-            </Text>
-          </View>
+          <Text style={styles.headerEditText} numberOfLines={1}>
+            {displayName || ''}
+          </Text>
         </View>
 
         {!!partnerPrompt && (
@@ -233,7 +231,7 @@ export default function AgentMatchmakerScreen({
           {loading && (
             <View style={styles.initialLoadingBox}>
               <ActivityIndicator size="small" color={colors.coral} />
-              <Text style={styles.initialLoadingText}>กำลังตาม Audrey มาคุยด้วย...</Text>
+              <Text style={styles.initialLoadingText}>กำลังตาม Hashtag มาคุยด้วย...</Text>
             </View>
           )}
 
@@ -258,18 +256,16 @@ export default function AgentMatchmakerScreen({
                     </View>
                   )}
 
-                  {msg.readyToSearch && (
-                    <Pressable
-                      testID="open-match-results"
-                      accessibilityRole="button"
-                      accessibilityLabel="ดูคนที่คัดมาให้"
-                      onPress={() => onOpenResults(msg.promptUpdated !== true)}
-                      style={[styles.resultsCta, brutalShadowSm]}
-                    >
-                      <Text style={styles.resultsCtaText}>ดู 5 คนที่คัดมาให้</Text>
-                      <Text style={styles.resultsCtaArrow}>→</Text>
-                    </Pressable>
-                  )}
+                  <Pressable
+                    testID="open-match-results"
+                    accessibilityRole="button"
+                    accessibilityLabel="ดูคนที่คัดมาให้"
+                    onPress={() => onOpenResults(msg.promptUpdated !== true)}
+                    style={[styles.resultsCta, brutalShadowSm]}
+                  >
+                    <Text style={styles.resultsCtaText}>ดู 5 คนที่คัดมาให้</Text>
+                    <Text style={styles.resultsCtaArrow}>→</Text>
+                  </Pressable>
                 </View>
               </View>
             );
@@ -280,7 +276,7 @@ export default function AgentMatchmakerScreen({
               <View style={styles.bubbleWrapper}>
                 <View style={[styles.bubble, styles.bubbleAgent, styles.typingBubble]}>
                   <ActivityIndicator size="small" color={colors.coral} />
-                  <Text style={styles.typingText}>Audrey กำลังคิด...</Text>
+                  <Text style={styles.typingText}>Hashtag กำลังคิด...</Text>
                 </View>
               </View>
             </View>
@@ -318,7 +314,7 @@ export default function AgentMatchmakerScreen({
               returnKeyType="send"
               onSubmitEditing={() => handleSendMessage()}
               editable={!sending}
-              accessibilityLabel="ข้อความถึง Audrey"
+              accessibilityLabel="ข้อความถึง Hashtag"
             />
           </View>
 
@@ -358,52 +354,43 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     backgroundColor: colors.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  headerSideButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minWidth: 64,
-    paddingVertical: 4,
+  headerBack: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginRight: 2,
   },
   headerBackArrow: {
     color: colors.coralText,
     fontSize: 26,
     fontWeight: '400',
     lineHeight: 28,
-    marginRight: 2,
-  },
-  headerBackText: {
-    color: colors.coralText,
-    fontSize: 14,
-    fontWeight: '600',
   },
   headerEditText: {
     color: colors.textSecondary,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
     textAlign: 'right',
-    width: '100%',
+    maxWidth: 120,
   },
-  headerCenter: {
-    alignItems: 'center',
+  headerTitleCol: {
     flex: 1,
-    paddingHorizontal: 8,
+    marginLeft: 9,
+    marginRight: 10,
+    justifyContent: 'center',
   },
   avatarRing: {
     position: 'relative',
-    marginBottom: 5,
   },
   avatarCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: colors.coralSoft,
     borderWidth: 1.5,
     borderColor: colors.coral,
@@ -413,16 +400,16 @@ const styles = StyleSheet.create({
   avatarText: {
     color: colors.coralText,
     fontFamily: fontFamilies.serif,
-    fontSize: 19,
+    fontSize: 16,
     fontWeight: '700',
   },
   avatarStatusDot: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 11,
-    height: 11,
-    borderRadius: 6,
+    bottom: -1,
+    right: -1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: colors.success,
     borderWidth: 2,
     borderColor: colors.surface,
@@ -430,14 +417,13 @@ const styles = StyleSheet.create({
   headerName: {
     color: colors.text,
     fontFamily: fontFamilies.serif,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     letterSpacing: 0.2,
   },
   headerSubtitle: {
     color: colors.textMuted,
     fontSize: 11,
-    marginTop: 1,
   },
   specBar: {
     backgroundColor: colors.coralTint,

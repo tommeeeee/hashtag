@@ -34,6 +34,7 @@ type Props = {
   onOpenConnections: () => void;
   onOpenChat?: () => void;
   onSaved?: (displayName: string) => void;
+  onLogout?: () => void;
 };
 
 type ProfileTab = 'profile' | 'stats' | 'history';
@@ -69,6 +70,7 @@ export default function ProfileScreen({
   onOpenConnections,
   onOpenChat,
   onSaved,
+  onLogout,
 }: Props) {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<ProfileTab>('profile');
@@ -383,6 +385,21 @@ export default function ProfileScreen({
         )}
       </View>
         </>
+      )}
+
+      {!!onLogout && (
+        <View style={s.settingsSection}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="ออกจากระบบ"
+            testID="profile-logout"
+            onPress={onLogout}
+            style={s.logoutRow}
+          >
+            <Text style={s.logoutRowText}>ออกจากระบบ (Log out)</Text>
+            <Text style={s.logoutRowArrow}>→</Text>
+          </Pressable>
+        </View>
       )}
 
       {/* On-Demand Edit Modal */}
@@ -795,6 +812,26 @@ const s = StyleSheet.create({
   modalBody: {
     padding: 16,
     paddingBottom: 48,
+  },
+  settingsSection: {
+    marginTop: 28,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  logoutRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 16,
+  },
+  logoutRowText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: colors.coralText,
+  },
+  logoutRowArrow: {
+    fontSize: 16,
+    color: colors.coralText,
   },
 });
 

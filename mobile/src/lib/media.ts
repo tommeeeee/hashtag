@@ -40,3 +40,5 @@ export function uploadBytes(upload: Upload, body: Blob | {uri: string; type: str
   });
 }
 export const listPhotos = () => api<PhotoList>('/v1/profile/photos');
+export const listPublicPhotos = (userId: string) =>
+  api<PhotoList>(`/v1/profiles/${encodeURIComponent(userId)}/photos`);

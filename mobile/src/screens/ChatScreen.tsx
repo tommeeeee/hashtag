@@ -1,6 +1,7 @@
 import React, {memo, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import {Conversation, Message} from '../lib/api';
+import {listPublicPhotos, photoCardUrl} from '../lib/media';
 import {
   blockOpenChat,
   closeChat,
@@ -130,7 +132,7 @@ function MessageBubble({
 
 const MemoMessageBubble = memo(MessageBubble);
 
-export default function ChatScreen() {
+export default function ChatScreen({onBack}: {onBack?: () => void} = {}) {
   useEffect(() => {setChatVisible(true); return () => setChatVisible(false);}, []);
   const {isMobile} = useBreakpoint();
   const {
@@ -149,6 +151,25 @@ export default function ChatScreen() {
     loadingOlder,
   } = useRealtime();
   const [search, setSearch] = useState('');
+  const otherUserId = selected?.other_user_id || '';
+  const [otherPhotoUrl, setOtherPhotoUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    if (!otherUserId) {
+      setOtherPhotoUrl(undefined);
+      return;
+    }
+    listPublicPhotos(otherUserId)
+      .then(res => {
+        if (alive) setOtherPhotoUrl(photoCardUrl(res.assets?.[0]));
+      })
+      .catch(() => {
+        if (alive) setOtherPhotoUrl(undefined);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [otherUserId]);
   const messagesRef = useRef<any>(null);
   const scrollOffsetRef = useRef(0);
   const contentHeightRef = useRef(0);
@@ -201,7 +222,21 @@ export default function ChatScreen() {
       {showList && (
         <View style={[s.sidebar, isMobile && s.sidebarMobile]}>
           <View style={s.sidebarHeader}>
-            <Text style={s.section}>Your conversations</Text>
+            {isMobile && !!onBack && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="ย้อนกลับ"
+                testID="chat-list-back"
+                onPress={onBack}
+                style={s.listBackBtn}
+                hitSlop={8}
+              >
+                <Text style={s.listBackText}>‹</Text>
+              </Pressable>
+            )}
+            <View style={s.sidebarTitleCol}>
+              <Text style={s.section}>Your conversations</Text>
+            </View>
             {unreadMessageCount > 0 && (
               <View style={s.unreadBadge}>
                 <Text style={s.unreadBadgeText}>{unreadMessageCount} new</Text>
@@ -273,11 +308,19 @@ export default function ChatScreen() {
                       <Text style={s.backText}>←</Text>
                     </Pressable>
                   )}
-                  <View style={[s.avatar, s.chatAvatar]}>
-                    <Text style={[s.avatarText, s.avatarTextOnDark]}>
-                      {initials(selected.other_name || 'Connection')}
-                    </Text>
-                  </View>
+                  {otherPhotoUrl ? (
+                    <Image
+                      source={{uri: otherPhotoUrl}}
+                      style={[s.avatar, s.chatAvatar, s.chatAvatarImg]}
+                      accessibilityLabel={selected.other_name}
+                    />
+                  ) : (
+                    <View style={[s.avatar, s.chatAvatar]}>
+                      <Text style={[s.avatarText, s.avatarTextOnDark]}>
+                        {initials(selected.other_name || 'Connection')}
+                      </Text>
+                    </View>
+                  )}
                   <View style={s.chatNameCol}>
                     <Text style={s.chatName} numberOfLines={1}>{selected.other_name}</Text>
                     <Text style={s.chatMeta}>You both said yes</Text>
@@ -411,6 +454,18 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 6,
   },
+  listBackBtn: {
+    paddingRight: 6,
+    paddingVertical: 2,
+  },
+  listBackText: {
+    fontSize: 26,
+    lineHeight: 28,
+    color: colors.ink,
+  },
+  sidebarTitleCol: {
+    flex: 1,
+  },
   section: {
     fontSize: 17,
     fontWeight: '600',
@@ -520,9 +575,9 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
     backgroundColor: colors.surfaceWarm,
@@ -537,18 +592,21 @@ const s = StyleSheet.create({
   backBtn: {paddingRight: 4, paddingVertical: 6},
   backText: {fontSize: 20, color: colors.ink},
   chatAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.ink,
     borderColor: colors.ink,
+  },
+  chatAvatarImg: {
+    backgroundColor: colors.line,
   },
   chatNameCol: {flex: 1, minWidth: 0},
   chatName: {
     fontFamily: fontFamilies.serif,
-    fontSize: 19,
-    lineHeight: 24,
-    fontWeight: '500',
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: '600',
     color: colors.ink,
   },
   chatMeta: {fontSize: 11, color: colors.muted, marginTop: 2},

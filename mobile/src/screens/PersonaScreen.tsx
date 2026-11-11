@@ -185,7 +185,7 @@ export default function PersonaScreen({onSaved}: Props) {
 
   return (
     <View style={s.wrap}>
-      {/* Luma Editorial Centered Header */}
+      {/* Editorial Centered Header */}
       <View style={s.intro}>
         <Text style={s.eyebrow}>✦ LET US GET TO KNOW YOU · PROMPT 1</Text>
         <Text style={s.heading}>
@@ -206,7 +206,7 @@ export default function PersonaScreen({onSaved}: Props) {
         </Text>
       )}
 
-      {/* Editing Mode: Story Input & Agent Extraction (Luma Screenshot 2 Style) */}
+      {/* Editing Mode: Story Input & Agent Extraction */}
       {isEditing ? (
         <View style={[ui.card, s.storyEditorCard]}>
           {/* Warm Callout Banner */}

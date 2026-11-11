@@ -74,7 +74,7 @@ export default function App() {
   const [page, setPage] = useState<PageKey>('Discover');
   // Newest batch first: an updated Prompt 2 pushes a fresh five on top of the stack.
   const [matchBatches, setMatchBatches] = useState<MatchBatch[]>([]);
-  // Kept at app level so the Audrey conversation survives trips to the results page.
+  // Kept at app level so the Hashtag conversation survives trips to the results page.
   const [agentMessages, setAgentMessages] = useState<ChatMessage[]>([]);
   // One-shot request consumed by the results page: a "show me more" turn must pull a
   // fresh batch even though Prompt 2 did not change.
@@ -93,7 +93,7 @@ export default function App() {
   // Inject Google Fonts (DM Sans + Playfair Display) & focus ring on Web
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const id = 'luma-editorial-fonts';
+    const id = 'hashtag-editorial-fonts';
     if (document.getElementById(id)) return;
     const style = document.createElement('style');
     style.id = id;
@@ -237,8 +237,9 @@ export default function App() {
     return <IntroScreen onComplete={completeIntro} />;
   }
 
-  // The agent chat and the match list own the whole screen, like a messaging app.
-  const isFullscreenPage = !!userId && (page === 'Discover' || page === 'Results');
+  // The agent chat, the match list and (on phones) the messenger own the whole screen, like a messaging app.
+  const isFullscreenPage =
+    !!userId && (page === 'Discover' || page === 'Results' || (page === 'Chat' && isMobile));
 
   return (
     <SafeAreaView style={s.root}>
@@ -246,11 +247,11 @@ export default function App() {
       {!isFullscreenPage && (
       <View style={s.topBarWrap}>
         <View style={s.topBar}>
-          <View style={s.logoGroup} accessibilityLabel="luma home">
+          <View style={s.logoGroup} accessibilityLabel="hashtag# home">
             <View style={s.brandHeartCircle}>
               <Text style={s.brandHeartIcon}>♥</Text>
             </View>
-            <Text style={s.logo}>luma</Text>
+            <Text style={s.logo}>hashtag#</Text>
           </View>
           {!userId ? (
             <View style={s.stepHeaderRight}>
@@ -263,7 +264,7 @@ export default function App() {
               </View>
             </View>
           ) : (
-            <SignedInHeaderActions onLogout={handleLogout} />
+            <SignedInHeaderActions />
           )}
         </View>
       </View>
@@ -277,8 +278,8 @@ export default function App() {
       )}
 
       {userId && page === 'Chat' ? (
-        <View style={[s.chatPage, isMobile && s.chatPageMobile]}>
-          <ChatScreen />
+        <View style={[s.chatPage, isMobile && s.fullscreenPage]}>
+          <ChatScreen onBack={() => setPage('Discover')} />
         </View>
       ) : userId && page === 'Discover' ? (
         <View style={[s.chatPage, s.fullscreenPage, isMobile && s.chatPageMobile]}>
@@ -314,7 +315,7 @@ export default function App() {
         >
           {!userId ? (
             <>
-              {/* Editorial Centered Hero (Luma Style) */}
+              {/* Editorial Centered Hero */}
               <View style={s.hero}>
                 <View style={s.eyebrowRow}>
                   <Text style={s.eyebrowSpark}>✦</Text>
@@ -475,6 +476,7 @@ export default function App() {
                   onOpenDiscover={() => setPage('Discover')}
                   onOpenConnections={() => setPage('Connections')}
                   onOpenChat={() => setPage('Chat')}
+                  onLogout={handleLogout}
                   onSaved={name => {
                     if (name) setDisplayName(name);
                   }}
@@ -514,7 +516,7 @@ function SessionBinder({
   return null;
 }
 
-function SignedInHeaderActions({ onLogout }: { onLogout: () => void }) {
+function SignedInHeaderActions() {
   const { isMobile } = useBreakpoint();
   const { wsStatus } = useRealtime();
   return (
@@ -524,15 +526,6 @@ function SignedInHeaderActions({ onLogout }: { onLogout: () => void }) {
         {!isMobile && <Text style={s.headerWsText}>{wsStatusLabel(wsStatus)}</Text>}
       </View>
       <NotificationBell />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Log out"
-        testID="tab-logout"
-        onPress={onLogout}
-        style={s.logoutTopBtn}
-      >
-        <Text style={s.logoutTopBtnText}>Log out</Text>
-      </Pressable>
     </View>
   );
 }
@@ -553,9 +546,9 @@ function SignedInNav({
   return (
     <View style={[s.bottomBarWrap, isDesktop && s.sideBarWrap]}>
       {isDesktop && (
-        <View style={s.sideBrand} accessibilityLabel="luma navigation">
+        <View style={s.sideBrand} accessibilityLabel="hashtag# navigation">
           <View style={s.sideBrandMark}><Text style={s.sideBrandHeart}>♥</Text></View>
-          <Text style={s.sideBrandName}>luma</Text>
+          <Text style={s.sideBrandName}>hashtag#</Text>
         </View>
       )}
       <View style={[s.bottomBar, isDesktop && s.sideBar]}>
@@ -746,19 +739,6 @@ const s = StyleSheet.create({
     fontWeight: '600',
     color: colors.inkSecondary,
     letterSpacing: 0.4,
-  },
-  logoutTopBtn: {
-    borderRadius: 999,
-    paddingVertical: 7,
-    paddingHorizontal: 15,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  logoutTopBtnText: {
-    color: colors.inkSecondary,
-    fontWeight: '500',
-    fontSize: 12,
   },
   page: {
     paddingHorizontal: 20,

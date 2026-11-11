@@ -35,7 +35,7 @@ type Props = {
   onRequestHandled?: () => void;
 };
 
-const PRO_KEY = 'luma_pro_mock';
+const PRO_KEY = 'hashtag_pro_mock';
 const BATCH_SIZE = 5;
 const FALLBACK_PHOTO =
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80';
@@ -96,9 +96,9 @@ export default function MatchResultsScreen({
             ...batches,
           ]);
         } else if (batches.length === 0) {
-          setError('ยังหาคนที่ตรงสเปคไม่ได้ ลองคุยกับ Audrey เพื่อปรับสเปคอีกนิดนะ');
+          setError('ยังหาคนที่ตรงสเปคไม่ได้ ลองคุยกับ Hashtag เพื่อปรับสเปคอีกนิดนะ');
         } else {
-          setNotice('คนในสเปคนี้หมดแล้วแก ลองปรับสเปคกับ Audrey ดูนะ');
+          setNotice('คนในสเปคนี้หมดแล้วแก ลองปรับสเปคกับ Hashtag ดูนะ');
         }
       } catch {
         if (batches.length === 0) setError('โหลดรายชื่อไม่สำเร็จ ลองใหม่อีกครั้งนะ');
@@ -163,7 +163,7 @@ export default function MatchResultsScreen({
           style={styles.backButton}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="กลับไปคุยกับ Audrey"
+          accessibilityLabel="กลับไปคุยกับ Hashtag"
           testID="results-back"
         >
           <Text style={styles.backArrow}>‹</Text>
@@ -184,7 +184,7 @@ export default function MatchResultsScreen({
         {loading && (
           <View style={styles.stateBox}>
             <ActivityIndicator size="small" color={colors.coral} />
-            <Text style={styles.stateText}>Audrey กำลังคัดคนที่ตรงสเปคให้แก...</Text>
+            <Text style={styles.stateText}>Hashtag กำลังคัดคนที่ตรงสเปคให้แก...</Text>
           </View>
         )}
 
@@ -260,7 +260,7 @@ export default function MatchResultsScreen({
                           {match.bio || 'Bangkok, Thailand'}
                         </Text>
                         <Text style={styles.rowReason} numberOfLines={1}>
-                          {noticed ? '✓ ส่ง Notice แล้ว' : match.reason || 'ตรงสเปคที่แกบอก Audrey'}
+                          {noticed ? '✓ ส่ง Notice แล้ว' : match.reason || 'ตรงสเปคที่แกบอก Hashtag'}
                         </Text>
                       </View>
                       <Text style={styles.rowChevron}>›</Text>
@@ -317,7 +317,7 @@ export default function MatchResultsScreen({
                       </View>
                     ))
                   ) : (
-                    <Text style={styles.reasonText}>ตรงกับความชอบและสไตล์ที่แกบอก Audrey ไว้</Text>
+                    <Text style={styles.reasonText}>ตรงกับความชอบและสไตล์ที่แกบอก Hashtag ไว้</Text>
                   )}
 
                   {!!detail.match.shared_attributes?.length && (
@@ -377,7 +377,7 @@ export default function MatchResultsScreen({
       <Modal visible={showPro} animationType="fade" transparent onRequestClose={() => setShowPro(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.proCard, brutalShadow]}>
-            <Text style={styles.proEyebrow}>✦ LUMA PRO</Text>
+            <Text style={styles.proEyebrow}>✦ HASHTAG# PRO</Text>
             <Text style={styles.proTitle}>Notice คนในชุดก่อนหน้าได้ไม่จำกัด</Text>
             <Text style={styles.proBody}>
               สเปคเปลี่ยน คนชุดใหม่ก็มาทับชุดเก่า ถ้าเจอคนที่ใช่จากชุดก่อนหน้า Pro จะปลดล็อกให้กด Notice ได้เลย

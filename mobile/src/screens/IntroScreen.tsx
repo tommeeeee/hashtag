@@ -48,7 +48,7 @@ const SLIDES: Slide[] = [
     eyebrow: 'YOUR PERSONAL CUPID',
     title: "Describe your person.\nWe'll do the searching.",
     description:
-      'Tell Luma what your heart is looking for in your own words. Your personal cupid brings one thoughtful introduction at a time.',
+      'Tell Hashtag what your heart is looking for in your own words. Your personal cupid brings one thoughtful introduction at a time.',
     image: require('../../assets/intro-cupid.webp'),
     imageLabel: 'A cupid dachshund bringing two people together with a heart ribbon',
     cta: 'Create my profile',
@@ -79,11 +79,11 @@ export default function IntroScreen({onComplete}: Props) {
       <View style={[s.shell, stacked && s.shellStacked]}>
         {/* Header */}
         <View style={s.header}>
-          <View style={s.brand} accessibilityLabel="luma home">
+          <View style={s.brand} accessibilityLabel="hashtag# home">
             <View style={s.brandMark}>
               <Text style={s.brandHeart}>♥</Text>
             </View>
-            <Text style={s.brandName}>luma</Text>
+            <Text style={s.brandName}>hashtag#</Text>
           </View>
           <Pressable
             accessibilityRole="button"
