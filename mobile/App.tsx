@@ -48,6 +48,7 @@ const INTRO_SEEN_KEY = 'hastag_intro_seen_v1';
 const MOBILE_NAV_ITEMS: Array<{ key: PageKey; icon: string }> = [
   { key: 'Discover', icon: '♥' },
   { key: 'Chat', icon: '✉' },
+  { key: 'Results', icon: '★' },
   { key: 'Connections', icon: '✦' },
   { key: 'Profile', icon: '' },
 ];
@@ -56,6 +57,7 @@ const DESKTOP_NAV_ITEMS: Array<{ key: PageKey; icon: string }> = [
   { key: 'Discover', icon: '♥' },
   { key: 'Connections', icon: '✦' },
   { key: 'Chat', icon: '✉' },
+  { key: 'Results', icon: '★' },
   { key: 'Profile', icon: '' },
 ];
 

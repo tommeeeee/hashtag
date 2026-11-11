@@ -256,16 +256,18 @@ export default function AgentMatchmakerScreen({
                     </View>
                   )}
 
-                  <Pressable
-                    testID="open-match-results"
-                    accessibilityRole="button"
-                    accessibilityLabel="ดูคนที่คัดมาให้"
-                    onPress={() => onOpenResults(msg.promptUpdated !== true)}
-                    style={[styles.resultsCta, brutalShadowSm]}
-                  >
-                    <Text style={styles.resultsCtaText}>ดู 5 คนที่คัดมาให้</Text>
-                    <Text style={styles.resultsCtaArrow}>→</Text>
-                  </Pressable>
+                  {msg.readyToSearch && (
+                    <Pressable
+                      testID="open-match-results"
+                      accessibilityRole="button"
+                      accessibilityLabel="ดูคนที่คัดมาให้"
+                      onPress={() => onOpenResults(msg.promptUpdated !== true)}
+                      style={[styles.resultsCta, brutalShadowSm]}
+                    >
+                      <Text style={styles.resultsCtaText}>ดู 5 คนที่คัดมาให้</Text>
+                      <Text style={styles.resultsCtaArrow}>→</Text>
+                    </Pressable>
+                  )}
                 </View>
               </View>
             );

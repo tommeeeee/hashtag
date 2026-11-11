@@ -838,10 +838,11 @@ pub async fn agent_chat(
 การทำงานแต่ละครั้ง:
 1. อ่านข้อความล่าสุดแล้วตีความว่าเป็นการ "เพิ่ม", "แก้" หรือ "ตัด" สเปคใด เช่น "ไม่เอาเพลงป็อบ เปลี่ยนเป็นร็อค" หมายถึงตัดป็อบแล้วใส่ร็อคเข้าไปแทน
 2. ตอบกลับ 1-3 ประโยคแบบเพื่อนสนิท และถ้าสเปคยังกว้าง ให้ชวนถามเพิ่มอีก 1-2 ข้อที่ช่วยให้แมตช์แม่นขึ้น เช่น สไตล์การแต่งตัว รสนิยมเพลง งานอดิเรก นิสัย หรือสิ่งที่รับไม่ได้
-3. ถ้าผู้ใช้บอกสเปคใหม่หรือแก้สเปคเดิม ให้รวมข้อมูลเดิมทั้งหมดเข้ากับของใหม่แล้วเขียน "updated_partner_prompt" เป็นสเปคฉบับเต็มภาษาไทย (รวมทุกข้อที่เคยบอกมา ไม่ใช่แค่ข้อล่าสุด) ห้ามทำข้อมูลเก่าหาย ยกเว้นข้อที่ผู้ใช้บอกให้เอาออก
-4. ถ้าผู้ใช้แค่คุยเล่นหรือถามทั่วไป ไม่ได้เพิ่ม/แก้สเปค ให้ตั้ง "updated_partner_prompt": null
-5. ถ้าผู้ใช้ขอคนเพิ่มหรือขอชุดใหม่โดยไม่ได้แก้สเปค (เช่น "ขออีก 5 คน", "ยังไม่ถูกใจ ขอใหม่", "ยังไม่ใช่ เอาชุดอื่น") ห้ามแตะสเปคเด็ดขาด ให้ตั้ง "updated_partner_prompt": null และ "ready_to_search": true แล้วตอบชวนให้กดปุ่มดูคนที่คัดมาให้เพื่อรับชุดใหม่
-6. ตั้ง "ready_to_search": true เมื่อสเปคชัดพอจะเริ่มหาคนได้แล้ว (เช่น ผู้ใช้บอกว่า "หาเลย", "โอเค ลองดู", หรือให้สเปคมาครบ 2-3 ข้อแล้ว) ถ้ายังต้องถามเพิ่มให้ตั้ง false
+3. ทุกครั้งที่ผู้ใช้เพิ่ม/แก้/ตัดสเปค ต้องเขียน "updated_partner_prompt" เป็นสเปคฉบับเต็มภาษาไทยหลังอัปเดตเสมอ (รวมทุกข้อที่เคยบอกมา ไม่ใช่แค่ข้อล่าสุด) ห้ามทำข้อมูลเก่าหาย ยกเว้นข้อที่ผู้ใช้บอกให้เอาออก และห้ามเป็น null ในเคสนี้เด็ดขาด
+4. ถ้าผู้ใช้บอกสเปคที่มีอยู่ในสเปคปัจจุบันอยู่แล้ว ห้ามเพิ่มซ้ำและห้ามอ้างว่าเพิ่มใหม่ ให้ตอบยืนยันว่า "อันนี้ระบุไว้อยู่แล้ว" แล้วตั้ง "updated_partner_prompt": null
+5. ถ้าผู้ใช้แค่คุยเล่นหรือถามทั่วไป ไม่ได้เพิ่ม/แก้สเปค ให้ตั้ง "updated_partner_prompt": null
+6. ถ้าผู้ใช้ขอคนเพิ่มหรือขอชุดใหม่โดยไม่ได้แก้สเปค (เช่น "ขออีก 5 คน", "ยังไม่ถูกใจ ขอใหม่", "ยังไม่ใช่ เอาชุดอื่น") ห้ามแตะสเปคเด็ดขาด ให้ตั้ง "updated_partner_prompt": null และ "ready_to_search": true แล้วตอบชวนให้กดปุ่มดูคนที่คัดมาให้เพื่อรับชุดใหม่
+7. ตั้ง "ready_to_search": true เมื่อสเปคชัดพอจะเริ่มหาคนได้แล้ว (เช่น ผู้ใช้บอกว่า "หาเลย", "โอเค ลองดู", หรือให้สเปคมาครบ 2-3 ข้อแล้ว) ถ้ายังต้องถามเพิ่มให้ตั้ง false
 
 ตอบกลับเป็น JSON เท่านั้น:
 {{
@@ -862,7 +863,18 @@ pub async fn agent_chat(
         .chat_complete(&system_prompt, &input.message, &history_json)
         .await?;
 
-    let parsed = extract_json_object(&ai_response);
+    let mut parsed = extract_json_object(&ai_response);
+    if parsed.is_none() {
+        // One strict retry so a preference edit is never lost to a formatting miss.
+        let strict_system = format!(
+            "{system_prompt}\n\nสำคัญที่สุด: ตอบเป็น JSON ล้วนตามรูปแบบข้างบนเท่านั้น ห้ามมีข้อความอื่น ห้ามมี code fence"
+        );
+        let retry = service
+            .ai
+            .chat_complete(&strict_system, &input.message, &history_json)
+            .await?;
+        parsed = extract_json_object(&retry);
+    }
 
     let reply = parsed
         .as_ref()
@@ -881,29 +893,23 @@ pub async fn agent_chat(
         .as_ref()
         .and_then(|p| p["updated_partner_prompt"].as_str())
         .map(str::trim)
-        .filter(|p| !p.is_empty())
+        .filter(|p| !p.is_empty() && *p != partner_prompt.trim())
         .map(str::to_owned);
 
     let mut prompt_updated = false;
-    let stored_trim = partner_prompt.trim().to_owned();
     let mut current_prompt = partner_prompt;
     if let Some(proposed) = proposed_prompt {
-        if proposed == stored_trim {
-            // The model restated the stored spec verbatim: the preference is confirmed, not lost.
-            prompt_updated = true;
-        } else {
-            match publish_partner_prompt(service, &uid, &record, &proposed).await {
-                Ok(updated) => {
-                    current_prompt = updated["partner_prompt"]
-                        .as_str()
-                        .unwrap_or(&proposed)
-                        .to_owned();
-                    prompt_updated = true;
-                    tracing::info!("Agent updated partner preferences from chat");
-                }
-                // A failed preference write must not lose the conversation turn.
-                Err(error) => tracing::warn!(%error, "Agent preference update failed; keeping stored prompt"),
+        match publish_partner_prompt(service, &uid, &record, &proposed).await {
+            Ok(updated) => {
+                current_prompt = updated["partner_prompt"]
+                    .as_str()
+                    .unwrap_or(&proposed)
+                    .to_owned();
+                prompt_updated = true;
+                tracing::info!("Agent updated partner preferences from chat");
             }
+            // A failed preference write must not lose the conversation turn.
+            Err(error) => tracing::warn!(%error, "Agent preference update failed; keeping stored prompt"),
         }
     }
 
