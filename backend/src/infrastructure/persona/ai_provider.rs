@@ -1,7 +1,7 @@
 //! OpenAI-compatible persona extraction and embedding provider with deterministic demo fallback.
 use super::{invalid, setting, unavailable, validate_vector, DIM};
 use crate::{
-    application::services::persona::PersonaAI,
+    application::{ports::QueryCachePort, services::persona::PersonaAI},
     domain::{
         error::AppError,
         persona::{source_has, validate_persona, AnalysisProvenance, Persona},
@@ -13,7 +13,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
-    sync::{OnceLock, RwLock},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, OnceLock, RwLock,
+    },
     time::Duration,
 };
 use tokio::sync::Semaphore;
@@ -30,6 +33,19 @@ fn ai_semaphore() -> &'static Semaphore {
     })
 }
 
+/// Drops the oldest half of a seq-stamped cache instead of clearing it wholesale,
+/// so a full cache degrades to partial hit rate rather than a cold-start LLM burst.
+fn evict_oldest_half<V>(map: &mut HashMap<String, (u64, V)>) {
+    let mut ages: Vec<(String, u64)> = map
+        .iter()
+        .map(|(key, (seq, _))| (key.clone(), *seq))
+        .collect();
+    ages.sort_unstable_by_key(|(_, seq)| *seq);
+    for (key, _) in ages.into_iter().take(map.len() / 2) {
+        map.remove(&key);
+    }
+}
+
 pub struct ProviderPersonaAI {
     client: Client,
     base: String,
@@ -41,10 +57,19 @@ pub struct ProviderPersonaAI {
     embedding_dim: usize,
     is_gemini: bool,
     is_mock: bool,
-    extract_cache: RwLock<HashMap<String, Persona>>,
-    embedding_cache: RwLock<HashMap<String, Vec<f32>>>,
+    extract_cache: RwLock<HashMap<String, (u64, Persona)>>,
+    embedding_cache: RwLock<HashMap<String, (u64, Vec<f32>)>>,
+    cache_seq: AtomicU64,
+    /// Shared (Redis) L2 for embeddings so replicas stop paying for identical vectors.
+    query_cache: Option<Arc<dyn QueryCachePort>>,
 }
+
 impl ProviderPersonaAI {
+    pub fn with_query_cache(mut self, cache: Arc<dyn QueryCachePort>) -> Self {
+        self.query_cache = Some(cache);
+        self
+    }
+
     pub fn from_env() -> Result<Self, AppError> {
         let base = setting("AI_BASE_URL").unwrap_or_else(|| "https://api.openai.com/v1".into());
         let key = setting("AI_API_KEY")
@@ -114,6 +139,8 @@ impl ProviderPersonaAI {
             is_mock,
             extract_cache: RwLock::new(HashMap::new()),
             embedding_cache: RwLock::new(HashMap::new()),
+            cache_seq: AtomicU64::new(0),
+            query_cache: None,
         })
     }
 
@@ -361,7 +388,7 @@ impl PersonaAI for ProviderPersonaAI {
             partner_prompt.trim()
         );
         if let Ok(guard) = self.extract_cache.read() {
-            if let Some(cached) = guard.get(&cache_key) {
+            if let Some((_, cached)) = guard.get(&cache_key) {
                 tracing::debug!("Persona extraction served from cache");
                 return Ok(cached.clone());
             }
@@ -538,9 +565,10 @@ impl PersonaAI for ProviderPersonaAI {
         }
         if let Ok(mut guard) = self.extract_cache.write() {
             if guard.len() >= 4096 {
-                guard.clear();
+                evict_oldest_half(&mut guard);
             }
-            guard.insert(cache_key, persona.clone());
+            let seq = self.cache_seq.fetch_add(1, Ordering::Relaxed);
+            guard.insert(cache_key, (seq, persona.clone()));
         }
         Ok(persona)
     }
@@ -574,28 +602,48 @@ impl PersonaAI for ProviderPersonaAI {
             return Ok(results);
         }
 
+        let key_for = |text: &str| format!("{}\0{}\0{}", self.embedding_model, self.embedding_dim, text);
+        let mut output: Vec<Option<Vec<f32>>> = vec![None; texts.len()];
+        let mut pending: Vec<usize> = (0..texts.len()).collect();
+
+        // L1: in-process cache
         if let Ok(guard) = self.embedding_cache.read() {
-            let mut cached_all = Vec::with_capacity(texts.len());
-            for text in texts {
-                let key = format!("{}\0{}\0{}", self.embedding_model, self.embedding_dim, text);
-                if let Some(v) = guard.get(&key) {
-                    cached_all.push(v.clone());
+            pending.retain(|&i| {
+                if let Some((_, cached)) = guard.get(&key_for(&texts[i])) {
+                    output[i] = Some(cached.clone());
+                    false
                 } else {
-                    break;
+                    true
                 }
-            }
-            if cached_all.len() == texts.len() {
-                tracing::debug!("Embeddings served from cache");
-                return Ok(cached_all);
+            });
+        }
+
+        // L2: shared cache, so every replica stops re-buying identical vectors
+        if !pending.is_empty() {
+            if let Some(cache) = &self.query_cache {
+                let mut still_missing = Vec::new();
+                for i in pending {
+                    match cache.get_query_embedding(&key_for(&texts[i])).await {
+                        Some(cached) => output[i] = Some(cached),
+                        None => still_missing.push(i),
+                    }
+                }
+                pending = still_missing;
             }
         }
 
+        if pending.is_empty() {
+            tracing::debug!("Embeddings served from cache");
+            return Ok(output.into_iter().flatten().collect());
+        }
+
+        let api_texts: Vec<String> = pending.iter().map(|&i| texts[i].clone()).collect();
         let started = std::time::Instant::now();
         let response = send_provider(self
             .client
             .post(format!("{}/embeddings", self.base.trim_end_matches('/')))
             .bearer_auth(&self.key)
-            .json(&json!({"model":self.embedding_model,"input":texts,"dimensions":self.embedding_dim}))
+            .json(&json!({"model":self.embedding_model,"input":api_texts,"dimensions":self.embedding_dim}))
             ).await?;
         if !response.status().is_success() {
             tracing::warn!(
@@ -612,10 +660,10 @@ impl PersonaAI for ProviderPersonaAI {
         let rows = body["data"]
             .as_array()
             .ok_or_else(|| unavailable("Missing embedding data"))?;
-        if rows.len() != texts.len() {
+        if rows.len() != api_texts.len() {
             return Err(unavailable("Embedding response count mismatch"));
         }
-        let mut output = vec![vec![]; texts.len()];
+        let mut computed = vec![vec![]; api_texts.len()];
         let mut seen = HashSet::new();
         for (position, row) in rows.iter().enumerate() {
             // Gemini's OpenAI-compatible endpoint preserves input ordering but can
@@ -625,29 +673,41 @@ impl PersonaAI for ProviderPersonaAI {
                 None if self.is_gemini => position,
                 None => return Err(unavailable("Missing embedding index")),
             };
-            if i >= texts.len() || !seen.insert(i) {
+            if i >= api_texts.len() || !seen.insert(i) {
                 return Err(unavailable("Invalid embedding index"));
             }
             let v: Vec<f32> = serde_json::from_value(row["embedding"].clone())
                 .map_err(|_| unavailable("Invalid embedding vector"))?;
             validate_vector(&v, self.embedding_dim)?;
-            output[i] = v;
+            computed[i] = v;
         }
+
         if let Ok(mut guard) = self.embedding_cache.write() {
             if guard.len() >= 8192 {
-                guard.clear();
+                evict_oldest_half(&mut guard);
             }
-            for (text, vec) in texts.iter().zip(output.iter()) {
-                let key = format!("{}\0{}\0{}", self.embedding_model, self.embedding_dim, text);
-                guard.insert(key, vec.clone());
+            for (&idx, vec) in pending.iter().zip(computed.iter()) {
+                let seq = self.cache_seq.fetch_add(1, Ordering::Relaxed);
+                guard.insert(key_for(&texts[idx]), (seq, vec.clone()));
             }
+        }
+        if let Some(cache) = &self.query_cache {
+            for (&idx, vec) in pending.iter().zip(computed.iter()) {
+                if let Err(error) = cache.set_query_embedding(&key_for(&texts[idx]), vec, 1800).await {
+                    tracing::debug!(%error, "Shared embedding cache write skipped");
+                }
+            }
+        }
+        for (k, &idx) in pending.iter().enumerate() {
+            output[idx] = Some(computed[k].clone());
         }
         tracing::info!(
             latency_ms = started.elapsed().as_millis() as u64,
-            vectors = output.len(),
+            vectors = api_texts.len(),
+            cached = texts.len() - api_texts.len(),
             "Embeddings generated"
         );
-        Ok(output)
+        Ok(output.into_iter().flatten().collect())
     }
 
     async fn chat_complete(
@@ -657,11 +717,19 @@ impl PersonaAI for ProviderPersonaAI {
         history: &[Value],
     ) -> Result<String, AppError> {
         if self.is_mock {
+            let preference = user_message.trim();
+            // Demo mode treats the typed message as the new preference spec verbatim.
+            let updated = if preference.chars().count() >= 3 {
+                Value::String(preference.to_owned())
+            } else {
+                Value::Null
+            };
             return Ok(json!({
-                "reply": format!("จัดให้เลยแก! สแกนคนที่ตรงกับ '{}' มาให้แล้ว ลองดูการ์ดพวกนี้ดิ๊", user_message),
-                "search_prompt": user_message,
-                "is_search_intent": true
-            }).to_string());
+                "reply": format!("โอเคแก จดสเปค '{}' ให้แล้ว อยากเพิ่มเรื่องเพลง การแต่งตัว หรืองานอดิเรกอีกไหม หรือให้หาเลย?", preference),
+                "updated_partner_prompt": updated,
+                "ready_to_search": updated.is_string()
+            })
+            .to_string());
         }
 
         let mut messages = Vec::new();

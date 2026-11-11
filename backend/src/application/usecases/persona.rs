@@ -185,7 +185,13 @@ pub async fn get(service: &PersonaServices, token: Option<&str>) -> Result<Value
 #[serde(deny_unknown_fields)]
 pub struct MatchRequest {
     pub prompt: Option<String>,
+    /// Candidates the viewer has already been shown; they must not come back.
+    #[serde(default)]
+    pub exclude: Vec<String>,
 }
+
+/// Guards the ANN query against an unbounded exclusion list from a long conversation.
+const MAX_EXCLUDED_CANDIDATES: usize = 200;
 
 pub async fn matches(service: &PersonaServices, token: Option<&str>) -> Result<Value, AppError> {
     search(service, token, MatchRequest::default()).await
@@ -250,12 +256,24 @@ pub async fn search(
         }
         query_vector = vectors.remove(0);
     }
-    let mut pool = service.index.retrieve(&uid, &[], &query_vector).await?;
+    let mut exclude: Vec<String> = input
+        .exclude
+        .into_iter()
+        .filter(|id| !id.trim().is_empty())
+        .collect();
+    if exclude.len() > MAX_EXCLUDED_CANDIDATES {
+        // Keep the most recently shown candidates excluded; the oldest ones may reappear.
+        exclude.drain(0..exclude.len() - MAX_EXCLUDED_CANDIDATES);
+    }
+    exclude.sort();
+    exclude.dedup();
+    let excluded = exclude.len();
+    let mut pool = service.index.retrieve(&uid, &[], &query_vector, &exclude).await?;
     let pool_size = pool.len();
 
     // One block query instead of two round-trips per candidate.
     let blocked = blocked_peers(service.repository.as_ref(), &uid).await?;
-    pool.retain(|(id, _)| id != &uid && !blocked.contains(id));
+    pool.retain(|(id, _)| id != &uid && !blocked.contains(id) && !exclude.contains(id));
     pool.truncate(MAX_MATCH_POOL);
 
     // Deserialization + scoring are CPU-bound; keep them off the async executor threads.
@@ -473,6 +491,7 @@ pub async fn search(
     tracing::info!(
         pool_size,
         scored_candidates,
+        excluded,
         primary = primary.len(),
         also_like = also.len(),
         mode = service.ai.mode(),
@@ -653,6 +672,45 @@ pub struct AgentChatRequest {
     pub history: Vec<AgentChatMessage>,
 }
 
+/// Persists an agent-driven Prompt 2 revision: re-extract preferences, re-embed and republish.
+/// Identity and the self narrative stay untouched; only desires change.
+async fn publish_partner_prompt(
+    service: &PersonaServices,
+    uid: &str,
+    record: &Value,
+    partner_prompt: &str,
+) -> Result<Value, AppError> {
+    let self_prompt = record["self_prompt"].as_str().unwrap_or("");
+    let mut persona: Persona = serde_json::from_value(record["persona"].clone())
+        .map_err(|_| internal("Invalid stored persona"))?;
+    let extracted = service.ai.extract(self_prompt, partner_prompt).await?;
+    persona.partner_preferences = extracted.partner_preferences;
+    if let Err(e) = validate_persona(&mut persona, self_prompt, partner_prompt) {
+        tracing::warn!(error = %e, "Agent preference update validation warning; relaxing criteria to prompt evidence");
+        for c in &mut persona.partner_preferences.criteria {
+            if !c.evidence.is_empty() {
+                c.value = c.evidence.clone();
+            }
+            c.weight = 1.0;
+        }
+        let _ = validate_persona(&mut persona, self_prompt, partner_prompt);
+    }
+    let texts = embedding_texts(&persona)?;
+    let vectors = service.ai.embeddings(&texts).await?;
+    if vectors.len() != 2 {
+        return Err(internal("Expected separate self and preference embeddings"));
+    }
+    let mut updated = record.clone();
+    updated["partner_prompt"] = json!(partner_prompt);
+    updated["persona"] =
+        serde_json::to_value(&persona).map_err(|_| internal("Invalid updated persona"))?;
+    service
+        .index
+        .publish(uid, &updated, &vectors[0], &vectors[1])
+        .await?;
+    Ok(updated)
+}
+
 #[tracing::instrument(
     name = "persona_agent_chat",
     skip(service, token, input),
@@ -679,24 +737,29 @@ pub async fn agent_chat(
         .to_string();
 
     let system_prompt = format!(
-        r#"คุณคือเพื่อนสนิทคนไทยของ {display_name} ที่คอยทำหน้าที่ช่วยหาแฟนและแนะนำคนที่น่าสนใจ
-ลักษณะนิสัยและการพูดจาของคุณ:
-- พูดจาภาษาไทยแบบเพื่อนสนิทรุ่นราวคราวเดียวกัน (ใช้คำว่า "แก", "เรา", "มึง", "ดิ๊", แซว ขำ อบอุ่น จริงใจ มีชีวิตชีวา)
-- ห้ามตอบเป็นหุ่นยนต์เด็ดขาด ห้ามใช้ประโยคสำเร็จรูปซ้ำซาก (Canned Responses) และห้ามพูดถึงศัพท์เทคนิค เบื้องหลัง ระบบ AI หรือเซิร์ฟเวอร์เด็ดขาด ให้ตอบตามความรู้สึกและบริบทของผู้ใช้เสมอ
-- บริบทสเปคคนที่ {display_name} ชอบตั้งแต่ตอนสร้างบัญชี (Prompt 2): "{partner_prompt}"
-- สตอรี่และตัวตนของ {display_name} (Prompt 1): "{self_prompt}"
+        r#"คุณคือเพื่อนสนิทคนไทยของ {display_name} ที่ช่วยกันแต่ง "สเปคคนที่อยากเจอ" ให้คมขึ้นเรื่อยๆ
+นิสัยและการพูดจา:
+- พูดไทยแบบเพื่อนสนิทวัยเดียวกัน ("แก", "เรา") แซวได้ อบอุ่น จริงใจ มีชีวิตชีวา
+- ห้ามทำตัวเป็นหุ่นยนต์ ห้ามใช้ประโยคสำเร็จรูปซ้ำซาก ห้ามพูดถึงระบบ AI เซิร์ฟเวอร์ หรือศัพท์เทคนิคใดๆ
+- ห้ามส่งชื่อ รูป หรือรายชื่อคนเข้ามาในแชทเด็ดขาด หน้าที่แชทนี้มีอย่างเดียวคือคุยเรื่องสเปค
 
-การทำงาน:
-1. ผู้ใช้จะคุยกับคุณเพื่อขอคำแนะนำ สเปค หรือถามหาคน เช่น "มึงๆ มีหนุ่มตี๋จุฬาแนะนำไหม", "หาสาวฝรั่งสายลุยหน่อย", "มีคนไม่สูบบุหรี่ไหม", หรือพูดคุยทั่วไป
-2. ตอบกลับ 1-2 ประโยคแบบเพื่อนสนิทอย่างเป็นธรรมชาติที่สุด
-3. สรุปคำค้นหาที่กระชับและตรงจุดสำหรับค้นหาคนที่ตรงสเปค ในช่อง "search_query" (เพื่อค้นหา candidate มาโยนให้ในแชททีละ 5 คน)
-4. ถ้าผู้ใช้แค่คุยเล่นทั่วไป ไม่ได้หาสเปคหรือคน ให้คุยตอบแบบเพื่อน และตั้ง "should_search": false
+บริบทปัจจุบันของ {display_name}:
+- ตัวตนและสตอรี่ (Prompt 1): "{self_prompt}"
+- สเปคคนที่อยากเจอตอนนี้ (Prompt 2): "{partner_prompt}"
 
-ตอบกลับเป็น JSON Format เดียวเท่านั้น:
+การทำงานแต่ละครั้ง:
+1. อ่านข้อความล่าสุดแล้วตีความว่าเป็นการ "เพิ่ม", "แก้" หรือ "ตัด" สเปคใด เช่น "ไม่เอาเพลงป็อบ เปลี่ยนเป็นร็อค" หมายถึงตัดป็อบแล้วใส่ร็อคเข้าไปแทน
+2. ตอบกลับ 1-3 ประโยคแบบเพื่อนสนิท และถ้าสเปคยังกว้าง ให้ชวนถามเพิ่มอีก 1-2 ข้อที่ช่วยให้แมตช์แม่นขึ้น เช่น สไตล์การแต่งตัว รสนิยมเพลง งานอดิเรก นิสัย หรือสิ่งที่รับไม่ได้
+3. ถ้าผู้ใช้บอกสเปคใหม่หรือแก้สเปคเดิม ให้รวมข้อมูลเดิมทั้งหมดเข้ากับของใหม่แล้วเขียน "updated_partner_prompt" เป็นสเปคฉบับเต็มภาษาไทย (รวมทุกข้อที่เคยบอกมา ไม่ใช่แค่ข้อล่าสุด) ห้ามทำข้อมูลเก่าหาย ยกเว้นข้อที่ผู้ใช้บอกให้เอาออก
+4. ถ้าผู้ใช้แค่คุยเล่นหรือถามทั่วไป ไม่ได้เพิ่ม/แก้สเปค ให้ตั้ง "updated_partner_prompt": null
+5. ถ้าผู้ใช้ขอคนเพิ่มหรือขอชุดใหม่โดยไม่ได้แก้สเปค (เช่น "ขออีก 5 คน", "ยังไม่ถูกใจ ขอใหม่", "ยังไม่ใช่ เอาชุดอื่น") ห้ามแตะสเปคเด็ดขาด ให้ตั้ง "updated_partner_prompt": null และ "ready_to_search": true แล้วตอบชวนให้กดปุ่มดูคนที่คัดมาให้เพื่อรับชุดใหม่
+6. ตั้ง "ready_to_search": true เมื่อสเปคชัดพอจะเริ่มหาคนได้แล้ว (เช่น ผู้ใช้บอกว่า "หาเลย", "โอเค ลองดู", หรือให้สเปคมาครบ 2-3 ข้อแล้ว) ถ้ายังต้องถามเพิ่มให้ตั้ง false
+
+ตอบกลับเป็น JSON เท่านั้น:
 {{
-  "reply": "ข้อความตอบกลับเป็นภาษาไทยที่พูดอย่างเป็นธรรมชาติที่สุดตามบริบท",
-  "should_search": true หรือ false,
-  "search_query": "คำค้นหาสำหรับค้นหาคนที่ตรงใจ หรือ null"
+  "reply": "ข้อความตอบกลับภาษาไทย เป็นธรรมชาติที่สุด",
+  "updated_partner_prompt": "สเปคคนที่อยากเจอฉบับเต็มหลังอัปเดต หรือ null",
+  "ready_to_search": true หรือ false
 }}"#
     );
 
@@ -709,10 +772,9 @@ pub async fn agent_chat(
     let ai_response = service
         .ai
         .chat_complete(&system_prompt, &input.message, &history_json)
-        .await
-        .unwrap_or_else(|_| input.message.clone());
+        .await?;
 
-    let cleaned_json = ai_response
+    let cleaned = ai_response
         .trim()
         .strip_prefix("```json")
         .or_else(|| ai_response.trim().strip_prefix("```"))
@@ -720,100 +782,50 @@ pub async fn agent_chat(
         .strip_suffix("```")
         .unwrap_or(&ai_response)
         .trim();
+    let parsed: Option<Value> = serde_json::from_str(cleaned).ok();
 
-    let parsed: Option<Value> = serde_json::from_str(cleaned_json).ok();
-
-    let reply = if let Some(ref p) = parsed {
-        if let Some(r) = p["reply"].as_str() {
-            r.trim().to_string()
-        } else {
-            cleaned_json.to_string()
-        }
-    } else if !cleaned_json.is_empty() {
-        cleaned_json.to_string()
-    } else {
-        format!("เราส่องคนที่น่าจะเข้าตาแกมาให้แล้ว ลองดูพวกนี้ดิ๊")
-    };
-
-    let should_search = parsed
+    let reply = parsed
         .as_ref()
-        .and_then(|p| p["should_search"].as_bool())
-        .unwrap_or(true);
+        .and_then(|p| p["reply"].as_str())
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| cleaned.to_owned());
 
-    let search_query = parsed
+    let ready_to_search = parsed
         .as_ref()
-        .and_then(|p| p["search_query"].as_str())
-        .map(|s| s.to_string());
+        .and_then(|p| p["ready_to_search"].as_bool())
+        .unwrap_or(false);
 
-    let mut matches = vec![];
-    if should_search {
-        let query = search_query
-            .as_deref()
-            .filter(|q| !q.trim().is_empty())
-            .unwrap_or(if !input.message.trim().is_empty() {
-                &input.message
-            } else if !partner_prompt.trim().is_empty() {
-                &partner_prompt
-            } else {
-                "คนที่น่าสนใจ"
-            });
+    let proposed_prompt = parsed
+        .as_ref()
+        .and_then(|p| p["updated_partner_prompt"].as_str())
+        .map(str::trim)
+        .filter(|p| !p.is_empty() && *p != partner_prompt.trim())
+        .map(str::to_owned);
 
-        // 1. Primary RAG search with the query
-        if let Ok(res) = search(
-            service,
-            token,
-            MatchRequest {
-                prompt: Some(query.to_string()),
-            },
-        )
-        .await
-        {
-            if let Some(list) = res["matches"].as_array() {
-                matches = list.clone();
+    let mut prompt_updated = false;
+    let mut current_prompt = partner_prompt;
+    if let Some(proposed) = proposed_prompt {
+        match publish_partner_prompt(service, &uid, &record, &proposed).await {
+            Ok(updated) => {
+                current_prompt = updated["partner_prompt"]
+                    .as_str()
+                    .unwrap_or(&proposed)
+                    .to_owned();
+                prompt_updated = true;
+                tracing::info!("Agent updated partner preferences from chat");
             }
+            // A failed preference write must not lose the conversation turn.
+            Err(error) => tracing::warn!(%error, "Agent preference update failed; keeping stored prompt"),
         }
-
-        // 2. If fewer than 5 candidates returned, backfill with baseline RAG reciprocal matches
-        if matches.len() < 5 {
-            if let Ok(base_res) = search(service, token, MatchRequest::default()).await {
-                if let Some(base_list) = base_res["matches"].as_array() {
-                    let mut existing_ids: HashSet<String> = matches
-                        .iter()
-                        .filter_map(|m| {
-                            m["profile"]["id"]
-                                .as_str()
-                                .or_else(|| m["user_id"].as_str())
-                                .map(|s| s.to_string())
-                        })
-                        .collect();
-                    for candidate in base_list {
-                        if let Some(cid) = candidate["profile"]["id"]
-                            .as_str()
-                            .or_else(|| candidate["user_id"].as_str())
-                        {
-                            if !existing_ids.contains(cid) {
-                                existing_ids.insert(cid.to_string());
-                                matches.push(candidate.clone());
-                                if matches.len() >= 5 {
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Return exactly top 5 candidates per batch as required
-        matches.truncate(5);
     }
 
     Ok(json!({
         "reply": reply,
-        "search_query": search_query,
-        "should_search": should_search,
-        "matches": matches,
-        "partner_prompt": partner_prompt,
+        "partner_prompt": current_prompt,
+        "prompt_updated": prompt_updated,
+        "ready_to_search": ready_to_search,
         "display_name": display_name
     }))
 }

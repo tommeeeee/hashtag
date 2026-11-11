@@ -100,8 +100,8 @@ fn app_with_storage(
     .with_event_bus(event_bus.clone())
     .with_realtime(fanout);
 
-    if let Some(cache) = query_cache {
-        services = services.with_query_cache(cache);
+    if let Some(cache) = &query_cache {
+        services = services.with_query_cache(cache.clone());
     }
     if let Some(limiter) = rate_limiter {
         services = services.with_rate_limiter(limiter);
@@ -109,6 +109,10 @@ fn app_with_storage(
 
     match crate::infrastructure::persona::ProviderPersonaAI::from_env() {
         Ok(ai) => {
+            let mut ai = ai;
+            if let Some(cache) = &query_cache {
+                ai = ai.with_query_cache(cache.clone());
+            }
             services = services.with_persona(Arc::new(
                 crate::application::services::persona::PersonaServices {
                     repository: Arc::new(store.clone()),

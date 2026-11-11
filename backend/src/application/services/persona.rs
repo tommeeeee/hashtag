@@ -42,6 +42,7 @@ pub trait PersonaIndex: Send + Sync {
         owner: &str,
         self_vector: &[f32],
         preference_vector: &[f32],
+        exclude: &[String],
     ) -> Result<Vec<(String, Value)>, AppError>;
 }
 

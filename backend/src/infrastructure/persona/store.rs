@@ -179,12 +179,14 @@ impl PersonaIndex for PersonaStore {
         owner: &str,
         _self_vector: &[f32],
         preference_vector: &[f32],
+        exclude: &[String],
     ) -> Result<Vec<(String, Value)>, AppError> {
         self.ensure_schema().await?;
         let pg = self.store.db.get_database_backend() == DatabaseBackend::Postgres;
         let rows = if pg {
-            // Both directions use independent indexed nearest-neighbor retrieval. Blocks and model
-            // version exclusion occur BEFORE each ANN limit; final hard eligibility is domain-owned.
+            // Both directions use independent nearest-neighbor retrieval. Blocks, model version and
+            // already-seen candidates are excluded BEFORE each ANN limit, otherwise the fixed LIMIT
+            // is spent on people the viewer has already been shown.
             let preference_override = if preference_vector.is_empty() {
                 None
             } else {
@@ -194,13 +196,28 @@ impl PersonaIndex for PersonaStore {
                         .map_err(|_| unavailable("Invalid search vector"))?,
                 )
             };
-            let sql = r#"WITH viewer AS (SELECT self_embedding,COALESCE($2::vector,preference_embedding) AS preference_embedding,embedding_model FROM persona_profiles WHERE owner=$1), eligible AS NOT MATERIALIZED (SELECT p.* FROM persona_profiles p,viewer v WHERE p.owner<>$1 AND p.embedding_model=v.embedding_model AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1)))), forward AS (SELECT p.owner FROM eligible p ORDER BY p.self_embedding <=> (SELECT preference_embedding FROM viewer) LIMIT 150), reverse AS (SELECT p.owner FROM eligible p ORDER BY p.preference_embedding <=> (SELECT self_embedding FROM viewer) LIMIT 150) SELECT p.owner,p.data FROM persona_profiles p JOIN (SELECT owner FROM forward UNION SELECT owner FROM reverse) c ON c.owner=p.owner"#;
+            let mut values: Vec<sea_orm::sea_query::Value> =
+                vec![owner.to_owned().into(), preference_override.into()];
+            let seen_filter = if exclude.is_empty() {
+                String::new()
+            } else {
+                let placeholders: Vec<String> = exclude
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, id)| {
+                        values.push(id.clone().into());
+                        format!("${}", idx + 3)
+                    })
+                    .collect();
+                format!(" AND p.owner NOT IN ({})", placeholders.join(","))
+            };
+            let sql = format!(r#"WITH viewer AS (SELECT self_embedding,COALESCE($2::vector,preference_embedding) AS preference_embedding,embedding_model FROM persona_profiles WHERE owner=$1), eligible AS NOT MATERIALIZED (SELECT p.* FROM persona_profiles p,viewer v WHERE p.owner<>$1 AND p.embedding_model=v.embedding_model{seen_filter} AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1)))), forward AS (SELECT p.owner FROM eligible p ORDER BY p.self_embedding <=> (SELECT preference_embedding FROM viewer) LIMIT 150), reverse AS (SELECT p.owner FROM eligible p ORDER BY p.preference_embedding <=> (SELECT self_embedding FROM viewer) LIMIT 150) SELECT p.owner,p.data FROM persona_profiles p JOIN (SELECT owner FROM forward UNION SELECT owner FROM reverse) c ON c.owner=p.owner"#);
             self.store
                 .db
                 .query_all(Statement::from_sql_and_values(
                     DatabaseBackend::Postgres,
-                    sql,
-                    vec![owner.to_owned().into(), preference_override.into()],
+                    &sql,
+                    values,
                 ))
                 .await
                 .map_err(|e| {
@@ -237,6 +254,12 @@ impl PersonaIndex for PersonaStore {
                     serde_json::from_str(&data)
                         .map_err(|_| unavailable("Invalid candidate persona"))?,
                 ))
+            })
+            // SQLite has no ANN limit to protect, so the exclusion is applied after the fetch.
+            .filter(|row: &Result<(String, Value), AppError>| {
+                row.as_ref()
+                    .map(|(id, _)| !exclude.contains(id))
+                    .unwrap_or(true)
             })
             .collect()
     }

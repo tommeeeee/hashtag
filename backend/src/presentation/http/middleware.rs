@@ -125,8 +125,11 @@ pub(crate) async fn load_shed(request: Request, next: Next) -> Response {
 }
 
 /// Enforces a per-user fixed-window quota, preferring the shared distributed limiter.
+/// Falls back to a bounded per-process counter — never the database, because two DB
+/// round-trips per throttled request turns the limiter into a load amplifier exactly
+/// when the system is already degraded.
 pub(crate) async fn enforce_user_rate_limit(
-    store: &dyn Repository,
+    _store: &dyn Repository,
     limiter: Option<&Arc<dyn RateLimiterPort>>,
     user_id: &str,
     action: &str,
@@ -145,38 +148,56 @@ pub(crate) async fn enforce_user_rate_limit(
                 })
             }
             Err(error) => {
-                tracing::warn!(error = %error, "Shared rate limiter unavailable; using store fallback")
+                tracing::warn!(error = %error, "Shared rate limiter unavailable; using in-process fallback")
             }
         }
     }
 
-    // Store-backed fallback rate limiter when Redis is offline
-    let now = Utc::now().timestamp();
-    let mut count = 1i64;
-    let mut reset_at = now + (window_secs as i64);
-    if let Ok(Some(existing)) = store.get("rate_limit", &key).await {
-        let prev_reset = existing["reset_at"].as_i64().unwrap_or(0);
-        if prev_reset > now {
-            count = existing["count"].as_i64().unwrap_or(0) + 1;
-            reset_at = prev_reset;
-            if count > max_requests {
-                let retry = (reset_at - now).max(1) as u64;
-                return Err(HttpError::RateLimited {
-                    message: format!("Rate limit exceeded for {action}. Please try again shortly."),
-                    retry_after_seconds: retry,
-                });
-            }
-        }
+    local_fixed_window(&key, action, window_secs, max_requests)
+}
+
+fn local_fixed_window(
+    key: &str,
+    action: &str,
+    window_secs: u64,
+    max_requests: i64,
+) -> Result<(), HttpError> {
+    use std::{
+        collections::HashMap,
+        sync::{Mutex, OnceLock},
+        time::SystemTime,
+    };
+
+    const MAX_TRACKED_KEYS: usize = 65_536;
+    static WINDOWS: OnceLock<Mutex<HashMap<String, (i64, i64)>>> =
+        OnceLock::new();
+
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let mut guard = WINDOWS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    if guard.len() >= MAX_TRACKED_KEYS {
+        guard.retain(|_, (_, reset_at)| *reset_at > now);
     }
-    let _ = store
-        .put(
-            "rate_limit",
-            &key,
-            user_id,
-            "",
-            json!({ "count": count, "reset_at": reset_at }),
-        )
-        .await;
+
+    let entry = guard
+        .entry(key.to_owned())
+        .or_insert((0, now + window_secs as i64));
+    if entry.1 <= now {
+        *entry = (0, now + window_secs as i64);
+    }
+    entry.0 += 1;
+    if entry.0 > max_requests {
+        return Err(HttpError::RateLimited {
+            message: format!("Rate limit exceeded for {action}. Please try again shortly."),
+            retry_after_seconds: (entry.1 - now).max(1) as u64,
+        });
+    }
     Ok(())
 }
 

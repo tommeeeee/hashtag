@@ -107,7 +107,18 @@ pub(crate) async fn persona_agent_chat(
         &uid,
         "persona_agent_chat",
         60,
-        30,
+        10,
+    )
+    .await?;
+    // Shared daily LLM budget for agent turns; a preference-revising turn also re-extracts
+    // and re-embeds, so this caps runaway model spend per user.
+    enforce_user_rate_limit(
+        service.repository.as_ref(),
+        service.rate_limiter.as_ref(),
+        &uid,
+        "persona_llm_daily",
+        86_400,
+        300,
     )
     .await?;
     Ok(Json(
