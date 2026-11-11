@@ -3,8 +3,8 @@ FROM rust:1-bookworm AS chef
 
 # Installed once and reused by the planner/builder stages. BuildKit cache mounts
 # keep the crates.io registry warm across rebuilds.
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git \
     cargo install cargo-chef --locked
 
 WORKDIR /build/backend
@@ -25,13 +25,13 @@ WORKDIR /build/backend
 
 # Cook dependencies first so source-only changes reuse the cached dependency build.
 COPY --from=planner /build/backend/recipe.json recipe.json
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git \
     cargo chef cook --release --locked --no-default-features --features vendored-kafka --recipe-path recipe.json
 
 COPY backend/ ./
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git \
     cargo build --locked --release --no-default-features --features vendored-kafka --bin hastag-api && \
     cp target/release/hastag-api /usr/local/bin/hastag-api
 
