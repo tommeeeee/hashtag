@@ -711,6 +711,94 @@ async fn publish_partner_prompt(
     Ok(updated)
 }
 
+/// Models sometimes wrap or surround the JSON payload with prose or code fences.
+/// Never trust the shape: try the whole text, then a fenced block, then a balanced-brace span.
+fn extract_json_object(text: &str) -> Option<Value> {
+    let trimmed = text.trim();
+    if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+        if v.is_object() {
+            return Some(v);
+        }
+    }
+    if let Some(fence) = trimmed.find("```") {
+        let body_start = trimmed[fence..]
+            .find('\n')
+            .map(|i| fence + i + 1)
+            .unwrap_or(fence + 3);
+        if let Some(end) = trimmed[body_start..].find("```") {
+            let body = trimmed[body_start..body_start + end].trim();
+            if let Ok(v) = serde_json::from_str::<Value>(body) {
+                if v.is_object() {
+                    return Some(v);
+                }
+            }
+        }
+    }
+    let first = trimmed.find('{')?;
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut escape = false;
+    for (offset, ch) in trimmed[first..].char_indices() {
+        let idx = first + offset;
+        if in_string {
+            if escape {
+                escape = false;
+            } else if ch == '\\' {
+                escape = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_string = true,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    let candidate = &trimmed[first..=idx];
+                    if let Ok(v) = serde_json::from_str::<Value>(candidate) {
+                        if v.is_object() {
+                            return Some(v);
+                        }
+                    }
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Last-resort user-facing text when the model produced no parseable JSON:
+/// drop fences and JSON-looking lines so raw payloads never reach the chat bubble.
+fn sanitize_prose_fallback(text: &str) -> String {
+    let mut out = String::new();
+    let mut in_fence = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            continue;
+        }
+        if t.starts_with('{') || t.starts_with('}') || (t.starts_with('"') && t.contains("\":")) {
+            continue;
+        }
+        out.push_str(t);
+        out.push('\n');
+    }
+    let prose = out.trim().to_owned();
+    if prose.is_empty() {
+        "จดให้แล้วแก อยากเพิ่มหรือแก้สเปคตรงไหนบอกได้เลย หรือให้เราเริ่มหาคนให้เลยไหม?".to_owned()
+    } else {
+        prose
+    }
+}
+
 #[tracing::instrument(
     name = "persona_agent_chat",
     skip(service, token, input),
@@ -774,15 +862,7 @@ pub async fn agent_chat(
         .chat_complete(&system_prompt, &input.message, &history_json)
         .await?;
 
-    let cleaned = ai_response
-        .trim()
-        .strip_prefix("```json")
-        .or_else(|| ai_response.trim().strip_prefix("```"))
-        .unwrap_or(&ai_response)
-        .strip_suffix("```")
-        .unwrap_or(&ai_response)
-        .trim();
-    let parsed: Option<Value> = serde_json::from_str(cleaned).ok();
+    let parsed = extract_json_object(&ai_response);
 
     let reply = parsed
         .as_ref()
@@ -790,7 +870,7 @@ pub async fn agent_chat(
         .map(str::trim)
         .filter(|r| !r.is_empty())
         .map(str::to_owned)
-        .unwrap_or_else(|| cleaned.to_owned());
+        .unwrap_or_else(|| sanitize_prose_fallback(&ai_response));
 
     let ready_to_search = parsed
         .as_ref()
@@ -801,23 +881,29 @@ pub async fn agent_chat(
         .as_ref()
         .and_then(|p| p["updated_partner_prompt"].as_str())
         .map(str::trim)
-        .filter(|p| !p.is_empty() && *p != partner_prompt.trim())
+        .filter(|p| !p.is_empty())
         .map(str::to_owned);
 
     let mut prompt_updated = false;
+    let stored_trim = partner_prompt.trim().to_owned();
     let mut current_prompt = partner_prompt;
     if let Some(proposed) = proposed_prompt {
-        match publish_partner_prompt(service, &uid, &record, &proposed).await {
-            Ok(updated) => {
-                current_prompt = updated["partner_prompt"]
-                    .as_str()
-                    .unwrap_or(&proposed)
-                    .to_owned();
-                prompt_updated = true;
-                tracing::info!("Agent updated partner preferences from chat");
+        if proposed == stored_trim {
+            // The model restated the stored spec verbatim: the preference is confirmed, not lost.
+            prompt_updated = true;
+        } else {
+            match publish_partner_prompt(service, &uid, &record, &proposed).await {
+                Ok(updated) => {
+                    current_prompt = updated["partner_prompt"]
+                        .as_str()
+                        .unwrap_or(&proposed)
+                        .to_owned();
+                    prompt_updated = true;
+                    tracing::info!("Agent updated partner preferences from chat");
+                }
+                // A failed preference write must not lose the conversation turn.
+                Err(error) => tracing::warn!(%error, "Agent preference update failed; keeping stored prompt"),
             }
-            // A failed preference write must not lose the conversation turn.
-            Err(error) => tracing::warn!(%error, "Agent preference update failed; keeping stored prompt"),
         }
     }
 
@@ -891,5 +977,39 @@ mod tests {
         assert!(shared.as_array().unwrap().iter().any(
             |item| item["kind"] == "education" && item["value"] == "Chulalongkorn   University"
         ));
+    }
+
+    #[test]
+    fn agent_reply_json_is_extracted_from_prose_and_fences() {
+        let payload = r#"{"reply":"โอเคแก","updated_partner_prompt":null,"ready_to_search":true}"#;
+        let braced = r#"{"reply":"มี { วงเล็บ } ในข้อความ","updated_partner_prompt":null,"ready_to_search":true}"#;
+        let cases = [
+            payload.to_owned(),
+            format!("```json\n{payload}\n```"),
+            format!("จัดให้แก!\n```json\n{payload}\n```"),
+            format!("จัดให้แก!\n{payload}"),
+            format!("โน้ตนำก่อน\n{braced}"),
+        ];
+        for case in cases {
+            let parsed = extract_json_object(&case).expect("payload must be extracted");
+            assert!(
+                parsed["reply"].as_str() == Some("โอเคแก")
+                    || parsed["reply"].as_str() == Some("มี { วงเล็บ } ในข้อความ"),
+                "case: {case}"
+            );
+            assert_eq!(parsed["ready_to_search"].as_bool(), Some(true));
+        }
+    }
+
+    #[test]
+    fn unparseable_model_output_never_leaks_raw_json_into_reply() {
+        let raw = "ฮ่าๆ ย้ำชัดเจนมากแก\n```json\n{\n  \"reply\": \"ซ่อนอยู่\",\n  \"broken\": true\n```\nจบแล้ว";
+        assert!(extract_json_object(raw).is_none());
+        let fallback = sanitize_prose_fallback(raw);
+        assert!(!fallback.contains("```"), "fallback: {fallback}");
+        assert!(!fallback.contains("\"reply\""), "fallback: {fallback}");
+        assert!(fallback.contains("ฮ่าๆ ย้ำชัดเจนมากแก"));
+        assert!(fallback.contains("จบแล้ว"));
+        assert!(!sanitize_prose_fallback("```json\n{}\n```").contains("```"));
     }
 }
