@@ -152,17 +152,24 @@ pub(crate) async fn persona_batch_publish(
     let p_svc = persona_service(&service)?;
     let total = items.len();
     for item in items {
-        let (self_emb, pref_emb) = if item.self_embedding.len() == 1536 && item.preference_embedding.len() == 1536 {
-            (item.self_embedding, item.preference_embedding)
-        } else {
-            let mut vecs = p_svc.ai.embeddings(&[item.self_prompt.clone(), item.partner_prompt.clone()]).await?;
-            if vecs.len() != 2 {
-                return Err(HttpError::App(AppError(ErrorKind::Internal, "Expected 2 embeddings".into())));
-            }
-            let pref = vecs.pop().unwrap();
-            let s = vecs.pop().unwrap();
-            (s, pref)
-        };
+        let (self_emb, pref_emb) =
+            if item.self_embedding.len() == 1536 && item.preference_embedding.len() == 1536 {
+                (item.self_embedding, item.preference_embedding)
+            } else {
+                let mut vecs = p_svc
+                    .ai
+                    .embeddings(&[item.self_prompt.clone(), item.partner_prompt.clone()])
+                    .await?;
+                if vecs.len() != 2 {
+                    return Err(HttpError::App(AppError(
+                        ErrorKind::Internal,
+                        "Expected 2 embeddings".into(),
+                    )));
+                }
+                let pref = vecs.pop().unwrap();
+                let s = vecs.pop().unwrap();
+                (s, pref)
+            };
 
         let record = serde_json::json!({
             "id": item.user_id,
@@ -176,7 +183,10 @@ pub(crate) async fn persona_batch_publish(
             "embedding_model": "gemini-embedding-001",
             "confirmed_at": chrono::Utc::now().to_rfc3339()
         });
-        p_svc.index.publish(&item.user_id, &record, &self_emb, &pref_emb).await?;
+        p_svc
+            .index
+            .publish(&item.user_id, &record, &self_emb, &pref_emb)
+            .await?;
     }
     Ok(Json(serde_json::json!({ "published": total })))
 }

@@ -40,7 +40,8 @@ impl Provider {
         }
         let embedding_base = setting("EMBEDDING_BASE_URL").unwrap_or_else(|| base.clone());
         let agent_base = setting("AGENT_BASE_URL").unwrap_or(base);
-        let is_gemini = embedding_base.contains("googleapis.com") || agent_base.contains("googleapis.com");
+        let is_gemini =
+            embedding_base.contains("googleapis.com") || agent_base.contains("googleapis.com");
         let use_mock_embeddings = demo && !real_embeddings;
         let dimensions = if use_mock_embeddings {
             DEMO_DIM

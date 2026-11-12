@@ -35,13 +35,36 @@ impl ChunkAspect {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Gender {
-    #[serde(alias = "Male", alias = "male", alias = "MALE", alias = "man", alias = "guy")]
+    #[serde(
+        alias = "Male",
+        alias = "male",
+        alias = "MALE",
+        alias = "man",
+        alias = "guy"
+    )]
     Male,
-    #[serde(alias = "Female", alias = "female", alias = "FEMALE", alias = "woman", alias = "girl")]
+    #[serde(
+        alias = "Female",
+        alias = "female",
+        alias = "FEMALE",
+        alias = "woman",
+        alias = "girl"
+    )]
     Female,
-    #[serde(alias = "NonBinary", alias = "non_binary", alias = "nonbinary", alias = "Non-Binary")]
+    #[serde(
+        alias = "NonBinary",
+        alias = "non_binary",
+        alias = "nonbinary",
+        alias = "Non-Binary"
+    )]
     NonBinary,
-    #[serde(alias = "Any", alias = "any", alias = "ANY", alias = "all", alias = "All")]
+    #[serde(
+        alias = "Any",
+        alias = "any",
+        alias = "ANY",
+        alias = "all",
+        alias = "All"
+    )]
     Any,
 }
 
@@ -67,9 +90,19 @@ impl Gender {
 pub enum Intent {
     #[serde(alias = "Dating", alias = "dating")]
     Dating,
-    #[serde(alias = "SeriousRelationship", alias = "serious_relationship", alias = "serious", alias = "Serious")]
+    #[serde(
+        alias = "SeriousRelationship",
+        alias = "serious_relationship",
+        alias = "serious",
+        alias = "Serious"
+    )]
     SeriousRelationship,
-    #[serde(alias = "Friendship", alias = "friendship", alias = "friends", alias = "Friends")]
+    #[serde(
+        alias = "Friendship",
+        alias = "friendship",
+        alias = "friends",
+        alias = "Friends"
+    )]
     Friendship,
     #[serde(alias = "Networking", alias = "networking")]
     Networking,
@@ -81,11 +114,26 @@ pub enum Intent {
 pub enum HabitStatus {
     #[serde(alias = "Never", alias = "never", alias = "NEVER")]
     Never,
-    #[serde(alias = "Socially", alias = "socially", alias = "occasional", alias = "Occasionally")]
+    #[serde(
+        alias = "Socially",
+        alias = "socially",
+        alias = "occasional",
+        alias = "Occasionally"
+    )]
     Socially,
-    #[serde(alias = "Regularly", alias = "regularly", alias = "often", alias = "Often")]
+    #[serde(
+        alias = "Regularly",
+        alias = "regularly",
+        alias = "often",
+        alias = "Often"
+    )]
     Regularly,
-    #[serde(alias = "DoesNotMatter", alias = "does_not_matter", alias = "any", alias = "Any")]
+    #[serde(
+        alias = "DoesNotMatter",
+        alias = "does_not_matter",
+        alias = "any",
+        alias = "Any"
+    )]
     DoesNotMatter,
 }
 
@@ -113,11 +161,11 @@ pub struct DynamicDealbreaker {
 /// Visual Archetypes & Phenotype classification derived from Fast Vision (FairFace) + Multimodal LLM
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct VisualProfileMetadata {
-    pub primary_race: Option<String>,       // e.g. "East Asian", "Southeast Asian", "White"
-    pub archetypes: Vec<String>,           // e.g. ["หนุ่มตี๋", "โอปป้า", "สาวหมวย", "สาวแซ่บ", "หน้าอินเตอร์"]
-    pub vibes: Vec<String>,                // e.g. ["confident", "cute", "minimal_cafe", "sporty"]
-    pub aesthetic_style: Option<String>,   // e.g. "korean_clean", "bold_sexy", "minimal_cafe"
-    pub skin_tone_desc: Option<String>,    // e.g. "fair", "warm_tan", "golden"
+    pub primary_race: Option<String>, // e.g. "East Asian", "Southeast Asian", "White"
+    pub archetypes: Vec<String>,      // e.g. ["หนุ่มตี๋", "โอปป้า", "สาวหมวย", "สาวแซ่บ", "หน้าอินเตอร์"]
+    pub vibes: Vec<String>,           // e.g. ["confident", "cute", "minimal_cafe", "sporty"]
+    pub aesthetic_style: Option<String>, // e.g. "korean_clean", "bold_sexy", "minimal_cafe"
+    pub skin_tone_desc: Option<String>, // e.g. "fair", "warm_tan", "golden"
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

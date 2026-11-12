@@ -82,15 +82,21 @@ pub fn map_event_to_kafka_topic(event_type: &str) -> &'static str {
 
 /// Helper to apply SASL / SSL authentication when running against managed Kafka (e.g. Upstash, Confluent).
 fn apply_kafka_auth_config(cfg: &mut ClientConfig) {
-    if let Ok(username) = std::env::var("KAFKA_SASL_USERNAME").or_else(|_| std::env::var("KAFKA_USERNAME")) {
+    if let Ok(username) =
+        std::env::var("KAFKA_SASL_USERNAME").or_else(|_| std::env::var("KAFKA_USERNAME"))
+    {
         if !username.trim().is_empty() {
-            let protocol = std::env::var("KAFKA_SECURITY_PROTOCOL").unwrap_or_else(|_| "SASL_SSL".into());
-            let mechanism = std::env::var("KAFKA_SASL_MECHANISM").unwrap_or_else(|_| "SCRAM-SHA-256".into());
+            let protocol =
+                std::env::var("KAFKA_SECURITY_PROTOCOL").unwrap_or_else(|_| "SASL_SSL".into());
+            let mechanism =
+                std::env::var("KAFKA_SASL_MECHANISM").unwrap_or_else(|_| "SCRAM-SHA-256".into());
             cfg.set("security.protocol", protocol)
                 .set("sasl.mechanism", mechanism)
                 .set("sasl.username", username);
 
-            if let Ok(password) = std::env::var("KAFKA_SASL_PASSWORD").or_else(|_| std::env::var("KAFKA_PASSWORD")) {
+            if let Ok(password) =
+                std::env::var("KAFKA_SASL_PASSWORD").or_else(|_| std::env::var("KAFKA_PASSWORD"))
+            {
                 cfg.set("sasl.password", password);
             }
         }

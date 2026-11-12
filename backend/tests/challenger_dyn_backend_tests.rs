@@ -40,6 +40,9 @@ fn sample_valid_persona_v3() -> Persona {
             lifestyle_aio: vec![],
             visual_archetypes: vec![],
             visual_summary: None,
+            visual_skin_tone: None,
+            visual_skin_confidence: None,
+            visual_confidence: None,
         },
         partner_preferences: PartnerPreferences {
             discovered_attributes: vec![DiscoveredAttribute {
@@ -761,7 +764,7 @@ fn test_debug_search_scoring() {
     let user_arr = users.as_array().unwrap();
 
     let mut viewer: Persona = serde_json::from_value(user_arr[0]["persona"].clone()).unwrap();
-    
+
     // Simulate what Gemini extracted in search for viewer:
     viewer.partner_preferences.criteria = vec![
         hastag_api::domain::persona::Criterion {
@@ -808,7 +811,9 @@ fn test_debug_search_scoring() {
 
     let mut eligible = 0;
     for (i, u) in user_arr.iter().enumerate() {
-        if i == 0 { continue; }
+        if i == 0 {
+            continue;
+        }
         let candidate: Persona = serde_json::from_value(u["persona"].clone()).unwrap();
         let score = hastag_api::domain::persona::score_pair(&viewer, &candidate);
         if let Some(s) = score {

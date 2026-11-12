@@ -7,8 +7,8 @@ use crate::domain::{
 };
 use chrono::{DateTime, Utc};
 use sea_orm::{
-    ColumnTrait, Condition, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
-    QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait,
+    ColumnTrait, Condition, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel, QueryFilter,
+    QueryOrder, QuerySelect, Set, TransactionTrait,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -348,7 +348,9 @@ impl Store {
             .await?;
 
         if !conflicting_users.is_empty() {
-            return Err(StoreError::Db(DbErr::Custom("Identity conflict: phone belongs to another user; manual review required".into())));
+            return Err(StoreError::Db(DbErr::Custom(
+                "Identity conflict: phone belongs to another user; manual review required".into(),
+            )));
         }
         if let Some(existing) = user::Entity::find_by_id(id).one(&tx).await? {
             if existing.phone != phone {
@@ -375,11 +377,7 @@ impl Store {
             updated_at: Set(Some(now)),
         };
         user::Entity::insert(user_model)
-            .on_conflict(
-                OnConflict::column(user::Column::Id)
-                    .do_nothing()
-                    .to_owned(),
-            )
+            .on_conflict(OnConflict::column(user::Column::Id).do_nothing().to_owned())
             .exec_without_returning(&tx)
             .await?;
 
@@ -579,11 +577,7 @@ impl Store {
             updated_at: Set(None),
         };
         user::Entity::insert(user_placeholder)
-            .on_conflict(
-                OnConflict::column(user::Column::Id)
-                    .do_nothing()
-                    .to_owned(),
-            )
+            .on_conflict(OnConflict::column(user::Column::Id).do_nothing().to_owned())
             .exec_without_returning(&tx)
             .await?;
 

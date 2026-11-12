@@ -238,7 +238,11 @@ pub async fn finalize_upload(service: &Services, token: Option<&str>, asset_id: 
     asset.status = MediaStatus::Processing;
     asset.format = Some(format);
     asset.actual_bytes = Some(info.bytes as i64);
-    tracing::info!(bytes = info.bytes, ?format, "Upload finalized; transform queued");
+    tracing::info!(
+        bytes = info.bytes,
+        ?format,
+        "Upload finalized; transform queued"
+    );
     Ok(asset.to_json())
 }
 
@@ -381,11 +385,15 @@ async fn persist_photo_analysis(
     let Ok(Some(mut value)) = service.repository.get("profile", profile_id).await else {
         return;
     };
-    let Some(profile) = value.as_object_mut() else { return };
+    let Some(profile) = value.as_object_mut() else {
+        return;
+    };
     let entry = profile
         .entry("visual_photo_analyses")
         .or_insert_with(|| json!({}));
-    let Some(map) = entry.as_object_mut() else { return };
+    let Some(map) = entry.as_object_mut() else {
+        return;
+    };
     if keep {
         map.insert(analysis.photo_id.clone(), json!(analysis));
     } else {
@@ -428,12 +436,14 @@ pub async fn refresh_profile_visual_summary(
         .and_then(|p| p.get("gender"))
         .and_then(|g| g.as_str())
         .map(str::to_owned);
-    let stored: std::collections::HashMap<String, crate::domain::visual_profile::PhotoVisualAnalysis> =
-        profile_value
-            .as_ref()
-            .and_then(|p| p.get("visual_photo_analyses"))
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default();
+    let stored: std::collections::HashMap<
+        String,
+        crate::domain::visual_profile::PhotoVisualAnalysis,
+    > = profile_value
+        .as_ref()
+        .and_then(|p| p.get("visual_photo_analyses"))
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
 
     let analyses: Vec<crate::domain::visual_profile::PhotoVisualAnalysis> = ready_assets
         .iter()
@@ -452,17 +462,38 @@ pub async fn refresh_profile_visual_summary(
         })
         .collect();
 
-    let visual_summary = crate::domain::visual_profile::aggregate_photo_analyses(
-        &analyses,
-        gender_hint.as_deref(),
-    );
+    let visual_summary =
+        crate::domain::visual_profile::aggregate_photo_analyses(&analyses, gender_hint.as_deref());
 
     if persist && !ready_assets.is_empty() {
         if let Ok(Some(mut prof_val)) = service.repository.get("profile", profile_id).await {
             if let Some(prof_obj) = prof_val.as_object_mut() {
-                prof_obj.insert("visual_archetypes".into(), serde_json::json!(visual_summary.archetypes));
-                prof_obj.insert("visual_summary".into(), serde_json::json!(visual_summary.summary_th));
-                let _ = service.repository.put("profile", profile_id, profile_id, "", prof_val).await;
+                prof_obj.insert(
+                    "visual_archetypes".into(),
+                    serde_json::json!(visual_summary.archetypes),
+                );
+                prof_obj.insert(
+                    "visual_summary".into(),
+                    serde_json::json!(visual_summary.summary_th),
+                );
+                prof_obj.insert(
+                    "visual_confidence".into(),
+                    serde_json::json!(visual_summary.average_confidence),
+                );
+                if !visual_summary.skin_tone.is_empty() {
+                    prof_obj.insert(
+                        "visual_skin_tone".into(),
+                        serde_json::json!(visual_summary.skin_tone),
+                    );
+                    prof_obj.insert(
+                        "visual_skin_confidence".into(),
+                        serde_json::json!(visual_summary.skin_confidence),
+                    );
+                }
+                let _ = service
+                    .repository
+                    .put("profile", profile_id, profile_id, "", prof_val)
+                    .await;
             }
         }
     }
@@ -516,8 +547,13 @@ pub async fn list_media(service: &Services, token: Option<&str>) -> AppResult {
             }
         }
     }
-    let used = if assets.is_empty() { assets_json.len() } else {
-        assets.iter().filter(|asset| asset.status.counts_toward_quota()).count()
+    let used = if assets.is_empty() {
+        assets_json.len()
+    } else {
+        assets
+            .iter()
+            .filter(|asset| asset.status.counts_toward_quota())
+            .count()
     };
 
     let visual_summary = refresh_profile_visual_summary(service, &uid, false)
@@ -578,6 +614,7 @@ pub async fn delete_media(service: &Services, token: Option<&str>, asset_id: &st
             vibes: Vec::new(),
             aesthetic_style: String::new(),
             skin_tone: String::new(),
+            skin_confidence: 0.0,
         },
         false,
     )

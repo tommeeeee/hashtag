@@ -54,7 +54,10 @@ pub fn spawn(service: &Arc<Services>) {
                             Ok(Some(id)) => {
                                 did_work = true;
                                 let job_span = tracing::info_span!("media_job", asset_id = %id, worker = worker_idx);
-                                if let Err(error) = media::process_asset(&service, &id).instrument(job_span).await {
+                                if let Err(error) = media::process_asset(&service, &id)
+                                    .instrument(job_span)
+                                    .await
+                                {
                                     tracing::warn!(%error, asset_id = %id, "photo worker will retry after lease expires");
                                 }
                             }

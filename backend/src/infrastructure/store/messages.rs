@@ -14,7 +14,8 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 fn decode_row(data: &str) -> Result<Value, DbErr> {
-    serde_json::from_str(data).map_err(|error| DbErr::Custom(format!("invalid stored JSON: {error}")))
+    serde_json::from_str(data)
+        .map_err(|error| DbErr::Custom(format!("invalid stored JSON: {error}")))
 }
 
 fn bind_cursor_time(_backend: DatabaseBackend, created_at: DateTime<Utc>) -> sea_orm::Value {
@@ -39,21 +40,13 @@ impl Store {
         let mut values: Vec<sea_orm::Value> = vec![conversation_id.into()];
         let mut idx = 2;
         if let Some(after) = after {
-            sql.push_str(&format!(
-                " AND (created_at, id) > (${}, ${})",
-                idx,
-                idx + 1
-            ));
+            sql.push_str(&format!(" AND (created_at, id) > (${}, ${})", idx, idx + 1));
             values.push(bind_cursor_time(backend, after.created_at));
             values.push(after.id.clone().into());
             idx += 2;
         }
         if let Some(before) = before {
-            sql.push_str(&format!(
-                " AND (created_at, id) < (${}, ${})",
-                idx,
-                idx + 1
-            ));
+            sql.push_str(&format!(" AND (created_at, id) < (${}, ${})", idx, idx + 1));
             values.push(bind_cursor_time(backend, before.created_at));
             values.push(before.id.clone().into());
             idx += 2;
@@ -211,9 +204,7 @@ impl Store {
             values.push(bind_cursor_time(backend, since));
             idx += 1;
         }
-        sql.push_str(&format!(
-            " ORDER BY created_at DESC, id DESC LIMIT ${idx}"
-        ));
+        sql.push_str(&format!(" ORDER BY created_at DESC, id DESC LIMIT ${idx}"));
         values.push((limit.max(1) as i64).into());
         let rows = self
             .db
@@ -228,8 +219,8 @@ impl Store {
         // Unify with relational `notifications` table (FCM / Outbox push readiness)
         if let Ok(uid_uuid) = Uuid::parse_str(user_id) {
             use sea_orm::{QueryOrder, QuerySelect};
-            let mut query = notification::Entity::find()
-                .filter(notification::Column::UserId.eq(uid_uuid));
+            let mut query =
+                notification::Entity::find().filter(notification::Column::UserId.eq(uid_uuid));
             if let Some(since_dt) = since {
                 query = query.filter(notification::Column::CreatedAt.gt(since_dt));
             }
@@ -243,7 +234,10 @@ impl Store {
                     let nr_id = nr.id.to_string();
                     let title_lower = nr.title.to_lowercase();
                     let body_lower = nr.body.to_lowercase();
-                    let kind = if title_lower.contains("interest") || body_lower.contains("interest") || body_lower.contains("noticed") {
+                    let kind = if title_lower.contains("interest")
+                        || body_lower.contains("interest")
+                        || body_lower.contains("noticed")
+                    {
                         "interest"
                     } else if title_lower.contains("match") || body_lower.contains("connected") {
                         "accepted"
@@ -259,12 +253,19 @@ impl Store {
                         }
                         if item.get("kind").and_then(|v| v.as_str()) == Some(kind) {
                             if let Some(actor_id) = item.get("actor_id").and_then(|v| v.as_str()) {
-                                if !actor_id.is_empty() && (nr.body.contains(actor_id) || nr.title.contains(actor_id)) {
+                                if !actor_id.is_empty()
+                                    && (nr.body.contains(actor_id) || nr.title.contains(actor_id))
+                                {
                                     return true;
                                 }
                             }
-                            if let Some(actor_name) = item.get("actor_name").and_then(|v| v.as_str()) {
-                                if !actor_name.is_empty() && (nr.body.contains(actor_name) || nr.title.contains(actor_name)) {
+                            if let Some(actor_name) =
+                                item.get("actor_name").and_then(|v| v.as_str())
+                            {
+                                if !actor_name.is_empty()
+                                    && (nr.body.contains(actor_name)
+                                        || nr.title.contains(actor_name))
+                                {
                                     return true;
                                 }
                             }

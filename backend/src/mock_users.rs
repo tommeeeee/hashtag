@@ -1,7 +1,7 @@
 //! In-memory catalog of canonical mock users (200 seeded profiles) for seamless dev/staging identity resolution.
 
-use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

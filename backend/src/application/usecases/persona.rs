@@ -5,15 +5,16 @@ use crate::{
         error::{AppError, ErrorKind},
         match_history::MatchImpression,
         persona::{
-            apply_identity_policy, score_pair, validate_persona, Persona, ProfileIdentity,
-            SelfProfile,
+            apply_identity_policy, score_pair_with_matcher, text_key, validate_persona,
+            HybridMatcher, LexicalMatcher, PairExclusion, Persona, ProfileIdentity, SelfProfile,
+            SemanticMatcher,
         },
     },
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 /// Retrieval returns at most 300 candidates; scoring beyond that adds latency without
@@ -268,7 +269,10 @@ pub async fn search(
     exclude.sort();
     exclude.dedup();
     let excluded = exclude.len();
-    let mut pool = service.index.retrieve(&uid, &[], &query_vector, &exclude).await?;
+    let mut pool = service
+        .index
+        .retrieve(&uid, &[], &query_vector, &exclude)
+        .await?;
     let pool_size = pool.len();
 
     // One block query instead of two round-trips per candidate.
@@ -276,14 +280,151 @@ pub async fn search(
     pool.retain(|(id, _)| id != &uid && !blocked.contains(id) && !exclude.contains(id));
     pool.truncate(MAX_MATCH_POOL);
 
+    // FairFace writes photo archetypes to the profile record, not the persona. Backfill
+    // them so appearance specs match real users with photos, not only mock fixtures.
+    let candidate_ids: Vec<String> = pool.iter().map(|(id, _)| id.clone()).collect();
+    let profile_records = service
+        .repository
+        .get_many("profile", &candidate_ids)
+        .await
+        .unwrap_or_default();
+    struct CandidateVisuals {
+        archetypes: Vec<String>,
+        summary: Option<String>,
+        skin_tone: Option<String>,
+        skin_confidence: Option<f64>,
+        confidence: Option<f64>,
+    }
+    let mut visuals: HashMap<String, CandidateVisuals> = HashMap::new();
+    for (id, prof) in &profile_records {
+        let archetypes: Vec<String> = prof["visual_archetypes"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let summary = prof["visual_summary"].as_str().map(str::to_owned);
+        let skin_tone = prof["visual_skin_tone"].as_str().map(str::to_owned);
+        let skin_confidence = prof["visual_skin_confidence"].as_f64();
+        // Legacy profiles predate stored visual_confidence; recover the real classifier
+        // confidence from the per-photo analyses so gating applies to existing users too.
+        let confidence = prof["visual_confidence"].as_f64().or_else(|| {
+            let analyses = prof["visual_photo_analyses"].as_object()?;
+            let confs: Vec<f64> = analyses
+                .values()
+                .filter_map(|a| a["race_confidence"].as_f64())
+                .filter(|c| *c > 0.0)
+                .collect();
+            (!confs.is_empty()).then(|| confs.iter().sum::<f64>() / confs.len() as f64)
+        });
+        if !archetypes.is_empty() || summary.is_some() || skin_tone.is_some() {
+            visuals.insert(
+                id.clone(),
+                CandidateVisuals {
+                    archetypes,
+                    summary,
+                    skin_tone,
+                    skin_confidence,
+                    confidence,
+                },
+            );
+        }
+    }
+
+    // Dense-backed semantic matcher (LLM RAG): batch-embed every spec/evidence text so
+    // cross-language synonymy (จุฬา ↔ Chulalongkorn, ตี๋ ↔ Chinese-looking) is understood
+    // by the model rather than a hardcoded table. Falls back to lexical if unavailable.
+    let mut texts: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    fn collect_specs(persona: &Persona, texts: &mut Vec<String>, seen: &mut HashSet<String>) {
+        let mut add = |t: &str| {
+            let key = text_key(t);
+            if !key.is_empty() && seen.insert(key) {
+                texts.push(t.to_owned());
+            }
+        };
+        for c in &persona.partner_preferences.criteria {
+            add(&c.value);
+        }
+        for n in &persona.partner_preferences.discovered_attributes {
+            add(&n.value);
+            add(&n.label);
+        }
+        for n in &persona.self_profile.discovered_attributes {
+            add(&n.value);
+            add(&n.label);
+        }
+        for t in &persona.self_profile.traits {
+            add(&t.value);
+            add(&t.evidence);
+        }
+        for s in [
+            &persona.self_profile.education,
+            &persona.self_profile.occupation,
+            &persona.self_profile.country,
+        ] {
+            if let Some(s) = s {
+                add(s);
+            }
+        }
+        for a in &persona.self_profile.visual_archetypes {
+            add(a);
+        }
+        if let Some(s) = &persona.self_profile.visual_summary {
+            add(s);
+        }
+        if let Some(s) = &persona.self_profile.visual_skin_tone {
+            add(s);
+        }
+    }
+    collect_specs(&viewer, &mut texts, &mut seen);
+    for (_, record) in &pool {
+        if let Ok(p) = serde_json::from_value::<Persona>(record["persona"].clone()) {
+            collect_specs(&p, &mut texts, &mut seen);
+        }
+    }
+    texts.truncate(4096);
+    let matcher: Box<dyn SemanticMatcher> = match service.ai.embeddings(&texts).await {
+        Ok(vectors) if vectors.len() == texts.len() => {
+            let map = texts
+                .iter()
+                .cloned()
+                .zip(vectors)
+                .map(|(t, v)| (text_key(&t), v))
+                .collect();
+            Box::new(HybridMatcher::new(map, 0.9))
+        }
+        _ => Box::new(LexicalMatcher),
+    };
+
     // Deserialization + scoring are CPU-bound; keep them off the async executor threads.
-    let (mut primary, mut also) = tokio::task::spawn_blocking(move || {
+    let (mut primary, mut also, exclusions) = tokio::task::spawn_blocking(move || {
         let mut primary = Vec::new();
         let mut also = Vec::new();
+        let mut exclusions = [0usize; 4];
         for (id, record) in pool {
             let Ok(mut candidate) = serde_json::from_value::<Persona>(record["persona"].clone()) else {
                 continue;
             };
+            if let Some(v) = visuals.get(&id) {
+                if candidate.self_profile.visual_archetypes.is_empty() {
+                    candidate.self_profile.visual_archetypes = v.archetypes.clone();
+                }
+                if candidate.self_profile.visual_summary.is_none() {
+                    candidate.self_profile.visual_summary = v.summary.clone();
+                }
+                if candidate.self_profile.visual_skin_tone.is_none() {
+                    candidate.self_profile.visual_skin_tone = v.skin_tone.clone();
+                }
+                if candidate.self_profile.visual_skin_confidence.is_none() {
+                    candidate.self_profile.visual_skin_confidence = v.skin_confidence;
+                }
+                if candidate.self_profile.visual_confidence.is_none() {
+                    candidate.self_profile.visual_confidence = v.confidence;
+                }
+            }
             if let Ok(uid) = Uuid::parse_str(&id) {
                 if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
                     if candidate.self_profile.visual_archetypes.is_empty() {
@@ -294,8 +435,18 @@ pub async fn search(
                     }
                 }
             }
-            let Some(mut score) = score_pair(&viewer, &candidate) else {
-                continue;
+            let mut score = match score_pair_with_matcher(&viewer, &candidate, matcher.as_ref()) {
+                Ok(score) => score,
+                Err(reason) => {
+                    let idx = match reason {
+                        PairExclusion::InvalidCriteria => 0,
+                        PairExclusion::UnknownHardRequirement => 1,
+                        PairExclusion::HardConflict => 2,
+                        PairExclusion::DealbreakerViolation => 3,
+                    };
+                    exclusions[idx] += 1;
+                    continue;
+                }
             };
             // Identity-only users remain searchable. Their missing desires are
             // explicitly unknown; do not call a one-way fit reciprocal compatibility.
@@ -306,7 +457,7 @@ pub async fn search(
                 score.forward_percent
             };
             score.match_percent = score_val;
-            score.tier = if score.match_percent >= 50.0 || score.match_percent >= score.thresholds.primary {
+            score.tier = if score.match_percent >= score.thresholds.primary {
                 "primary"
             } else if score.match_percent >= score.thresholds.also_like {
                 "also_like"
@@ -337,7 +488,7 @@ pub async fn search(
                 also.push(value);
             }
         }
-        (primary, also)
+        (primary, also, exclusions)
     })
     .await
     .map_err(|_| internal("Scoring worker failed"))?;
@@ -492,13 +643,17 @@ pub async fn search(
         pool_size,
         scored_candidates,
         excluded,
+        excluded_invalid_criteria = exclusions[0],
+        excluded_unknown_hard = exclusions[1],
+        excluded_hard_conflict = exclusions[2],
+        excluded_dealbreaker = exclusions[3],
         primary = primary.len(),
         also_like = also.len(),
         mode = service.ai.mode(),
         "Persona match search completed"
     );
     Ok(
-        json!({"search_id":search_id,"match_history_queued":match_history_queued,"matches":primary,"also_like":also,"thresholds":{"primary":70,"also_like":40},"score_label":"Criteria alignment from stated evidence, not a probability of relationship success","pool_size":pool_size,"scored_candidates":scored_candidates,"interpreted_preferences":interpreted_preferences,"search_persisted":false,"mode":service.ai.mode(),"warnings":["Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.","Scores are a transparent ranking heuristic, not validated psychological compatibility."]}),
+        json!({"search_id":search_id,"match_history_queued":match_history_queued,"matches":primary,"also_like":also,"thresholds":{"primary":70,"also_like":40},"score_label":"Criteria alignment from stated evidence, not a probability of relationship success","pool_size":pool_size,"scored_candidates":scored_candidates,"excluded_by_criteria":{"invalid_criteria":exclusions[0],"unknown_hard_requirement":exclusions[1],"hard_conflict":exclusions[2],"dealbreaker_violation":exclusions[3]},"interpreted_preferences":interpreted_preferences,"search_persisted":false,"mode":service.ai.mode(),"warnings":["Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.","Scores are a transparent ranking heuristic, not validated psychological compatibility."]}),
     )
 }
 
@@ -909,7 +1064,9 @@ pub async fn agent_chat(
                 tracing::info!("Agent updated partner preferences from chat");
             }
             // A failed preference write must not lose the conversation turn.
-            Err(error) => tracing::warn!(%error, "Agent preference update failed; keeping stored prompt"),
+            Err(error) => {
+                tracing::warn!(%error, "Agent preference update failed; keeping stored prompt")
+            }
         }
     }
 
@@ -1029,7 +1186,8 @@ mod tests {
 
     #[test]
     fn unparseable_model_output_never_leaks_raw_json_into_reply() {
-        let raw = "ฮ่าๆ ย้ำชัดเจนมากแก\n```json\n{\n  \"reply\": \"ซ่อนอยู่\",\n  \"broken\": true\n```\nจบแล้ว";
+        let raw =
+            "ฮ่าๆ ย้ำชัดเจนมากแก\n```json\n{\n  \"reply\": \"ซ่อนอยู่\",\n  \"broken\": true\n```\nจบแล้ว";
         assert!(extract_json_object(raw).is_none());
         let fallback = sanitize_prose_fallback(raw);
         assert!(!fallback.contains("```"), "fallback: {fallback}");

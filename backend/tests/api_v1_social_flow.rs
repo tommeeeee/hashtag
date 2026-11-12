@@ -543,8 +543,18 @@ async fn matching_consent_notifications_private_chat_and_blocking() {
     assert_eq!(sent["created_at"], interest["created_at"]);
     assert!(sent["responded_at"].is_null());
     for profile_key in ["sender_profile", "recipient_profile"] {
-        for private in ["status", "birth_date", "birth_chart", "preferences", "email", "password_hash"] {
-            assert!(sent[profile_key].get(private).is_none(), "leaked {profile_key}.{private}");
+        for private in [
+            "status",
+            "birth_date",
+            "birth_chart",
+            "preferences",
+            "email",
+            "password_hash",
+        ] {
+            assert!(
+                sent[profile_key].get(private).is_none(),
+                "leaked {profile_key}.{private}"
+            );
         }
     }
     let iid = interest["id"].as_str().unwrap();

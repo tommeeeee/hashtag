@@ -407,9 +407,26 @@ pub fn demo_prompt_criteria(prompt: &str) -> PromptCriteria {
 
     // Visual archetypes in prompt
     let visual_keywords = [
-        "ตี๋", "หนุ่มตี๋", "หมวย", "สาวหมวย", "แซ่บ", "สาวแซ่บ", "คมเข้ม", "หนุ่มคมเข้ม",
-        "ฝรั่ง", "สาวฝรั่ง", "หน้าอินเตอร์", "สาวหน้าอินเตอร์", "หนุ่มแว่น", "หนุ่มเซอร์",
-        "เกาหลี", "โอปป้า", "ลูกครึ่ง", "สายฝอ", "สายเกา", "มินิมอล"
+        "ตี๋",
+        "หนุ่มตี๋",
+        "หมวย",
+        "สาวหมวย",
+        "แซ่บ",
+        "สาวแซ่บ",
+        "คมเข้ม",
+        "หนุ่มคมเข้ม",
+        "ฝรั่ง",
+        "สาวฝรั่ง",
+        "หน้าอินเตอร์",
+        "สาวหน้าอินเตอร์",
+        "หนุ่มแว่น",
+        "หนุ่มเซอร์",
+        "เกาหลี",
+        "โอปป้า",
+        "ลูกครึ่ง",
+        "สายฝอ",
+        "สายเกา",
+        "มินิมอล",
     ];
     for vk in &visual_keywords {
         if text.contains(vk) && !tags.contains(&vk.to_string()) {
@@ -811,7 +828,11 @@ pub fn score_candidate(
             }
         }
     }
-    let visual_bonus = if !visual_matches.is_empty() { 0.08 } else { 0.0 };
+    let visual_bonus = if !visual_matches.is_empty() {
+        0.08
+    } else {
+        0.0
+    };
 
     let similarity = (raw_similarity + astro_bonus + visual_bonus).clamp(0.0, 1.0);
     breakdown.vector_similarity = similarity;

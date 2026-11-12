@@ -130,7 +130,8 @@ pub async fn claim_unprocessed_outbox_events(
     limit: usize,
 ) -> Result<Vec<OutboxEvent>, sea_orm::DbErr> {
     let backend = db.get_database_backend();
-    let select_cols = "id, aggregate_type, aggregate_id, event_type, payload, created_at, processed_at";
+    let select_cols =
+        "id, aggregate_type, aggregate_id, event_type, payload, created_at, processed_at";
     if backend == sea_orm::DatabaseBackend::Postgres {
         let sql = format!(
             "UPDATE outbox_events SET processed_at = NOW() \
@@ -377,7 +378,9 @@ pub async fn run_outbox_relay_loop(
                         if let Some((attempts, next_at)) = failures.get(&event.id) {
                             if now < *next_at {
                                 // Not due yet: release the claim so a later pass can retry it.
-                                if let Err(e) = release_outbox_event_claim(&store.db, event.id).await {
+                                if let Err(e) =
+                                    release_outbox_event_claim(&store.db, event.id).await
+                                {
                                     tracing::warn!(event_id = %event.id, error = %e, "Failed to release outbox claim");
                                 }
                                 any_failure = true;
@@ -389,7 +392,9 @@ pub async fn run_outbox_relay_loop(
                                     attempts = *attempts,
                                     "Outbox event exceeded retry budget; needs operator attention"
                                 );
-                                if let Err(e) = release_outbox_event_claim(&store.db, event.id).await {
+                                if let Err(e) =
+                                    release_outbox_event_claim(&store.db, event.id).await
+                                {
                                     tracing::warn!(event_id = %event.id, error = %e, "Failed to release outbox claim");
                                 }
                                 any_failure = true;
@@ -424,7 +429,9 @@ pub async fn run_outbox_relay_loop(
                             }
                             Err(err) => {
                                 // Publishing failed: release the claim so the event is retried.
-                                if let Err(e) = release_outbox_event_claim(&store.db, event_id).await {
+                                if let Err(e) =
+                                    release_outbox_event_claim(&store.db, event_id).await
+                                {
                                     tracing::warn!(event_id = %event_id, error = %e, "Failed to release outbox claim");
                                 }
                                 let attempts = failures

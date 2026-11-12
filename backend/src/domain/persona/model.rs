@@ -164,6 +164,14 @@ pub struct SelfProfile {
     pub visual_archetypes: Vec<String>,
     #[serde(default)]
     pub visual_summary: Option<String>,
+    // Pixel-measured skin tone (independent of race) and the real classifier confidence.
+    // Carried so scoring can weight/gate the noisy race signal instead of trusting it blindly.
+    #[serde(default)]
+    pub visual_skin_tone: Option<String>,
+    #[serde(default)]
+    pub visual_skin_confidence: Option<f64>,
+    #[serde(default)]
+    pub visual_confidence: Option<f64>,
 
     // 6-Layer Taxonomy Extensions (with #[serde(default)])
     #[serde(default)]

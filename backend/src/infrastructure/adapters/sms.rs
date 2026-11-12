@@ -45,7 +45,10 @@ pub fn init_sms_delivery(adapter: Arc<dyn SmsDeliveryPort>) {
 
 /// Build the adapter selected by `SMS_PROVIDER` (currently only `logging`).
 pub fn sms_delivery_from_env() -> Arc<dyn SmsDeliveryPort> {
-    match std::env::var("SMS_PROVIDER").unwrap_or_else(|_| "logging".into()).as_str() {
+    match std::env::var("SMS_PROVIDER")
+        .unwrap_or_else(|_| "logging".into())
+        .as_str()
+    {
         _ => Arc::new(LoggingSmsAdapter),
     }
 }

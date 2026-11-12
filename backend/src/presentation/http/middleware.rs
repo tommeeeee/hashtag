@@ -169,8 +169,7 @@ fn local_fixed_window(
     };
 
     const MAX_TRACKED_KEYS: usize = 65_536;
-    static WINDOWS: OnceLock<Mutex<HashMap<String, (i64, i64)>>> =
-        OnceLock::new();
+    static WINDOWS: OnceLock<Mutex<HashMap<String, (i64, i64)>>> = OnceLock::new();
 
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)

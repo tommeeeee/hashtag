@@ -81,17 +81,21 @@ pub(crate) fn format_social_profile(
             serde_json::from_value(record["persona"].clone())
                 .map_err(|_| invalid("Invalid reviewed persona"))?;
         let p = persona.self_profile;
-        let archetypes: Vec<String> = record.get("visual_archetypes")
+        let archetypes: Vec<String> = record
+            .get("visual_archetypes")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .or_else(|| {
-                profile_rec.and_then(|pr| pr.get("visual_archetypes"))
+                profile_rec
+                    .and_then(|pr| pr.get("visual_archetypes"))
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
             })
             .unwrap_or_default();
-        let summary: Option<String> = record.get("visual_summary")
+        let summary: Option<String> = record
+            .get("visual_summary")
             .and_then(|v| v.as_str().map(String::from))
             .or_else(|| {
-                profile_rec.and_then(|pr| pr.get("visual_summary"))
+                profile_rec
+                    .and_then(|pr| pr.get("visual_summary"))
                     .and_then(|v| v.as_str().map(String::from))
             });
 

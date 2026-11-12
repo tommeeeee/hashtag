@@ -211,7 +211,9 @@ impl PersonaIndex for PersonaStore {
                     .collect();
                 format!(" AND p.owner NOT IN ({})", placeholders.join(","))
             };
-            let sql = format!(r#"WITH viewer AS (SELECT self_embedding,COALESCE($2::vector,preference_embedding) AS preference_embedding,embedding_model FROM persona_profiles WHERE owner=$1), eligible AS NOT MATERIALIZED (SELECT p.* FROM persona_profiles p,viewer v WHERE p.owner<>$1 AND p.embedding_model=v.embedding_model{seen_filter} AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1)))), forward AS (SELECT p.owner FROM eligible p ORDER BY p.self_embedding <=> (SELECT preference_embedding FROM viewer) LIMIT 150), reverse AS (SELECT p.owner FROM eligible p ORDER BY p.preference_embedding <=> (SELECT self_embedding FROM viewer) LIMIT 150) SELECT p.owner,p.data FROM persona_profiles p JOIN (SELECT owner FROM forward UNION SELECT owner FROM reverse) c ON c.owner=p.owner"#);
+            let sql = format!(
+                r#"WITH viewer AS (SELECT self_embedding,COALESCE($2::vector,preference_embedding) AS preference_embedding,embedding_model FROM persona_profiles WHERE owner=$1), eligible AS NOT MATERIALIZED (SELECT p.* FROM persona_profiles p,viewer v WHERE p.owner<>$1 AND p.embedding_model=v.embedding_model{seen_filter} AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1)))), forward AS (SELECT p.owner FROM eligible p ORDER BY p.self_embedding <=> (SELECT preference_embedding FROM viewer) LIMIT 150), reverse AS (SELECT p.owner FROM eligible p ORDER BY p.preference_embedding <=> (SELECT self_embedding FROM viewer) LIMIT 150) SELECT p.owner,p.data FROM persona_profiles p JOIN (SELECT owner FROM forward UNION SELECT owner FROM reverse) c ON c.owner=p.owner"#
+            );
             self.store
                 .db
                 .query_all(Statement::from_sql_and_values(

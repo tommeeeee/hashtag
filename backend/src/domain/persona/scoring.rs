@@ -151,7 +151,10 @@ pub fn build_match_explanation(
             "them_to_you" => {
                 them_to_you.push(ExplanationEntry {
                     label: label.clone(),
-                    text: format!("You match what they're looking for in {}.", label.to_lowercase()),
+                    text: format!(
+                        "You match what they're looking for in {}.",
+                        label.to_lowercase()
+                    ),
                 });
             }
             _ => {}
@@ -179,11 +182,7 @@ pub fn build_match_explanation(
         });
     }
 
-    for c in score
-        .components
-        .iter()
-        .filter(|c| c.status == "missing")
-    {
+    for c in score.components.iter().filter(|c| c.status == "missing") {
         let label = explanation_label(&c.attribute);
         if seen_unknown.insert(label.clone()) {
             unknowns.push(ExplanationEntry {
@@ -207,7 +206,10 @@ pub fn build_match_explanation(
         .iter()
         .filter_map(|item| {
             let kind = item.get("kind")?.as_str()?;
-            let attribute = item.get("attribute").and_then(|v| v.as_str()).unwrap_or(kind);
+            let attribute = item
+                .get("attribute")
+                .and_then(|v| v.as_str())
+                .unwrap_or(kind);
             let value = item.get("value")?.as_str()?;
             let label = match kind {
                 "education" => "Education".into(),
@@ -260,6 +262,17 @@ pub fn build_match_explanation(
     }
 }
 
+/// Why a pair was excluded from matching. Callers can surface honest exclusion
+/// counts (unknown hard requirement vs. observed conflict) instead of silently
+/// dropping candidates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PairExclusion {
+    InvalidCriteria,
+    UnknownHardRequirement,
+    HardConflict,
+    DealbreakerViolation,
+}
+
 #[derive(Clone)]
 struct Actual {
     value: String,
@@ -286,14 +299,6 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
             vibe: None,
         }];
     }
-    let is_visual_query = attr_clean.contains("ethnic")
-        || attr_clean.contains("origin")
-        || attr_clean.contains("archetype")
-        || attr_clean.contains("visual")
-        || attr_clean.contains("appearance")
-        || attr_clean.contains("look")
-        || attr_clean.contains("style")
-        || attr_clean.contains("nationality");
     let mut results: Vec<Actual> = p
         .traits
         .iter()
@@ -316,49 +321,72 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
             vibe: t.taste_vibe.clone(),
         })
         .collect();
-    if is_visual_query {
-        for arch in &p.visual_archetypes {
+    for a in &p.discovered_attributes {
+        let matches = a.dimension.eq_ignore_ascii_case(attribute)
+            || a.label.eq_ignore_ascii_case(attribute)
+            || a.dimension.to_lowercase().contains(&attr_clean)
+            || a.label.to_lowercase().contains(&attr_clean)
+            || attr_clean.contains(&a.label.to_lowercase());
+        if matches && a.confidence.is_finite() && a.confidence > 0.0 {
             results.push(Actual {
-                value: arch.clone(),
-                confidence: 1.0,
-                evidence: Some(arch.clone()),
-                vibe: None,
-            });
-        }
-        if let Some(ref sum) = p.visual_summary {
-            results.push(Actual {
-                value: sum.clone(),
-                confidence: 0.9,
-                evidence: Some(sum.clone()),
-                vibe: None,
+                value: a.value.clone(),
+                confidence: a.confidence.clamp(0.0, 1.0),
+                evidence: Some(a.evidence.clone()),
+                vibe: a.vibe_vector.as_ref().map(|v| TasteVibeVector {
+                    aesthetic_craft: v.get(0).copied().unwrap_or(0.5) as f64,
+                    social_energy: v.get(1).copied().unwrap_or(0.5) as f64,
+                    status_luxury: v.get(2).copied().unwrap_or(0.5) as f64,
+                    omnivore_openness: v.get(3).copied().unwrap_or(0.5) as f64,
+                }),
             });
         }
     }
-    if results.is_empty() {
-        for a in &p.discovered_attributes {
-            let matches = a.dimension.eq_ignore_ascii_case(attribute)
-                || a.label.eq_ignore_ascii_case(attribute)
-                || a.dimension.to_lowercase().contains(&attr_clean)
-                || a.label.to_lowercase().contains(&attr_clean)
-                || attr_clean.contains(&a.label.to_lowercase());
-            if matches && a.confidence.is_finite() && a.confidence > 0.0 {
-                results.push(Actual {
-                    value: a.value.clone(),
-                    confidence: a.confidence.clamp(0.0, 1.0),
-                    evidence: Some(a.evidence.clone()),
-                    vibe: a.vibe_vector.as_ref().map(|v| TasteVibeVector {
-                        aesthetic_craft: v.get(0).copied().unwrap_or(0.5) as f64,
-                        social_energy: v.get(1).copied().unwrap_or(0.5) as f64,
-                        status_luxury: v.get(2).copied().unwrap_or(0.5) as f64,
-                        omnivore_openness: v.get(3).copied().unwrap_or(0.5) as f64,
-                    }),
-                });
-            }
-        }
+    // Photo-derived evidence is offered for any non-scalar spec and semantic similarity
+    // decides relevance — no attribute-name hardcoding decides what a "visual" query is.
+    // The race classifier is noisy (FairFace has no Thai class), so archetypes carry the
+    // REAL classifier confidence, not 1.0. Below the hard-requirement threshold they can
+    // only act as soft hints: they never satisfy a hard spec and never trigger a veto.
+    let race_conf = p.visual_confidence.unwrap_or(1.0).clamp(0.0, 1.0);
+    // Text self-description is authoritative appearance evidence; when present it must
+    // dominate the photo guess, so the race-derived signal is further downweighted.
+    let has_text_appearance = p
+        .discovered_attributes
+        .iter()
+        .any(|a| a.dimension.eq_ignore_ascii_case("appearance") && a.confidence > 0.0)
+        || p.traits
+            .iter()
+            .any(|t| t.attribute.eq_ignore_ascii_case("appearance") && t.confidence > 0.0);
+    let text_factor = if has_text_appearance { 0.5 } else { 1.0 };
+    let arch_conf = (race_conf * text_factor).clamp(0.0, 1.0);
+    for arch in &p.visual_archetypes {
+        results.push(Actual {
+            value: arch.clone(),
+            confidence: arch_conf,
+            evidence: Some(arch.clone()),
+            vibe: None,
+        });
+    }
+    if let Some(ref sum) = p.visual_summary {
+        results.push(Actual {
+            value: sum.clone(),
+            confidence: (0.9 * race_conf * text_factor).clamp(0.0, 1.0),
+            evidence: Some(sum.clone()),
+            vibe: None,
+        });
+    }
+    // Pixel-measured skin tone is an independent, more reliable signal than race for the
+    // fair (ตี๋/หมวย) vs tan (เข้ม/น้ำผึ้ง) axis; it keeps its own measurement confidence.
+    if let Some(ref tone) = p.visual_skin_tone {
+        results.push(Actual {
+            value: tone.clone(),
+            confidence: p.visual_skin_confidence.unwrap_or(0.8).clamp(0.0, 1.0),
+            evidence: Some(format!("pixel-measured skin tone: {tone}")),
+            vibe: None,
+        });
     }
     results
 }
-fn similarity(c: &Criterion, actual: &Actual, hard: bool) -> f64 {
+fn similarity(c: &Criterion, actual: &Actual, hard: bool, m: &dyn SemanticMatcher) -> f64 {
     if c.attribute == "age" {
         let Ok(age) = actual.value.parse::<f64>() else {
             return 0.0;
@@ -383,86 +411,75 @@ fn similarity(c: &Criterion, actual: &Actual, hard: bool) -> f64 {
     if desired.starts_with("avoid:") || observed.starts_with("avoid:") {
         return 0.0;
     }
+    // Closed identity enums are exact canonical equality only. Semantic similarity
+    // would conflate "male"/"female" (one contains the other) and silently relax a
+    // hard gender requirement — categorical identity never earns partial credit.
+    if matches!(
+        c.attribute.as_str(),
+        "gender" | "mbti" | "relationship_goal"
+    ) {
+        return 0.0;
+    }
+    // Location / education: general semantic similarity (dense + lexical). No
+    // university or city hardcoding — the model understands "จุฬา" ↔ "Chulalongkorn".
     if matches!(
         c.attribute.as_str(),
         "location" | "country" | "city" | "education" | "university" | "community"
     ) {
         if !desired.is_empty() && !observed.is_empty() {
-            if desired.contains(&observed) || observed.contains(&desired) {
-                return 1.0;
-            }
-            if (desired.contains("bangkok") || desired.contains("bkk"))
-                && (observed.contains("thailand") || observed.contains("thai"))
-            {
-                return 1.0;
-            }
-            if (desired.contains("chula") || desired.contains("จุฬา"))
-                && (observed.contains("chula") || observed.contains("chulalongkorn") || observed.contains("จุฬา"))
-            {
-                return 1.0;
-            }
+            return m.similarity(&desired, &observed);
         }
         return 0.0;
     }
-    // Generalized text / semantic matching for non-scalar preferences
-    if !desired.is_empty() && !observed.is_empty() {
-        let d = clean(&desired);
-        let o = clean(&observed);
-        if d == o || d.contains(&o) || o.contains(&d) {
-            return 1.0;
-        }
-        let d_words: Vec<&str> = d.split_whitespace().filter(|w| w.len() >= 2).collect();
-        let o_words: Vec<&str> = o.split_whitespace().filter(|w| w.len() >= 2).collect();
-        if d_words.iter().any(|dw| o_words.iter().any(|ow| ow.contains(dw) || dw.contains(ow))) {
-            return 0.85;
-        }
-    }
-    if !matches!(
+    // Known hobbies keep the server-owned ontology + taste-vibe structural score.
+    if matches!(
         c.attribute.as_str(),
         "hobby" | "pet_affinity" | "exercise" | "drinking" | "food" | "travel" | "music"
     ) {
-        return 0.0;
+        let a = ontology_path(&desired);
+        let b = ontology_path(&observed);
+        if hard {
+            // An explicitly broad requirement accepts descendants, never siblings.
+            return if !a.is_empty() && b.starts_with(&a) {
+                1.0
+            } else {
+                0.0
+            };
+        }
+        let ont = dual_layer_relatedness(
+            &a,
+            c.preferred_vibe.as_ref(),
+            &b,
+            actual.vibe.as_ref(),
+            None,
+        );
+        if ont > 0.0 {
+            return ont;
+        }
     }
-    let a = ontology_path(&desired);
-    let b = ontology_path(&observed);
-    if hard {
-        // An explicitly broad requirement accepts descendants, never siblings.
-        return if !a.is_empty() && b.starts_with(&a) {
-            1.0
-        } else {
-            0.0
-        };
+    // General semantic matching for any other spec (appearance, lifestyle,
+    // personality, habits, attraction, arbitrary open-ended nodes).
+    if !desired.is_empty() && !observed.is_empty() {
+        return m.similarity(&desired, &observed);
     }
-    // Dual-layer relatedness: 0.60 * ontology (Wu & Palmer) + 0.40 * taste-vibe cosine
-    // whenever both sides carry a vibe vector.
-    dual_layer_relatedness(
-        &a,
-        c.preferred_vibe.as_ref(),
-        &b,
-        actual.vibe.as_ref(),
-        None,
-    )
+    0.0
 }
-fn discovered_attribute_similarity(pref: &DiscoveredAttribute, cand: &DiscoveredAttribute) -> f64 {
+fn discovered_attribute_similarity(
+    pref: &DiscoveredAttribute,
+    cand: &DiscoveredAttribute,
+    m: &dyn SemanticMatcher,
+) -> f64 {
     let p_val = clean(&pref.value);
     let c_val = clean(&cand.value);
 
-    // 1. Exact or normalized value equality
+    // 1. Value similarity: exact equality, else general semantic (dense + lexical).
     if !p_val.is_empty() && !c_val.is_empty() {
         if p_val == c_val {
             return 1.0;
         }
-        // Substring / token inclusion (e.g. "วิ่ง" and "วิ่งมาราธอน", or "แมว" and "รักแมว")
-        if (p_val.chars().count() >= 2 && c_val.chars().count() >= 2)
-            && (p_val.contains(&c_val) || c_val.contains(&p_val))
-        {
-            return 0.9;
-        }
-        // Token overlap: any shared word of len >= 3 (e.g. "running" in "running club" and "sunrise running workouts")
-        let p_words: Vec<&str> = p_val.split_whitespace().filter(|w| w.len() >= 3).collect();
-        let c_words: Vec<&str> = c_val.split_whitespace().filter(|w| w.len() >= 3).collect();
-        if p_words.iter().any(|pw| c_words.iter().any(|cw| cw.contains(pw) || pw.contains(cw))) {
-            return 0.85;
+        let sim = m.similarity(&p_val, &c_val);
+        if sim > 0.0 {
+            return sim;
         }
     }
 
@@ -519,7 +536,11 @@ fn discovered_attribute_similarity(pref: &DiscoveredAttribute, cand: &Discovered
             if p_words.iter().any(|w| c_words.contains(w)) {
                 return 0.8;
             }
+            // Both values are present and dissimilar: sharing a dimension label is not
+            // evidence of alignment (ตี๋ vs เข้ม are opposites, not half-matches).
+            return 0.0;
         }
+        // Label-only evidence (a value is missing) earns partial credit.
         return 0.5;
     }
 
@@ -533,7 +554,12 @@ struct Direction {
     components: Vec<ScoreComponent>,
 }
 
-fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> Option<Direction> {
+fn direction(
+    prefs: &PartnerPreferences,
+    profile: &SelfProfile,
+    label: &str,
+    m: &dyn SemanticMatcher,
+) -> Result<Direction, PairExclusion> {
     let mut result = Direction {
         score: 0.0,
         covered: 0.0,
@@ -547,16 +573,22 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
             || !allowed(&c.attribute)
             || !matches!(c.kind.as_str(), "hard" | "soft")
         {
-            return None;
+            return Err(PairExclusion::InvalidCriteria);
         }
         let values = actual_values(profile, &c.attribute);
         let hard = c.kind == "hard";
         let best = values
             .iter()
-            .map(|a| (a, similarity(c, a, hard)))
+            .map(|a| (a, similarity(c, a, hard, m)))
             .max_by(|(a, x), (b, y)| (x * a.confidence).total_cmp(&(y * b.confidence)));
-        if hard && best.is_none_or(|(a, s)| s < 0.75 || a.confidence < 0.75) {
-            return None;
+        if hard {
+            match best {
+                None => return Err(PairExclusion::UnknownHardRequirement),
+                Some((a, s)) if s < 0.75 || a.confidence < 0.75 => {
+                    return Err(PairExclusion::HardConflict)
+                }
+                _ => {}
+            }
         }
         let score = best.map(|(a, s)| s * a.confidence).unwrap_or(0.0);
         // Missing evidence remains in denominator; adding vague criteria cannot inflate coverage.
@@ -613,7 +645,7 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
             .iter()
             .filter(|c| c.confidence.is_finite() && c.confidence > 0.0)
             .map(|c| {
-                let sim = discovered_attribute_similarity(pref, c);
+                let sim = discovered_attribute_similarity(pref, c, m);
                 (c, sim)
             })
             .max_by(|(c1, s1), (c2, s2)| {
@@ -656,12 +688,23 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
                 actuals = actual_values(profile, &pref.dimension);
             }
             let p_val = clean(&pref.value);
-            let p_lbl = clean(&pref.label);
+            // Offer the education scalar as evidence for any spec; semantic
+            // similarity decides relevance (no university hardcoding).
+            if let Some(ref edu) = profile.education {
+                actuals.push(Actual {
+                    value: edu.clone(),
+                    confidence: 1.0,
+                    evidence: Some(edu.clone()),
+                    vibe: None,
+                });
+            }
             for t in &profile.traits {
                 let t_val = clean(&t.value);
                 let t_ev = clean(&t.evidence);
-                if t_val == p_val
-                    || (!p_val.is_empty() && (t_val.contains(&p_val) || p_val.contains(&t_val) || t_ev.contains(&p_val)))
+                if !p_val.is_empty()
+                    && (t_val == p_val
+                        || m.similarity(&t_val, &p_val) > 0.0
+                        || m.similarity(&t_ev, &p_val) > 0.0)
                 {
                     actuals.push(Actual {
                         value: t.value.clone(),
@@ -671,56 +714,11 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
                     });
                 }
             }
-            if p_lbl.contains("chula") || p_val.contains("chula") || p_lbl.contains("community") {
-                if let Some(ref edu) = profile.education {
-                    if clean(edu).contains("chula") || clean(edu).contains("จุฬา") {
-                        actuals.push(Actual {
-                            value: edu.clone(),
-                            confidence: 1.0,
-                            evidence: Some(edu.clone()),
-                            vibe: None,
-                        });
-                    }
-                }
-            }
-            for arch in &profile.visual_archetypes {
-                actuals.push(Actual {
-                    value: arch.clone(),
-                    confidence: 1.0,
-                    evidence: Some(arch.clone()),
-                    vibe: None,
-                });
-            }
-            if let Some(ref sum) = profile.visual_summary {
-                actuals.push(Actual {
-                    value: sum.clone(),
-                    confidence: 0.9,
-                    evidence: Some(sum.clone()),
-                    vibe: None,
-                });
-            }
             actuals
                 .into_iter()
                 .filter(|a| a.confidence > 0.0)
                 .map(|a| {
-                    let a_val = clean(&a.value);
-                    let p_val = clean(&pref.value);
-                    let val_sim = if a_val == p_val {
-                        1.0
-                    } else if a_val.len() >= 2
-                        && p_val.len() >= 2
-                        && (a_val.contains(&p_val) || p_val.contains(&a_val))
-                    {
-                        0.9
-                    } else {
-                        let a_words: Vec<&str> = a_val.split_whitespace().filter(|w| w.len() >= 2).collect();
-                        let p_words: Vec<&str> = p_val.split_whitespace().filter(|w| w.len() >= 2).collect();
-                        if a_words.iter().any(|aw| p_words.iter().any(|pw| pw.contains(aw) || aw.contains(pw))) {
-                            0.85
-                        } else {
-                            0.3
-                        }
-                    };
+                    let val_sim = m.similarity(&clean(&a.value), &p_val);
                     (a.value, a.evidence, val_sim, a.confidence)
                 })
                 .max_by(|(_, _, s1, c1), (_, _, s2, c2)| (s1 * c1).total_cmp(&(s2 * c2)))
@@ -754,7 +752,9 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
 
         if pref.filter_type == AttributeFilterType::Dealbreaker {
             let pref_val = clean(&pref.value);
-            let is_avoidance = pref_val.starts_with("avoid") || pref_val.starts_with("no ") || pref_val.starts_with("ไม่");
+            let is_avoidance = pref_val.starts_with("avoid")
+                || pref_val.starts_with("no ")
+                || pref_val.starts_with("ไม่");
             let violated = if is_avoidance {
                 similarity >= 0.75
             } else {
@@ -841,7 +841,7 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
         match breaker.filter_type {
             FilterSeverity::HardDisqualifier => {
                 if violated || observed.is_none() {
-                    return None;
+                    return Err(PairExclusion::DealbreakerViolation);
                 }
                 result.components.push(ScoreComponent {
                     direction: label.into(),
@@ -877,7 +877,7 @@ fn direction(prefs: &PartnerPreferences, profile: &SelfProfile, label: &str) -> 
     if result.total > 0.0 {
         result.score /= result.total;
     }
-    Some(result)
+    Ok(result)
 }
 
 /// Map a dealbreaker label to a self-profile attribute the user can actually state.
@@ -900,21 +900,28 @@ pub fn harmonic_mean(a: f64, b: f64) -> f64 {
         2.0 * a * b / (a + b)
     }
 }
-/// `None` means the pair is ineligible (including unknown hard requirements).
-/// Below-threshold eligible pairs remain inspectable but should not be recommended.
-pub fn score_pair(viewer: &Persona, candidate: &Persona) -> Option<PairScore> {
+/// Reciprocal scoring with an injected semantic oracle. `Err` means the pair is
+/// ineligible (including unknown hard requirements). Below-threshold eligible
+/// pairs remain inspectable but should not be recommended.
+pub fn score_pair_with_matcher(
+    viewer: &Persona,
+    candidate: &Persona,
+    m: &dyn SemanticMatcher,
+) -> Result<PairScore, PairExclusion> {
     if !(1..=3).contains(&viewer.schema_version) || !(1..=3).contains(&candidate.schema_version) {
-        return None;
+        return Err(PairExclusion::InvalidCriteria);
     }
     let forward = direction(
         &viewer.partner_preferences,
         &candidate.self_profile,
         "you_to_them",
+        m,
     )?;
     let reverse = direction(
         &candidate.partner_preferences,
         &viewer.self_profile,
         "them_to_you",
+        m,
     )?;
     let percent = if forward.total > 0.0 && reverse.total > 0.0 {
         round(100.0 * harmonic_mean(forward.score, reverse.score))
@@ -948,7 +955,7 @@ pub fn score_pair(viewer: &Persona, candidate: &Persona) -> Option<PairScore> {
     } else {
         format!("Evidence-backed overlap: {}. Score combines both people's stated preferences; it is not a probability of relationship success.",positive.join(", "))
     };
-    Some(PairScore {
+    Ok(PairScore {
         match_percent: percent,
         forward_percent: round(forward.score * 100.0),
         reverse_percent: round(reverse.score * 100.0),
@@ -958,4 +965,10 @@ pub fn score_pair(viewer: &Persona, candidate: &Persona) -> Option<PairScore> {
         thresholds,
         tier: tier.into(),
     })
+}
+
+/// Convenience wrapper using the pure lexical matcher (no embeddings). Production
+/// search injects a dense-backed `HybridMatcher` via `score_pair_with_matcher`.
+pub fn score_pair(viewer: &Persona, candidate: &Persona) -> Option<PairScore> {
+    score_pair_with_matcher(viewer, candidate, &LexicalMatcher).ok()
 }

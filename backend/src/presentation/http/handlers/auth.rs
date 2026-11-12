@@ -422,14 +422,13 @@ pub(crate) async fn otp_verify(
         }
     };
 
-    let uid_uuid = Uuid::parse_str(&user_id).map_err(|_| {
-        AppError(
-            ErrorKind::Internal,
-            "Invalid user identifier format".into(),
-        )
-    })?;
+    let uid_uuid = Uuid::parse_str(&user_id)
+        .map_err(|_| AppError(ErrorKind::Internal, "Invalid user identifier format".into()))?;
 
-    let display_name = mock_user.as_ref().map(|m| m.display_name.as_str()).unwrap_or("");
+    let display_name = mock_user
+        .as_ref()
+        .map(|m| m.display_name.as_str())
+        .unwrap_or("");
     let email = mock_user.as_ref().map(|m| m.email.as_str());
     store
         .ensure_user(uid_uuid, &phone, display_name, email)
@@ -456,7 +455,9 @@ pub(crate) async fn otp_verify(
                     "is_primary": p.is_primary
                 })).collect::<Vec<_>>()
             });
-            let _ = store.put("profile", &user_id, &user_id, "", profile_val).await;
+            let _ = store
+                .put("profile", &user_id, &user_id, "", profile_val)
+                .await;
         }
     }
     tracing::Span::current().record("user_id", tracing::field::display(&user_id));

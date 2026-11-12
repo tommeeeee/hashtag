@@ -8,6 +8,7 @@ mod ontology;
 mod preferences;
 mod psychometrics;
 mod scoring;
+mod semantic;
 mod validation;
 mod values;
 
@@ -18,6 +19,7 @@ pub use ontology::*;
 pub use preferences::*;
 pub use psychometrics::*;
 pub use scoring::*;
+pub use semantic::*;
 pub use validation::{
     dual_layer_relatedness, normalize_value, ontology_path, source_has, validate_persona, wu_palmer,
 };

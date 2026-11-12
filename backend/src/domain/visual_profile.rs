@@ -71,7 +71,8 @@ pub fn classify_image_with_onnx(image_bytes: &[u8]) -> Option<(String, f32)> {
         }
     }
 
-    let input_tensor = tract_onnx::prelude::Tensor::from_shape(&[1, 3, 224, 224], &tensor_data).ok()?;
+    let input_tensor =
+        tract_onnx::prelude::Tensor::from_shape(&[1, 3, 224, 224], &tensor_data).ok()?;
 
     let model = MODEL.get_or_init(load_fairface_onnx_model).as_ref()?;
 
@@ -95,20 +96,63 @@ pub fn classify_image_with_onnx(image_bytes: &[u8]) -> Option<(String, f32)> {
         }
     }
 
-    let class_name = FAIRFACE_CLASSES.get(top_idx).unwrap_or(&"East Asian").to_string();
+    let class_name = FAIRFACE_CLASSES
+        .get(top_idx)
+        .unwrap_or(&"East Asian")
+        .to_string();
     Some((class_name, top_prob))
+}
+
+/// Measures skin tone from actual pixels, independent of the FairFace race label.
+/// Race collapses fair-Thai (ตี๋/หมวย) and tan-Thai (เข้ม/น้ำผึ้ง) into one class, but
+/// skin lightness separates them directly. Skin pixels are gated in YCbCr (robust
+/// across ethnicities and lighting), then mean luminance maps to a tone bucket.
+/// Returns (tone, confidence); confidence scales with how much skin was detected.
+pub fn measure_skin_tone(image_bytes: &[u8]) -> Option<(String, f32)> {
+    let img = image::load_from_memory(image_bytes).ok()?.to_rgb8();
+    let small = image::imageops::resize(&img, 96, 96, image::imageops::FilterType::Triangle);
+    let mut skin_luma: Vec<f32> = Vec::new();
+    let mut total: u32 = 0;
+    for p in small.pixels() {
+        let [r, g, b] = p.0;
+        let (r, g, b) = (r as f32, g as f32, b as f32);
+        let y = 0.299 * r + 0.587 * g + 0.114 * b;
+        let cb = 128.0 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+        let cr = 128.0 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+        total += 1;
+        if (77.0..=127.0).contains(&cb) && (133.0..=173.0).contains(&cr) && y > 40.0 {
+            skin_luma.push(y);
+        }
+    }
+    // Require a meaningful skin region; otherwise the measurement is not trustworthy.
+    if total == 0 || skin_luma.len() < (total as usize / 20) {
+        return None;
+    }
+    let mean = skin_luma.iter().sum::<f32>() / skin_luma.len() as f32;
+    let tone = if mean >= 165.0 {
+        "fair"
+    } else if mean >= 110.0 {
+        "warm_tan"
+    } else {
+        "deep_tan"
+    };
+    let frac = skin_luma.len() as f32 / total as f32;
+    let confidence = (0.55 + 1.5 * frac).clamp(0.55, 0.9);
+    Some((tone.to_string(), confidence))
 }
 
 /// Individual photo visual analysis result (from FairFace classification + VLM)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PhotoVisualAnalysis {
     pub photo_id: String,
-    pub primary_race: String,     // "East Asian", "Southeast Asian", "White", etc.
-    pub race_confidence: f32,     // 0.0 .. 1.0
-    pub archetypes: Vec<String>,  // ["หนุ่มตี๋", "โอปป้า"], ["สาวแซ่บ", "confident"]
-    pub vibes: Vec<String>,       // ["minimal_cafe", "sporty", "clean"]
-    pub aesthetic_style: String,  // "korean_clean", "bold_sexy", "casual"
-    pub skin_tone: String,        // "fair", "warm_tan", "golden"
+    pub primary_race: String, // "East Asian", "Southeast Asian", "White", etc.
+    pub race_confidence: f32, // 0.0 .. 1.0
+    pub archetypes: Vec<String>, // ["หนุ่มตี๋", "โอปป้า"], ["สาวแซ่บ", "confident"]
+    pub vibes: Vec<String>,   // ["minimal_cafe", "sporty", "clean"]
+    pub aesthetic_style: String, // "korean_clean", "bold_sexy", "casual"
+    pub skin_tone: String,    // "fair", "warm_tan", "golden"
+    #[serde(default)]
+    pub skin_confidence: f32, // pixel-measured skin-tone confidence (0 = not measured)
 }
 
 /// Aggregated, averaged visual profile across all active photos (up to 5)
@@ -122,6 +166,8 @@ pub struct VisualProfileSummary {
     pub photo_count: usize,
     pub aesthetic_style: String,
     pub summary_th: String,
+    pub skin_tone: String,
+    pub skin_confidence: f32,
 }
 
 /// Aggregates and averages visual classifications across 1 to 5 photos.
@@ -158,6 +204,20 @@ pub fn aggregate_photo_analyses(
         .unwrap_or_else(|| "Southeast Asian".into());
 
     let average_confidence = (total_confidence / photo_count as f32).clamp(0.0, 1.0);
+
+    // Skin tone is measured from pixels (independent of race); vote by confidence so a
+    // single clear photo dominates and conflicting/missing measurements lower trust.
+    let mut skin_scores: HashMap<String, f32> = HashMap::new();
+    for a in analyses {
+        if !a.skin_tone.is_empty() && a.skin_confidence > 0.0 {
+            *skin_scores.entry(a.skin_tone.clone()).or_insert(0.0) += a.skin_confidence;
+        }
+    }
+    let (skin_tone, skin_confidence) = skin_scores
+        .into_iter()
+        .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        .map(|(tone, score)| (tone, (score / photo_count as f32).clamp(0.0, 1.0)))
+        .unwrap_or_default();
 
     // 2. Archetype frequency & weight aggregation
     let mut archetype_weights: HashMap<String, f32> = HashMap::new();
@@ -238,6 +298,8 @@ pub fn aggregate_photo_analyses(
         photo_count,
         aesthetic_style,
         summary_th,
+        skin_tone,
+        skin_confidence,
     }
 }
 
@@ -340,6 +402,7 @@ pub fn infer_photo_visual_traits(
         vibes,
         aesthetic_style: style,
         skin_tone: skin,
+        skin_confidence: 0.6,
     }
 }
 
@@ -358,47 +421,81 @@ pub fn analyze_photo_with_onnx_or_fallback(
             let is_female = gender_hint
                 .map(|g| {
                     let l = g.to_lowercase();
-                    l.contains("female") || l.contains("woman") || l.contains("หญิง") || l.contains("สาว")
+                    l.contains("female")
+                        || l.contains("woman")
+                        || l.contains("หญิง")
+                        || l.contains("สาว")
                 })
                 .unwrap_or(false);
 
             let (archetypes, vibes, style, skin) = match race.as_str() {
                 "East Asian" => (
-                    if is_female { vec!["สาวหมวย".into(), "สไตล์เกาหลี".into(), "มินิมอล".into()] } else { vec!["หนุ่มตี๋".into(), "โอปป้า".into(), "มินิมอล".into()] },
+                    if is_female {
+                        vec!["สาวหมวย".into(), "สไตล์เกาหลี".into(), "มินิมอล".into()]
+                    } else {
+                        vec!["หนุ่มตี๋".into(), "โอปป้า".into(), "มินิมอล".into()]
+                    },
                     vec!["มินิมอล".into(), "คาเฟ่".into()],
                     "korean_clean".into(),
                     "fair".into(),
                 ),
                 "Southeast Asian" => (
-                    if is_female { vec!["สาวแซ่บ".into(), "สปอร์ต".into(), "ลุยๆ".into()] } else { vec!["หนุ่มคมเข้ม".into(), "สปอร์ต".into(), "ลุยๆ".into()] },
+                    if is_female {
+                        vec!["สาวแซ่บ".into(), "สปอร์ต".into(), "ลุยๆ".into()]
+                    } else {
+                        vec!["หนุ่มคมเข้ม".into(), "สปอร์ต".into(), "ลุยๆ".into()]
+                    },
                     vec!["สปอร์ต".into(), "สายลุย".into()],
                     "sporty".into(),
                     "warm_tan".into(),
                 ),
                 "White" => (
-                    if is_female { vec!["สาวฝรั่ง".into(), "สายฝอ".into(), "อินเตอร์".into()] } else { vec!["หนุ่มฝรั่ง".into(), "สายฝอ".into(), "อินเตอร์".into()] },
+                    if is_female {
+                        vec!["สาวฝรั่ง".into(), "สายฝอ".into(), "อินเตอร์".into()]
+                    } else {
+                        vec!["หนุ่มฝรั่ง".into(), "สายฝอ".into(), "อินเตอร์".into()]
+                    },
                     vec!["สายฝอ".into(), "สดใส".into()],
                     "western_casual".into(),
                     "fair".into(),
                 ),
                 "Latino_Hispanic" | "Middle Eastern" => (
-                    if is_female { vec!["สาวหน้าอินเตอร์".into(), "ลูกครึ่ง".into(), "สายฝอ".into()] } else { vec!["หนุ่มหน้าคมอินเตอร์".into(), "ลูกครึ่ง".into(), "สายฝอ".into()] },
+                    if is_female {
+                        vec!["สาวหน้าอินเตอร์".into(), "ลูกครึ่ง".into(), "สายฝอ".into()]
+                    } else {
+                        vec!["หนุ่มหน้าคมอินเตอร์".into(), "ลูกครึ่ง".into(), "สายฝอ".into()]
+                    },
                     vec!["สายฝอ".into(), "คมเข้ม".into()],
                     "inter_chic".into(),
                     "honey_tan".into(),
                 ),
                 "Indian" => (
-                    if is_female { vec!["สาวตาคม".into(), "สไตล์อินเตอร์".into()] } else { vec!["หนุ่มตาคมเข้ม".into(), "สไตล์อินเตอร์".into()] },
+                    if is_female {
+                        vec!["สาวตาคม".into(), "สไตล์อินเตอร์".into()]
+                    } else {
+                        vec!["หนุ่มตาคมเข้ม".into(), "สไตล์อินเตอร์".into()]
+                    },
                     vec!["อินเตอร์".into(), "คมเข้ม".into()],
                     "classic".into(),
                     "deep_tan".into(),
                 ),
                 _ => (
-                    if is_female { vec!["สาวมั่น".into(), "เอกลักษณ์เฉพาะตัว".into(), "สปอร์ต".into()] } else { vec!["หนุ่มเท่".into(), "เอกลักษณ์เฉพาะตัว".into(), "สปอร์ต".into()] },
+                    if is_female {
+                        vec!["สาวมั่น".into(), "เอกลักษณ์เฉพาะตัว".into(), "สปอร์ต".into()]
+                    } else {
+                        vec!["หนุ่มเท่".into(), "เอกลักษณ์เฉพาะตัว".into(), "สปอร์ต".into()]
+                    },
                     vec!["สปอร์ต".into(), "มั่นใจ".into()],
                     "bold".into(),
                     "deep".into(),
                 ),
+            };
+
+            // Pixel-measured skin tone overrides the race-derived guess: it is the signal
+            // that actually separates fair-Thai (ตี๋/หมวย) from tan-Thai (เข้ม/น้ำผึ้ง).
+            let (skin, skin_confidence) = match measure_skin_tone(bytes) {
+                Some((tone, c)) => (tone, c),
+                None => (skin, 0.0),
             };
 
             return PhotoVisualAnalysis {
@@ -409,6 +506,7 @@ pub fn analyze_photo_with_onnx_or_fallback(
                 vibes,
                 aesthetic_style: style,
                 skin_tone: skin,
+                skin_confidence,
             };
         }
     }
@@ -430,6 +528,7 @@ mod tests {
             vibes: vec!["มินิมอล".into(), "สะอาดตา".into()],
             aesthetic_style: "korean_clean".into(),
             skin_tone: "fair".into(),
+            skin_confidence: 0.85,
         };
         let p2 = PhotoVisualAnalysis {
             photo_id: "photo_2".into(),
@@ -439,6 +538,7 @@ mod tests {
             vibes: vec!["มินิมอล".into(), "คาเฟ่".into()],
             aesthetic_style: "korean_clean".into(),
             skin_tone: "fair".into(),
+            skin_confidence: 0.85,
         };
         let p3 = PhotoVisualAnalysis {
             photo_id: "photo_3".into(),
@@ -448,6 +548,7 @@ mod tests {
             vibes: vec!["สปอร์ต".into()],
             aesthetic_style: "sporty".into(),
             skin_tone: "warm_tan".into(),
+            skin_confidence: 0.8,
         };
 
         let summary = aggregate_photo_analyses(&[p1, p2, p3], Some("male"));
@@ -463,12 +564,40 @@ mod tests {
         let img = image::RgbImage::new(224, 224);
         let mut bytes = Vec::new();
         image::DynamicImage::ImageRgb8(img)
-            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Jpeg,
+            )
             .unwrap();
 
         if let Some((race, conf)) = classify_image_with_onnx(&bytes) {
             assert!(FAIRFACE_CLASSES.contains(&race.as_str()));
             assert!(conf > 0.0 && conf <= 1.0);
         }
+    }
+
+    fn solid_jpeg(r: u8, g: u8, b: u8) -> Vec<u8> {
+        let img = image::RgbImage::from_pixel(64, 64, image::Rgb([r, g, b]));
+        let mut bytes = Vec::new();
+        image::DynamicImage::ImageRgb8(img)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Jpeg,
+            )
+            .unwrap();
+        bytes
+    }
+
+    #[test]
+    fn test_skin_tone_measured_from_pixels_independent_of_race() {
+        let fair = measure_skin_tone(&solid_jpeg(230, 200, 180)).expect("fair skin detected");
+        assert_eq!(fair.0, "fair");
+        let tan = measure_skin_tone(&solid_jpeg(160, 110, 75)).expect("tan skin detected");
+        assert_eq!(tan.0, "warm_tan");
+        let deep = measure_skin_tone(&solid_jpeg(90, 60, 45)).expect("deep skin detected");
+        assert_eq!(deep.0, "deep_tan");
+        assert!(fair.1 > 0.5 && tan.1 > 0.5 && deep.1 > 0.5);
+        // A non-skin image (pure blue) yields no trustworthy measurement.
+        assert!(measure_skin_tone(&solid_jpeg(20, 40, 200)).is_none());
     }
 }

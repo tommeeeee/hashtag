@@ -32,12 +32,26 @@ pub(super) fn clean(value: &str) -> String {
 pub fn normalize_value(attribute: &str, value: &str) -> String {
     let v = clean(value);
     match (attribute, v.as_str()) {
-        ("gender", "woman" | "women" | "female" | "girl" | "girls" | "lady" | "ladies" | "ผู้หญิง" | "หญิง" | "ผญ" | "สาว" | "สาวๆ") => {
-            "female".into()
-        }
-        ("gender", "man" | "men" | "male" | "guy" | "guys" | "boy" | "boys" | "ผู้ชาย" | "ชาย" | "ผช" | "หนุ่ม" | "หนุ่มๆ") => {
-            "male".into()
-        }
+        (
+            "gender",
+            "woman"
+            | "women"
+            | "female"
+            | "girl"
+            | "girls"
+            | "lady"
+            | "ladies"
+            | "ผู้หญิง"
+            | "หญิง"
+            | "ผญ"
+            | "สาว"
+            | "สาวๆ",
+        ) => "female".into(),
+        (
+            "gender",
+            "man" | "men" | "male" | "guy" | "guys" | "boy" | "boys" | "ผู้ชาย" | "ชาย" | "ผช"
+            | "หนุ่ม" | "หนุ่มๆ",
+        ) => "male".into(),
         ("gender", "nonbinary" | "non binary" | "นอนไบนารี") => {
             "non-binary".into()
         }
@@ -225,17 +239,22 @@ pub(super) fn value_supported(attribute: &str, value: &str, evidence: &str) -> b
     }
     let ev_clean = clean(evidence);
     let val_clean = clean(value);
-    if ev_clean.contains("chula") && val_clean.contains("chula") {
+    if lexical_similarity(&ev_clean, &val_clean) >= 0.6 {
         return true;
     }
-    if (ev_clean.contains("bkk") || ev_clean.contains("bangkok"))
-        && (val_clean.contains("bkk") || val_clean.contains("bangkok"))
-    {
-        return true;
-    }
-    let ev_words: Vec<&str> = ev_clean.split_whitespace().filter(|w| w.len() >= 3).collect();
-    let val_words: Vec<&str> = val_clean.split_whitespace().filter(|w| w.len() >= 3).collect();
-    if ev_words.iter().any(|ew| val_words.iter().any(|vw| ew == vw || ew.contains(vw) || vw.contains(ew))) {
+    let ev_words: Vec<&str> = ev_clean
+        .split_whitespace()
+        .filter(|w| w.len() >= 3)
+        .collect();
+    let val_words: Vec<&str> = val_clean
+        .split_whitespace()
+        .filter(|w| w.len() >= 3)
+        .collect();
+    if ev_words.iter().any(|ew| {
+        val_words
+            .iter()
+            .any(|vw| ew == vw || ew.contains(vw) || vw.contains(ew))
+    }) {
         return true;
     }
     let aliases = [
