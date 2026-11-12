@@ -147,7 +147,8 @@ fn string_to_sign(timestamp: &str, scope: &str, canonical: &str) -> String {
 }
 
 /// Query-signed URL the client PUTs bytes to without ever seeing the secret key.
-/// Only `host` is signed, so the browser/mobile client needs no custom headers beyond the body.
+/// `host` and `x-amz-content-sha256` are signed: R2 rejects a PUT that omits the
+/// content-sha256 header, so the client must echo it back (value `UNSIGNED-PAYLOAD`).
 pub fn presigned_url(
     method: &str,
     endpoint: &str,
@@ -163,14 +164,17 @@ pub fn presigned_url(
         ("X-Amz-Credential".to_owned(), context.credential(date)),
         ("X-Amz-Date".to_owned(), timestamp.to_owned()),
         ("X-Amz-Expires".to_owned(), expires_secs.max(1).to_string()),
-        ("X-Amz-SignedHeaders".to_owned(), "host".to_owned()),
+        ("X-Amz-SignedHeaders".to_owned(), "host;x-amz-content-sha256".to_owned()),
     ];
     let query_pairs: Vec<(&str, &str)> = pairs
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
     let query = canonical_query(&query_pairs);
-    let (canonical_headers, signed_headers) = canonical_headers(&[("host", host.to_owned())]);
+    let (canonical_headers, signed_headers) = canonical_headers(&[
+        ("host", host.to_owned()),
+        ("x-amz-content-sha256", UNSIGNED_PAYLOAD.to_owned()),
+    ]);
     let canonical = canonical_request(
         method,
         path,
@@ -382,7 +386,7 @@ mod tests {
             "X-Amz-Credential=AKATESTKEY%2F20251106%2Fauto%2Fs3%2Faws4_request",
             "X-Amz-Date=20251106T120000Z",
             "X-Amz-Expires=300",
-            "X-Amz-SignedHeaders=host",
+            "X-Amz-SignedHeaders=host%3Bx-amz-content-sha256",
             "X-Amz-Signature=",
         ] {
             assert!(url.contains(required), "missing {required} in {url}");

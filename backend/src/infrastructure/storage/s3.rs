@@ -4,7 +4,7 @@ use crate::application::ports::{ObjectInfo, PresignedUpload, StoragePort};
 use crate::domain::error::DomainError;
 use crate::infrastructure::sigv4::{
     self, amz_timestamp, encode_key, percent_encode, presigned_url, signed_request_headers,
-    SigningContext,
+    SigningContext, UNSIGNED_PAYLOAD,
 };
 use async_trait::async_trait;
 use chrono::Utc;
@@ -148,8 +148,9 @@ impl StoragePort for S3Storage {
     ) -> Result<PresignedUpload, DomainError> {
         let ttl = ttl_secs.clamp(30, 604_800);
         let timestamp = amz_timestamp();
-        // Only `host` is signed: the browser and the native client can send the body without
-        // echoing signed headers. Size and format are still enforced server-side at finalize.
+        // `host` and `x-amz-content-sha256` are signed. R2 requires the content-sha256
+        // header on every PUT, so hand it back for the client to echo unchanged; the body
+        // itself stays unsigned. Size and format are still enforced server-side at finalize.
         let url = presigned_url(
             "PUT",
             &self.endpoint,
@@ -162,7 +163,10 @@ impl StoragePort for S3Storage {
         Ok(PresignedUpload {
             url,
             method: "PUT",
-            headers: vec![("content-type".to_owned(), content_type.to_owned())],
+            headers: vec![
+                ("content-type".to_owned(), content_type.to_owned()),
+                ("x-amz-content-sha256".to_owned(), UNSIGNED_PAYLOAD.to_owned()),
+            ],
             expires_at: Utc::now() + chrono::Duration::seconds(i64::from(ttl)),
         })
     }
