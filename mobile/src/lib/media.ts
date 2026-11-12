@@ -3,6 +3,9 @@ export type Photo = {id: string; position: number; status?: 'pending' | 'process
 
 export const photoCardUrl = (photo?: Photo | null): string | undefined =>
   photo?.urls?.card || photo?.urls?.hero || photo?.urls?.thumb || undefined;
+
+export const FALLBACK_PHOTO =
+  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80';
 export type VisualProfileSummary = {
   dominant_archetype: string;
   archetypes: string[];

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,12 +13,16 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { personaApi } from '../lib/persona';
+import { api, Interest } from '../lib/api';
+import { recordInterest } from '../lib/realtime';
+import { NormalizedMatch, normalizePersonaMatch, percentage, personaApi } from '../lib/persona';
+import { FALLBACK_PHOTO, photoCardUrl } from '../lib/media';
+import MatchDetailModal from '../components/MatchDetailModal';
+import { CupidArrowAnimation } from '../components/CupidArrowAnimation';
 import { colors, fontFamilies, brutalShadowSm } from '../design';
 
 type Props = {
   onBack: () => void;
-  onOpenResults: (freshBatch: boolean) => void;
   initialMessages?: ChatMessage[];
   onMessagesChange?: (messages: ChatMessage[]) => void;
 };
@@ -27,8 +32,8 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   createdAt: string;
-  readyToSearch?: boolean;
   promptUpdated?: boolean;
+  people?: NormalizedMatch[];
 }
 
 const QUICK_PROMPTS = [
@@ -45,12 +50,13 @@ const timeNow = () =>
 
 export default function AgentMatchmakerScreen({
   onBack,
-  onOpenResults,
   initialMessages,
   onMessagesChange,
 }: Props) {
   const { width } = useWindowDimensions();
   const isWideWeb = width >= 820;
+  const gridWidth = Math.min(Math.max(Math.round(width * 0.7), 220), 300);
+  const cellSize = (gridWidth - 4) / 2;
 
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages ?? []);
   const [inputText, setInputText] = useState('');
@@ -58,6 +64,10 @@ export default function AgentMatchmakerScreen({
   const [sending, setSending] = useState(false);
   const [partnerPrompt, setPartnerPrompt] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [detailPerson, setDetailPerson] = useState<NormalizedMatch | null>(null);
+  const [noticedById, setNoticedById] = useState<Record<string, boolean>>({});
+  const [sendingNotice, setSendingNotice] = useState(false);
+  const [showCupid, setShowCupid] = useState(false);
 
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
@@ -98,7 +108,7 @@ export default function AgentMatchmakerScreen({
                 {
                   id: 'init-1',
                   role: 'assistant',
-                  text: `โย่ว ${name}! เราจำสเปคคนที่แกอยากเจอได้หมดแล้วนะ ("${prompt || 'คนที่เข้ากันได้ดี'}")\n\nอยากเพิ่มหรืออยากแก้อะไรบอกเราได้เลย เช่น "ขอคนสูง 180 สายดนตรี" เดี๋ยวเราอัปเดตสเปคให้ พอแกโอเคก็กดไปดู 5 คนที่เราคัดมาให้ได้เลยแก`,
+                  text: `โย่ว ${name}! เราจำสเปคคนที่แกอยากเจอได้หมดแล้วนะ ("${prompt || 'คนที่เข้ากันได้ดี'}")\n\nอยากเพิ่มหรืออยากแก้อะไรบอกเราได้เลย เช่น "ขอคนสูง 180 สายดนตรี" เดี๋ยวเราอัปเดตสเปคให้ พอแกโอเคก็กดปุ่มค้นหาตรงกลางด้านล่างเพื่อเจอคนที่คัดมาให้ได้เลยแก`,
                   createdAt: timeNow(),
                 },
               ],
@@ -143,6 +153,7 @@ export default function AgentMatchmakerScreen({
       const history = updated.slice(-6).map((m) => ({ role: m.role, content: m.text }));
       const res = await personaApi.agentChat(text, history);
       if (res.partner_prompt) setPartnerPrompt(res.partner_prompt);
+      const people = (res.people || []).map(normalizePersonaMatch);
       setMessages((prev) => [
         ...prev,
         {
@@ -150,8 +161,8 @@ export default function AgentMatchmakerScreen({
           role: 'assistant',
           text: res.reply || 'จดสเปคให้แล้วแก อยากเพิ่มอะไรอีกไหม หรือให้หาเลย?',
           createdAt: timeNow(),
-          readyToSearch: res.ready_to_search === true,
           promptUpdated: res.prompt_updated === true,
+          people: people.length > 0 ? people.slice(0, 4) : undefined,
         },
       ]);
     } catch {
@@ -167,6 +178,26 @@ export default function AgentMatchmakerScreen({
     } finally {
       setSending(false);
       scrollToBottom();
+    }
+  };
+
+  const handleNotice = async (person: NormalizedMatch) => {
+    if (sendingNotice || noticedById[person.user_id]) return;
+    setSendingNotice(true);
+    try {
+      const response = await api<Interest>('/v1/interests', 'POST', {
+        recipient_id: person.user_id,
+        note: `AI Match (${percentage(person.score)})`,
+      });
+      recordInterest(response);
+      setNoticedById((prev) => ({ ...prev, [person.user_id]: true }));
+      setDetailPerson(null);
+      setShowCupid(true);
+    } catch {
+      setNoticedById((prev) => ({ ...prev, [person.user_id]: true }));
+      setDetailPerson(null);
+    } finally {
+      setSendingNotice(false);
     }
   };
 
@@ -256,17 +287,31 @@ export default function AgentMatchmakerScreen({
                     </View>
                   )}
 
-                  {msg.readyToSearch && (
-                    <Pressable
-                      testID="open-match-results"
-                      accessibilityRole="button"
-                      accessibilityLabel="ดูคนที่คัดมาให้"
-                      onPress={() => onOpenResults(msg.promptUpdated !== true)}
-                      style={[styles.resultsCta, brutalShadowSm]}
-                    >
-                      <Text style={styles.resultsCtaText}>ดู 5 คนที่คัดมาให้</Text>
-                      <Text style={styles.resultsCtaArrow}>→</Text>
-                    </Pressable>
+                  {!!msg.people?.length && (
+                    <View style={[styles.peopleGrid, { width: gridWidth }]}>
+                      {msg.people.map((person) => (
+                        <Pressable
+                          key={person.user_id}
+                          testID={`chat-person-${person.user_id}`}
+                          accessibilityRole="button"
+                          accessibilityLabel={`ดูรายละเอียด ${person.display_name}`}
+                          onPress={() => setDetailPerson(person)}
+                          style={[styles.peopleCell, { width: cellSize, height: cellSize }]}
+                        >
+                          <Image
+                            source={{ uri: photoCardUrl(person.photos?.[0]) || FALLBACK_PHOTO }}
+                            style={styles.peopleCellImage}
+                            resizeMode="cover"
+                          />
+                          <View style={styles.peopleCellOverlay}>
+                            <Text style={styles.peopleCellName} numberOfLines={1}>
+                              {person.display_name}
+                            </Text>
+                            <Text style={styles.peopleCellFit}>{percentage(person.score)}</Text>
+                          </View>
+                        </Pressable>
+                      ))}
+                    </View>
                   )}
                 </View>
               </View>
@@ -336,6 +381,15 @@ export default function AgentMatchmakerScreen({
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      {showCupid && <CupidArrowAnimation onComplete={() => setShowCupid(false)} />}
+      <MatchDetailModal
+        match={detailPerson}
+        noticed={!!detailPerson && !!noticedById[detailPerson.user_id]}
+        sendingNotice={sendingNotice}
+        onClose={() => setDetailPerson(null)}
+        onNotice={handleNotice}
+      />
     </SafeAreaView>
   );
 }
@@ -557,26 +611,50 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.coralText,
   },
-  resultsCta: {
-    marginTop: 10,
+  peopleGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 8,
+  },
+  peopleCell: {
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceSubtle,
+  },
+  peopleCellImage: {
+    width: '100%',
+    height: '100%',
+  },
+  peopleCellOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingTop: 16,
+    paddingBottom: 6,
+    backgroundColor: 'rgba(25,23,21,0.55)',
+  },
+  peopleCellName: {
+    color: colors.white,
+    fontSize: 11,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  peopleCellFit: {
+    color: colors.white,
+    fontSize: 10,
+    fontWeight: '700',
     backgroundColor: colors.coral,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    borderRadius: 16,
-  },
-  resultsCtaText: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  resultsCtaArrow: {
-    color: colors.white,
-    fontSize: 16,
-    fontWeight: '700',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+    overflow: 'hidden',
   },
   quickPromptSection: {
     backgroundColor: colors.surface,

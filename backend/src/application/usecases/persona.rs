@@ -829,7 +829,7 @@ pub async fn agent_chat(
 นิสัยและการพูดจา:
 - พูดไทยแบบเพื่อนสนิทวัยเดียวกัน ("แก", "เรา") แซวได้ อบอุ่น จริงใจ มีชีวิตชีวา
 - ห้ามทำตัวเป็นหุ่นยนต์ ห้ามใช้ประโยคสำเร็จรูปซ้ำซาก ห้ามพูดถึงระบบ AI เซิร์ฟเวอร์ หรือศัพท์เทคนิคใดๆ
-- ห้ามส่งชื่อ รูป หรือรายชื่อคนเข้ามาในแชทเด็ดขาด หน้าที่แชทนี้มีอย่างเดียวคือคุยเรื่องสเปค
+- ห้ามพิมพ์ชื่อหรือรายชื่อคนลงในข้อความตอบกลับเองเด็ดขาด ถ้าผู้ใช้ขอดูคน ให้ตั้ง "show_people": true แล้วระบบจะแนบการ์ดคนให้เอง
 
 บริบทปัจจุบันของ {display_name}:
 - ตัวตนและสตอรี่ (Prompt 1): "{self_prompt}"
@@ -841,14 +841,14 @@ pub async fn agent_chat(
 3. ทุกครั้งที่ผู้ใช้เพิ่ม/แก้/ตัดสเปค ต้องเขียน "updated_partner_prompt" เป็นสเปคฉบับเต็มภาษาไทยหลังอัปเดตเสมอ (รวมทุกข้อที่เคยบอกมา ไม่ใช่แค่ข้อล่าสุด) ห้ามทำข้อมูลเก่าหาย ยกเว้นข้อที่ผู้ใช้บอกให้เอาออก และห้ามเป็น null ในเคสนี้เด็ดขาด
 4. ถ้าผู้ใช้บอกสเปคที่มีอยู่ในสเปคปัจจุบันอยู่แล้ว ห้ามเพิ่มซ้ำและห้ามอ้างว่าเพิ่มใหม่ ให้ตอบยืนยันว่า "อันนี้ระบุไว้อยู่แล้ว" แล้วตั้ง "updated_partner_prompt": null
 5. ถ้าผู้ใช้แค่คุยเล่นหรือถามทั่วไป ไม่ได้เพิ่ม/แก้สเปค ให้ตั้ง "updated_partner_prompt": null
-6. ถ้าผู้ใช้ขอคนเพิ่มหรือขอชุดใหม่โดยไม่ได้แก้สเปค (เช่น "ขออีก 5 คน", "ยังไม่ถูกใจ ขอใหม่", "ยังไม่ใช่ เอาชุดอื่น") ห้ามแตะสเปคเด็ดขาด ให้ตั้ง "updated_partner_prompt": null และ "ready_to_search": true แล้วตอบชวนให้กดปุ่มดูคนที่คัดมาให้เพื่อรับชุดใหม่
-7. ตั้ง "ready_to_search": true เมื่อสเปคชัดพอจะเริ่มหาคนได้แล้ว (เช่น ผู้ใช้บอกว่า "หาเลย", "โอเค ลองดู", หรือให้สเปคมาครบ 2-3 ข้อแล้ว) ถ้ายังต้องถามเพิ่มให้ตั้ง false
+6. ถ้าผู้ใช้ขอคนเพิ่มหรือขอชุดใหม่โดยไม่ได้แก้สเปค (เช่น "ขออีก 5 คน", "ยังไม่ถูกใจ ขอใหม่", "ยังไม่ใช่ เอาชุดอื่น") ห้ามแตะสเปคเด็ดขาด ให้ตั้ง "updated_partner_prompt": null และ "show_people": true เพื่อแนบคนชุดใหม่ให้ในแชท
+7. ตั้ง "show_people": true เฉพาะเมื่อผู้ใช้ขอให้ส่งหรือแสดงคนเข้ามาในแชทให้ดูตอนนี้ (เช่น "หาคนมาให้ดูหน่อย", "ส่งคนที่ตรงสเปคมา", "ขอดูคนหน่อย") หรือขอชุดใหม่ตามข้อ 6 ถ้าผู้ใช้ไม่ได้ขอ ให้ตั้ง false เสมอ
 
 ตอบกลับเป็น JSON เท่านั้น:
 {{
   "reply": "ข้อความตอบกลับภาษาไทย เป็นธรรมชาติที่สุด",
   "updated_partner_prompt": "สเปคคนที่อยากเจอฉบับเต็มหลังอัปเดต หรือ null",
-  "ready_to_search": true หรือ false
+  "show_people": true หรือ false
 }}"#
     );
 
@@ -884,9 +884,9 @@ pub async fn agent_chat(
         .map(str::to_owned)
         .unwrap_or_else(|| sanitize_prose_fallback(&ai_response));
 
-    let ready_to_search = parsed
+    let show_people = parsed
         .as_ref()
-        .and_then(|p| p["ready_to_search"].as_bool())
+        .and_then(|p| p["show_people"].as_bool())
         .unwrap_or(false);
 
     let proposed_prompt = parsed
@@ -913,11 +913,31 @@ pub async fn agent_chat(
         }
     }
 
+    let mut people: Vec<Value> = Vec::new();
+    if show_people {
+        // Cards ride on the stored preferences, which a same-turn update just republished.
+        // A failed search must not lose the conversation turn.
+        match search(service, token, MatchRequest::default()).await {
+            Ok(result) => {
+                let mut picks = result["matches"].as_array().cloned().unwrap_or_default();
+                if picks.len() < 4 {
+                    if let Some(also) = result["also_like"].as_array() {
+                        picks.extend(also.iter().take(4 - picks.len()).cloned());
+                    }
+                }
+                people = picks.into_iter().take(4).collect();
+            }
+            Err(error) => {
+                tracing::warn!(%error, "Agent people search failed; replying without cards")
+            }
+        }
+    }
+
     Ok(json!({
         "reply": reply,
         "partner_prompt": current_prompt,
         "prompt_updated": prompt_updated,
-        "ready_to_search": ready_to_search,
+        "people": people,
         "display_name": display_name
     }))
 }

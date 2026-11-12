@@ -256,11 +256,12 @@ test('Suite 7 & 8: Codebase Contract (Dynamic Discovered Attributes & Conversati
 
   assert.ok(/DiscoveredAttributesSection/.test(personaScreenCode));
   assert.ok(/groupAttributesByDimension/.test(personaScreenCode));
-  // The agent chat only carries preferences: no candidate cards, no deferred search call.
+  // The agent chat carries preferences plus an optional 2x2 people grid; search lives in the center nav button.
   assert.ok(/personaApi\.agentChat/.test(agentChatCode));
   assert.ok(!/agentSearch/.test(agentChatCode));
-  assert.ok(!/NormalizedMatch/.test(agentChatCode));
-  assert.ok(/ready_to_search/.test(agentChatCode));
+  assert.ok(/normalizePersonaMatch/.test(agentChatCode));
+  assert.ok(!/ready_to_search/.test(agentChatCode));
+  assert.ok(!/open-match-results/.test(agentChatCode));
   // Results page stacks batches and excludes everyone already shown.
   assert.ok(/personaApi\.matches/.test(matchResultsCode));
   assert.ok(/exclude/.test(personaLibCode));

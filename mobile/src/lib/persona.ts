@@ -280,7 +280,7 @@ export interface AgentChatResponse {
   reply: string;
   partner_prompt: string;
   prompt_updated?: boolean;
-  ready_to_search?: boolean;
+  people?: PersonaMatch[];
   display_name: string;
 }
 

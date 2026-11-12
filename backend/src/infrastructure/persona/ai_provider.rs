@@ -727,7 +727,7 @@ impl PersonaAI for ProviderPersonaAI {
             return Ok(json!({
                 "reply": format!("โอเคแก จดสเปค '{}' ให้แล้ว อยากเพิ่มเรื่องเพลง การแต่งตัว หรืองานอดิเรกอีกไหม หรือให้หาเลย?", preference),
                 "updated_partner_prompt": updated,
-                "ready_to_search": updated.is_string()
+                "show_people": false
             })
             .to_string());
         }

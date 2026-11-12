@@ -48,7 +48,6 @@ const INTRO_SEEN_KEY = 'hastag_intro_seen_v1';
 const MOBILE_NAV_ITEMS: Array<{ key: PageKey; icon: string }> = [
   { key: 'Discover', icon: '♥' },
   { key: 'Chat', icon: '✉' },
-  { key: 'Results', icon: '★' },
   { key: 'Connections', icon: '✦' },
   { key: 'Profile', icon: '' },
 ];
@@ -239,7 +238,8 @@ export default function App() {
     return <IntroScreen onComplete={completeIntro} />;
   }
 
-  // The agent chat, the match list and (on phones) the messenger own the whole screen, like a messaging app.
+  // The agent chat, the match list and (on phones) the messenger own the whole screen
+  // above the tab bar; the bar with the center Search button stays reachable everywhere.
   const isFullscreenPage =
     !!userId && (page === 'Discover' || page === 'Results' || (page === 'Chat' && isMobile));
 
@@ -280,23 +280,19 @@ export default function App() {
       )}
 
       {userId && page === 'Chat' ? (
-        <View style={[s.chatPage, isMobile && s.fullscreenPage]}>
+        <View style={[s.chatPage, isMobile && s.fullscreenPage, isDesktop && s.chatPageDesktop]}>
           <ChatScreen onBack={() => setPage('Discover')} />
         </View>
       ) : userId && page === 'Discover' ? (
-        <View style={[s.chatPage, s.fullscreenPage, isMobile && s.chatPageMobile]}>
+        <View style={[s.chatPage, s.fullscreenPage, isMobile && s.chatPageMobile, isDesktop && s.chatPageDesktop]}>
           <AgentMatchmakerScreen
             onBack={() => setPage('Profile')}
-            onOpenResults={(freshBatch) => {
-              setResultsRequest({ id: Date.now(), fresh: freshBatch });
-              setPage('Results');
-            }}
             initialMessages={agentMessages}
             onMessagesChange={setAgentMessages}
           />
         </View>
       ) : userId && page === 'Results' ? (
-        <View style={[s.chatPage, s.fullscreenPage, isMobile && s.chatPageMobile]}>
+        <View style={[s.chatPage, s.fullscreenPage, isMobile && s.chatPageMobile, isDesktop && s.chatPageDesktop]}>
           <MatchResultsScreen
             batches={matchBatches}
             onBatchesChange={setMatchBatches}
@@ -498,8 +494,16 @@ export default function App() {
         </ScrollView>
       )}
 
-      {!!userId && !isFullscreenPage && (
-        <SignedInNav page={page} displayName={displayName} onChangePage={setPage} />
+      {!!userId && (
+        <SignedInNav
+          page={page}
+          displayName={displayName}
+          onChangePage={setPage}
+          onSearch={() => {
+            setResultsRequest({ id: Date.now(), fresh: true });
+            setPage('Results');
+          }}
+        />
       )}
     </SafeAreaView>
   );
@@ -536,14 +540,86 @@ function SignedInNav({
   page,
   displayName,
   onChangePage,
+  onSearch,
 }: {
   page: PageKey;
   displayName: string;
   onChangePage: (page: PageKey) => void;
+  onSearch: () => void;
 }) {
   const { isDesktop } = useBreakpoint();
   const { pendingIncoming, unreadMessageCount } = useRealtime();
   const navItems = isDesktop ? DESKTOP_NAV_ITEMS : MOBILE_NAV_ITEMS;
+
+  const renderTab = (p: PageKey, icon: string) => {
+    const active = page === p;
+    if (p === 'Discover') {
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={p}
+          accessibilityState={{ selected: active }}
+          testID="tab-discover"
+          onPress={() => onChangePage(p)}
+          style={[s.heartTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
+        >
+          <View style={[s.heartTabCircle, active && s.heartTabCircleActive]}>
+            <Text style={s.heartTabIcon}>♥</Text>
+          </View>
+          {isDesktop && <Text style={[s.sideNavText, active && s.sideNavTextActive]}>Discover</Text>}
+        </Pressable>
+      );
+    }
+    if (p === 'Profile') {
+      const abbr = initials(displayName);
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={p}
+          accessibilityState={{ selected: active }}
+          testID="tab-profile"
+          onPress={() => onChangePage(p)}
+          style={[s.heartTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
+        >
+          <View style={[s.avatarTabCircle, active && s.avatarTabCircleActive]}>
+            <Text style={s.avatarTabText}>{abbr}</Text>
+          </View>
+          {isDesktop && <Text style={[s.sideNavText, active && s.sideNavTextActive]}>Profile</Text>}
+        </Pressable>
+      );
+    }
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={p}
+        accessibilityState={{ selected: active }}
+        testID={`tab-${p.toLowerCase()}`}
+        onPress={() => onChangePage(p)}
+        style={[s.iconTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
+      >
+        <View style={[s.iconTabBox, active && s.iconTabBoxActive]}>
+          <Text style={[s.iconTabGlyph, active && s.iconTabGlyphActive]}>
+            {icon}
+          </Text>
+          {p === 'Connections' && pendingIncoming > 0 && (
+            <View style={s.tabCountBadge}>
+              <Text style={s.tabCountText}>
+                {pendingIncoming > 9 ? '9+' : pendingIncoming}
+              </Text>
+            </View>
+          )}
+          {p === 'Chat' && unreadMessageCount > 0 && (
+            <View style={s.tabCountBadge}>
+              <Text style={s.tabCountText}>
+                {unreadMessageCount > 9 ? '9+' : unreadMessageCount}
+              </Text>
+            </View>
+          )}
+        </View>
+        {isDesktop && <Text style={[s.sideNavText, active && s.sideNavTextActive]}>{p}</Text>}
+      </Pressable>
+    );
+  };
 
   return (
     <View style={[s.bottomBarWrap, isDesktop && s.sideBarWrap]}>
@@ -554,78 +630,25 @@ function SignedInNav({
         </View>
       )}
       <View style={[s.bottomBar, isDesktop && s.sideBar]}>
-        {navItems.map(({ key: p, icon }) => {
-          const active = page === p;
-          if (p === 'Discover') {
-            return (
+        {navItems.map(({ key: p, icon }, idx) => (
+          <React.Fragment key={p}>
+            {!isDesktop && idx === 2 && (
               <Pressable
-                key={p}
                 accessibilityRole="button"
-                accessibilityLabel={p}
-                accessibilityState={{ selected: active }}
-                testID="tab-discover"
-                onPress={() => onChangePage(p)}
-                style={[s.heartTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
+                accessibilityLabel="Search"
+                accessibilityState={{ selected: page === 'Results' }}
+                testID="tab-search"
+                onPress={onSearch}
+                style={s.searchTabWrap}
               >
-                <View style={[s.heartTabCircle, active && s.heartTabCircleActive]}>
-                  <Text style={s.heartTabIcon}>♥</Text>
+                <View style={[s.searchTabBox, page === 'Results' && s.searchTabBoxActive]}>
+                  <Text style={s.searchTabGlyph}>🔍</Text>
                 </View>
-                {isDesktop && <Text style={[s.sideNavText, active && s.sideNavTextActive]}>Discover</Text>}
               </Pressable>
-            );
-          }
-          if (p === 'Profile') {
-            const abbr = initials(displayName);
-            return (
-              <Pressable
-                key={p}
-                accessibilityRole="button"
-                accessibilityLabel={p}
-                accessibilityState={{ selected: active }}
-                testID="tab-profile"
-                onPress={() => onChangePage(p)}
-                style={[s.heartTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
-              >
-                <View style={[s.avatarTabCircle, active && s.avatarTabCircleActive]}>
-                  <Text style={s.avatarTabText}>{abbr}</Text>
-                </View>
-                {isDesktop && <Text style={[s.sideNavText, active && s.sideNavTextActive]}>Profile</Text>}
-              </Pressable>
-            );
-          }
-          return (
-            <Pressable
-              key={p}
-              accessibilityRole="button"
-              accessibilityLabel={p}
-              accessibilityState={{ selected: active }}
-              testID={`tab-${p.toLowerCase()}`}
-              onPress={() => onChangePage(p)}
-              style={[s.iconTabWrap, isDesktop && s.sideNavItem, active && isDesktop && s.sideNavItemActive]}
-            >
-              <View style={[s.iconTabBox, active && s.iconTabBoxActive]}>
-                <Text style={[s.iconTabGlyph, active && s.iconTabGlyphActive]}>
-                  {icon}
-                </Text>
-                {p === 'Connections' && pendingIncoming > 0 && (
-                  <View style={s.tabCountBadge}>
-                    <Text style={s.tabCountText}>
-                      {pendingIncoming > 9 ? '9+' : pendingIncoming}
-                    </Text>
-                  </View>
-                )}
-                {p === 'Chat' && unreadMessageCount > 0 && (
-                  <View style={s.tabCountBadge}>
-                    <Text style={s.tabCountText}>
-                      {unreadMessageCount > 9 ? '9+' : unreadMessageCount}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              {isDesktop && <Text style={[s.sideNavText, active && s.sideNavTextActive]}>{p}</Text>}
-            </Pressable>
-          );
-        })}
+            )}
+            {renderTab(p, icon)}
+          </React.Fragment>
+        ))}
       </View>
     </View>
   );
@@ -875,6 +898,10 @@ const s = StyleSheet.create({
     paddingHorizontal: 8,
     paddingTop: 8,
   },
+  chatPageDesktop: {
+    paddingLeft: 221,
+    paddingRight: 16,
+  },
   signedHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -966,6 +993,26 @@ const s = StyleSheet.create({
   sideNavTextActive: { color: colors.ink },
   heartTabWrap: {
     padding: 4,
+  },
+  searchTabWrap: {
+    padding: 4,
+  },
+  searchTabBox: {
+    width: 54,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.coral,
+    borderWidth: 2,
+    borderColor: colors.coralDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchTabBoxActive: {
+    backgroundColor: colors.coralDark,
+  },
+  searchTabGlyph: {
+    fontSize: 16,
+    lineHeight: 20,
   },
   heartTabCircle: {
     width: 40,
