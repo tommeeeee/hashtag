@@ -273,7 +273,7 @@ export default function ProfileScreen({
             style={s.editBtn}
             onPress={() => setIsEditModalOpen(true)}
           >
-            <Text style={s.editBtnText}>✎ แก้ไขโปรไฟล์ / เปลี่ยนรูป</Text>
+            <Text style={s.editBtnText} numberOfLines={1}>✎ แก้ไขโปรไฟล์</Text>
           </Pressable>
           <Pressable
             testID="go-discover-btn"
@@ -282,7 +282,7 @@ export default function ProfileScreen({
             style={s.discoverBtn}
             onPress={onOpenDiscover}
           >
-            <Text style={s.discoverBtnText}>♥ ค้นหาคู่แมตช์</Text>
+            <Text style={s.discoverBtnText} numberOfLines={1}>♥ ค้นหาคู่แมตช์</Text>
           </Pressable>
         </View>
       </View>
@@ -299,7 +299,7 @@ export default function ProfileScreen({
               onPress={() => setTab(item.key)}
               style={[s.tab, active && s.tabActive]}
             >
-              <Text style={[s.tabText, active && s.tabTextActive]}>{item.label}</Text>
+              <Text style={[s.tabText, active && s.tabTextActive]} numberOfLines={1}>{item.label}</Text>
             </Pressable>
           );
         })}
@@ -446,13 +446,13 @@ export default function ProfileScreen({
 const s = StyleSheet.create({
   tabBar: {
     flexDirection: 'row',
-    gap: 8,
-    marginVertical: 16,
+    gap: 6,
+    marginVertical: 12,
   },
   tab: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: 999,
+    paddingVertical: 7,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -463,7 +463,7 @@ const s = StyleSheet.create({
     borderColor: colors.primary,
   },
   tabText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
     color: colors.inkSecondary,
   },
@@ -625,34 +625,36 @@ const s = StyleSheet.create({
   },
   actionsRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
+    gap: 8,
+    marginTop: 14,
   },
   editBtn: {
     flex: 1,
     backgroundColor: colors.surfaceSubtle,
-    borderRadius: 20,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.lineStrong,
-    paddingVertical: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   editBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
     color: colors.ink,
   },
   discoverBtn: {
     flex: 1,
     backgroundColor: colors.primary,
-    borderRadius: 20,
-    paddingVertical: 10,
+    borderRadius: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   discoverBtnText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
     color: colors.white,
   },
@@ -765,8 +767,8 @@ const s = StyleSheet.create({
   },
   interpretBtn: {
     backgroundColor: colors.primary,
-    paddingVertical: 12,
-    borderRadius: 20,
+    paddingVertical: 10,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -822,15 +824,15 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 16,
+    paddingVertical: 12,
   },
   logoutRowText: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '600',
     color: colors.coralText,
   },
   logoutRowArrow: {
-    fontSize: 16,
+    fontSize: 15,
     color: colors.coralText,
   },
 });
