@@ -97,8 +97,10 @@ pub struct SkinSegmentation {
 }
 
 /// Maps mean skin luminance to a tone bucket.
+/// fair boundary calibrated on the Thai-200 skin-luma distribution (fair-Thai ≈153,
+/// tan-Thai ≈133); 165 was above nearly every subject so nothing ever read as fair.
 fn tone_from_luma(mean: f32) -> String {
-    if mean >= 165.0 {
+    if mean >= 145.0 {
         "fair"
     } else if mean >= 110.0 {
         "warm_tan"
@@ -713,7 +715,8 @@ mod tests {
     #[test]
     fn test_tone_from_luma_buckets() {
         assert_eq!(tone_from_luma(206.0), "fair");
-        assert_eq!(tone_from_luma(165.0), "fair"); // fair lower boundary
+        assert_eq!(tone_from_luma(145.0), "fair"); // fair lower boundary (calibrated)
+        assert_eq!(tone_from_luma(144.0), "warm_tan");
         assert_eq!(tone_from_luma(120.0), "warm_tan");
         assert_eq!(tone_from_luma(110.0), "warm_tan"); // warm_tan lower boundary
         assert_eq!(tone_from_luma(109.0), "deep_tan");
