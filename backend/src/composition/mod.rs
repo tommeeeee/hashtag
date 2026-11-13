@@ -155,8 +155,8 @@ pub fn app_with_components(
     app_with_all_components(store, Some(otp), event_bus, fanout)
 }
 
-/// Loads FairFace eagerly so the first upload does not pay the model-parse cost, and logs
-/// whether real inference is available in this deployment.
+/// Loads FairFace + the skin segmenter eagerly so the first upload does not pay the
+/// model-parse cost, and logs whether real inference is available in this deployment.
 fn warm_visual_model() {
     tokio::task::spawn_blocking(|| {
         if crate::domain::visual_profile::onnx_model_available() {
@@ -164,6 +164,15 @@ fn warm_visual_model() {
         } else {
             tracing::warn!(
                 "FairFace ONNX missing; photo classification degrades to the deterministic heuristic"
+            );
+        }
+        if crate::domain::visual_profile::segment_model_available() {
+            tracing::info!(
+                "Skin segmenter ONNX loaded; skin tone measured from ML skin pixels (clothes excluded)"
+            );
+        } else {
+            tracing::warn!(
+                "Skin segmenter ONNX missing; skin tone will not be pixel-measured"
             );
         }
     });

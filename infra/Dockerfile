@@ -22,7 +22,7 @@ RUN apt-get update && \
 WORKDIR /app
 
 COPY --from=builder /usr/local/bin/hastag-api /usr/local/bin/hastag-api
-# FairFace ONNX weights: without these the container silently degrades to the heuristic.
+# ONNX weights (FairFace race classifier + skin segmenter); without them photo analysis degrades.
 COPY --from=builder /build/backend/assets /app/assets
 
 USER hastag:hastag
