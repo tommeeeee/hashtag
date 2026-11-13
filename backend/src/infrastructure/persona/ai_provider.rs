@@ -4,7 +4,7 @@ use crate::{
     application::{ports::QueryCachePort, services::persona::PersonaAI},
     domain::{
         error::AppError,
-        persona::{source_has, validate_persona, AnalysisProvenance, Persona},
+        persona::{source_has, validate_persona, validate_persona_with_matcher, AnalysisProvenance, Persona},
     },
 };
 use async_trait::async_trait;
@@ -800,7 +800,10 @@ impl PersonaAI for ProviderPersonaAI {
                 .unwrap_or("-"),
             "Persona extraction completed"
         );
-        if let Err(e) = validate_persona(&mut persona, self_prompt, partner_prompt) {
+        let matcher = self.grounding_matcher(&persona).await;
+        if let Err(e) =
+            validate_persona_with_matcher(&mut persona, self_prompt, partner_prompt, matcher.as_ref())
+        {
             tracing::warn!(error = %e, "Initial extracted persona validation failed; sanitizing evidence and attributes");
             persona.partner_preferences.criteria.retain_mut(|c| {
                 if !source_has(partner_prompt, &c.evidence) {
@@ -835,7 +838,12 @@ impl PersonaAI for ProviderPersonaAI {
                     a.confidence = a.confidence.clamp(0.1, 1.0);
                     true
                 });
-            if let Err(e2) = validate_persona(&mut persona, self_prompt, partner_prompt) {
+            if let Err(e2) = validate_persona_with_matcher(
+                &mut persona,
+                self_prompt,
+                partner_prompt,
+                matcher.as_ref(),
+            ) {
                 tracing::warn!(error = %e2, "Sanitized persona still failed validation; retaining only strictly valid items");
                 persona
                     .partner_preferences
@@ -845,7 +853,12 @@ impl PersonaAI for ProviderPersonaAI {
                     .partner_preferences
                     .discovered_attributes
                     .retain(|a| a.evidence.is_empty() || source_has(partner_prompt, &a.evidence));
-                let _ = validate_persona(&mut persona, self_prompt, partner_prompt);
+                let _ = validate_persona_with_matcher(
+                    &mut persona,
+                    self_prompt,
+                    partner_prompt,
+                    matcher.as_ref(),
+                );
             }
         }
         if let Ok(mut guard) = self.extract_cache.write() {

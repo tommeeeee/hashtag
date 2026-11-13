@@ -152,12 +152,16 @@ fn validation_enforces_source_ownership_and_replaces_graph_paths() {
 }
 #[test]
 fn negation_is_not_positive_affinity() {
+    let mut vectors = std::collections::HashMap::new();
+    vectors.insert(text_key("cat"), vec![1.0, 0.0]);
+    vectors.insert(text_key("ไม่ชอบแมว"), vec![0.98, 0.02]);
+    let matcher = HybridMatcher::new(vectors, 1.0);
     let mut a = person("cat", "dog");
     a.self_profile.age = None;
     a.self_profile.traits[0].evidence = "ไม่ชอบแมว".into();
-    assert!(validate_persona(&mut a, "ฉันไม่ชอบแมว", "dog").is_err());
+    assert!(validate_persona_with_matcher(&mut a, "ฉันไม่ชอบแมว", "dog", &matcher).is_err());
     a.self_profile.traits[0].value = "avoid:cat".into();
-    validate_persona(&mut a, "ฉันไม่ชอบแมว", "dog").unwrap();
+    validate_persona_with_matcher(&mut a, "ฉันไม่ชอบแมว", "dog", &matcher).unwrap();
     assert_eq!(
         score_pair(&a, &person("dog", "cat"))
             .unwrap()
@@ -195,6 +199,34 @@ fn values_cannot_be_invented_from_unrelated_evidence() {
     assert!(!source_has("female", "male"));
     assert!(!scalar_supported("gender", "male", "I am female"));
     assert!(!source_has("cathedral", "cat"));
+}
+#[test]
+fn cross_language_trait_grounding_uses_semantics_not_aliases() {
+    use std::collections::HashMap;
+    let mut p = Persona::default();
+    p.self_profile.age = None;
+    p.self_profile.traits = vec![EvidenceTrait {
+        attribute: "hobby".into(),
+        value: "baking".into(),
+        evidence: "ชอบทำขนม".into(),
+        confidence: 0.9,
+        ontology_path: vec![],
+        ..Default::default()
+    }];
+    let self_prompt = "ฉันชอบทำขนมมาก";
+    // Lexical alone cannot ground an English canonical value against Thai evidence,
+    // and there is no longer a hardcoded alias table to bridge it.
+    assert!(validate_persona(&mut p, self_prompt, "").is_err());
+    // A dense multilingual matcher grounds the genuine translation pair.
+    let mut vectors = HashMap::new();
+    vectors.insert(text_key("baking"), vec![1.0, 0.0, 0.0]);
+    vectors.insert(text_key("ชอบทำขนม"), vec![0.98, 0.02, 0.0]);
+    vectors.insert(text_key("skydiving"), vec![0.0, 1.0, 0.0]);
+    let matcher = HybridMatcher::new(vectors, 1.0);
+    validate_persona_with_matcher(&mut p, self_prompt, "", &matcher).unwrap();
+    // A fabricated value unrelated to the quoted evidence is still rejected.
+    p.self_profile.traits[0].value = "skydiving".into();
+    assert!(validate_persona_with_matcher(&mut p, self_prompt, "", &matcher).is_err());
 }
 #[test]
 fn eligibility_alone_does_not_create_compatibility() {
@@ -514,7 +546,16 @@ fn test_strict_preference_ownership_isolation() {
         },
         ..Default::default()
     };
-    assert!(validate_persona(&mut p, self_text, partner_text).is_ok());
+    // Cross-language value/evidence pairs are grounded by the dense matcher, not aliases.
+    let mut vectors = std::collections::HashMap::new();
+    vectors.insert(text_key("reading"), vec![1.0, 0.0, 0.0, 0.0]);
+    vectors.insert(text_key("อ่านหนังสือ"), vec![0.98, 0.02, 0.0, 0.0]);
+    vectors.insert(text_key("pets"), vec![0.0, 1.0, 0.0, 0.0]);
+    vectors.insert(text_key("รักสัตว์"), vec![0.0, 0.98, 0.02, 0.0]);
+    vectors.insert(text_key("exercise"), vec![0.0, 0.0, 1.0, 0.0]);
+    vectors.insert(text_key("ออกกำลังกาย"), vec![0.0, 0.0, 0.98, 0.02]);
+    let matcher = HybridMatcher::new(vectors, 1.0);
+    assert!(validate_persona_with_matcher(&mut p, self_text, partner_text, &matcher).is_ok());
 
     // Case 2: Self profile has evidence appearing ONLY in partner narrative
     let mut p_leak_partner_to_self = p.clone();
@@ -529,7 +570,7 @@ fn test_strict_preference_ownership_isolation() {
             ontology_path: vec![],
             ..Default::default()
         });
-    let err = validate_persona(&mut p_leak_partner_to_self, self_text, partner_text).unwrap_err();
+    let err = validate_persona_with_matcher(&mut p_leak_partner_to_self, self_text, partner_text, &matcher).unwrap_err();
     assert!(
         err.contains(
             "Preference ownership violation: partner narrative evidence found in self profile"
@@ -551,7 +592,7 @@ fn test_strict_preference_ownership_isolation() {
             evidence: "อ่านหนังสือ".into(), // Only in self_text!
             ..Default::default()
         });
-    let err = validate_persona(&mut p_leak_self_to_partner, self_text, partner_text).unwrap_err();
+    let err = validate_persona_with_matcher(&mut p_leak_self_to_partner, self_text, partner_text, &matcher).unwrap_err();
     assert!(
         err.contains(
             "Preference ownership violation: self narrative evidence found in partner preferences"

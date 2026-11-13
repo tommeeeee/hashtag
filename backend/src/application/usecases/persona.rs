@@ -5,9 +5,9 @@ use crate::{
         error::{AppError, ErrorKind},
         match_history::MatchImpression,
         persona::{
-            apply_identity_policy, score_pair_with_matcher, text_key, validate_persona,
-            HybridMatcher, LexicalMatcher, PairExclusion, Persona, ProfileIdentity, SelfProfile,
-            SemanticMatcher,
+            apply_identity_policy, score_pair_with_matcher, text_key,
+            validate_persona_with_matcher, HybridMatcher, LexicalMatcher, PairExclusion, Persona,
+            ProfileIdentity, SelfProfile, SemanticMatcher,
         },
     },
 };
@@ -97,8 +97,14 @@ pub async fn extract(
             persona.self_profile.age = identity.age;
         }
     }
-    validate_persona(&mut persona, &input.self_prompt, &input.partner_prompt)
-        .map_err(|e| invalid(&e))?;
+    let matcher = service.ai.grounding_matcher(&persona).await;
+    validate_persona_with_matcher(
+        &mut persona,
+        &input.self_prompt,
+        &input.partner_prompt,
+        matcher.as_ref(),
+    )
+    .map_err(|e| invalid(&e))?;
     if persona.self_profile.age.is_some_and(|age| age < 18) {
         return Err(invalid("Members must be at least 18 years old"));
     }
@@ -233,7 +239,10 @@ pub async fn search(
         let extracted = service.ai.extract(self_prompt, prompt).await?;
         // Searches may change desires, never the user's published identity or embeddings.
         viewer.partner_preferences = extracted.partner_preferences;
-        if let Err(e) = validate_persona(&mut viewer, self_prompt, prompt) {
+        let matcher = service.ai.grounding_matcher(&viewer).await;
+        if let Err(e) =
+            validate_persona_with_matcher(&mut viewer, self_prompt, prompt, matcher.as_ref())
+        {
             tracing::warn!(error = %e, "Search prompt persona validation warning; relaxing criteria to prompt evidence");
             for c in &mut viewer.partner_preferences.criteria {
                 if !c.evidence.is_empty() {
@@ -241,7 +250,7 @@ pub async fn search(
                 }
                 c.weight = 1.0;
             }
-            let _ = validate_persona(&mut viewer, self_prompt, prompt);
+            let _ = validate_persona_with_matcher(&mut viewer, self_prompt, prompt, matcher.as_ref());
         }
         interpreted_preferences = serde_json::to_value(&viewer.partner_preferences)
             .map_err(|_| internal("Invalid search preferences"))?;
@@ -840,7 +849,10 @@ async fn publish_partner_prompt(
         .map_err(|_| internal("Invalid stored persona"))?;
     let extracted = service.ai.extract(self_prompt, partner_prompt).await?;
     persona.partner_preferences = extracted.partner_preferences;
-    if let Err(e) = validate_persona(&mut persona, self_prompt, partner_prompt) {
+    let matcher = service.ai.grounding_matcher(&persona).await;
+    if let Err(e) =
+        validate_persona_with_matcher(&mut persona, self_prompt, partner_prompt, matcher.as_ref())
+    {
         tracing::warn!(error = %e, "Agent preference update validation warning; relaxing criteria to prompt evidence");
         for c in &mut persona.partner_preferences.criteria {
             if !c.evidence.is_empty() {
@@ -848,7 +860,8 @@ async fn publish_partner_prompt(
             }
             c.weight = 1.0;
         }
-        let _ = validate_persona(&mut persona, self_prompt, partner_prompt);
+        let _ =
+            validate_persona_with_matcher(&mut persona, self_prompt, partner_prompt, matcher.as_ref());
     }
     let texts = embedding_texts(&persona)?;
     let vectors = service.ai.embeddings(&texts).await?;

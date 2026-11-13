@@ -229,7 +229,12 @@ pub fn source_has(source: &str, fragment: &str) -> bool {
         left_ok && right_ok
     })
 }
-pub(super) fn value_supported(attribute: &str, value: &str, evidence: &str) -> bool {
+pub(super) fn value_supported(
+    attribute: &str,
+    value: &str,
+    evidence: &str,
+    matcher: &dyn SemanticMatcher,
+) -> bool {
     let value = value.strip_prefix("avoid:").unwrap_or(value);
     if scalar_supported(attribute, value, evidence) {
         return true;
@@ -257,92 +262,14 @@ pub(super) fn value_supported(attribute: &str, value: &str, evidence: &str) -> b
     }) {
         return true;
     }
-    let aliases = [
-        "cat",
-        "cats",
-        "แมว",
-        "รักแมว",
-        "เลี้ยงแมว",
-        "cat lover",
-        "love cats",
-        "dog",
-        "dogs",
-        "หมา",
-        "สุนัข",
-        "รักหมา",
-        "เลี้ยงหมา",
-        "dog lover",
-        "love dogs",
-        "pets",
-        "pet",
-        "animals",
-        "สัตว์เลี้ยง",
-        "รักสัตว์",
-        "pet lover",
-        "wine",
-        "ไวน์",
-        "ดื่มไวน์",
-        "beer",
-        "เบียร์",
-        "ดื่มเบียร์",
-        "craft beer",
-        "คราฟต์เบียร์",
-        "craft ipa",
-        "natural wine",
-        "ไวน์ธรรมชาติ",
-        "coffee",
-        "กาแฟ",
-        "กาแฟดริป",
-        "drip coffee",
-        "running",
-        "run",
-        "วิ่ง",
-        "วิ่งมาราธอน",
-        "gym",
-        "weight training",
-        "เวท",
-        "เข้ายิม",
-        "ยิม",
-        "sports",
-        "sport",
-        "exercise",
-        "กีฬา",
-        "เล่นกีฬา",
-        "ออกกำลังกาย",
-        "hiking",
-        "เดินป่า",
-        "reading",
-        "อ่านหนังสือ",
-        "cooking",
-        "ทำอาหาร",
-        "no",
-        "never",
-        "non-smoker",
-        "nonsmoker",
-        "non smoker",
-        "ไม่สูบ",
-        "ไม่สูบบุหรี่",
-        "ไม่เอาคนสูบบุหรี่",
-        "ไม่เอาคนสูบ",
-        "no smokers",
-        "yes",
-        "smoker",
-        "สูบบุหรี่",
-        "สูบ",
-        "ไม่ดื่ม",
-        "ไม่ดื่มเหล้า",
-        "ไม่ดื่มแอลกอฮอล์",
-        "sober",
-        "serious",
-        "long term",
-        "long-term",
-        "จริงจัง",
-        "ความสัมพันธ์จริงจัง",
-    ];
-    aliases.iter().any(|alias| {
-        source_has(evidence, alias)
-            && normalize_value(attribute, alias) == normalize_value(attribute, value)
-    })
+    // Open-vocabulary grounding through the semantic matcher (dense multilingual
+    // embeddings fused with lexical overlap), never a fixed synonym table. The
+    // extractor emits canonical English values against verbatim source evidence
+    // ("baking" vs "ชอบทำขนม", "anime" vs "อนิเมะ"); only a cross-language model
+    // can ground that generally, which is why a hardcoded alias list cannot work.
+    // Evidence ownership is already enforced above, so 0.5 accepts genuine
+    // translation pairs while still rejecting values unrelated to the quote.
+    matcher.similarity(&val_clean, &ev_clean) >= 0.5
 }
 pub(super) fn scalar_supported(attribute: &str, value: &str, source: &str) -> bool {
     if source_has(source, value) {
@@ -403,10 +330,21 @@ pub(super) fn contains_age(source: &str, age: u32) -> bool {
         .any(|word| word == age)
 }
 /// Reject fabricated evidence/ownership rather than silently accepting provider output.
+/// Pure lexical grounding by default; production injects a dense-backed matcher so
+/// cross-language trait values are grounded semantically rather than by alias list.
 pub fn validate_persona(
     persona: &mut Persona,
     self_prompt: &str,
     partner_prompt: &str,
+) -> Result<(), String> {
+    validate_persona_with_matcher(persona, self_prompt, partner_prompt, &LexicalMatcher)
+}
+
+pub fn validate_persona_with_matcher(
+    persona: &mut Persona,
+    self_prompt: &str,
+    partner_prompt: &str,
+    matcher: &dyn SemanticMatcher,
 ) -> Result<(), String> {
     if let Some(analysis) = &persona.analysis {
         if analysis.self_summary.trim().is_empty()
@@ -580,7 +518,7 @@ pub fn validate_persona(
         if t.evidence.chars().count() > 600 {
             return Err("Trait evidence is too long".into());
         }
-        if !value_supported(&t.attribute, &t.value, &t.evidence) {
+        if !value_supported(&t.attribute, &t.value, &t.evidence, matcher) {
             return Err("Trait value needs explicit support in its quoted evidence".into());
         }
         // Prevent canonical positive tags from being assigned to obvious explicit negation.
@@ -783,7 +721,7 @@ pub fn validate_persona(
         }
         if c.min.is_none()
             && c.max.is_none()
-            && !value_supported(&c.attribute, &c.value, &c.evidence)
+            && !value_supported(&c.attribute, &c.value, &c.evidence, matcher)
         {
             return Err("Preference value needs explicit support in its quoted evidence".into());
         }
