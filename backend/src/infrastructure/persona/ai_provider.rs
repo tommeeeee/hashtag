@@ -565,7 +565,7 @@ async fn send_provider(request: reqwest::RequestBuilder) -> Result<reqwest::Resp
         .await
         .map_err(|_| unavailable("AI concurrency limiter closed"))?;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(70);
-    for attempt in 0..3u64 {
+    for attempt in 0..5u64 {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         if remaining.is_zero() {
             return Err(unavailable("AI provider timed out; please retry"));
@@ -579,7 +579,7 @@ async fn send_provider(request: reqwest::RequestBuilder) -> Result<reqwest::Resp
         match response {
             Ok(response) => {
                 let retryable = matches!(response.status().as_u16(), 429 | 502 | 503 | 504);
-                if !retryable || attempt == 2 {
+                if !retryable || attempt == 4 {
                     return Ok(response);
                 }
                 let delay = response
@@ -603,7 +603,7 @@ async fn send_provider(request: reqwest::RequestBuilder) -> Result<reqwest::Resp
                 }
                 tokio::time::sleep(Duration::from_secs(delay)).await;
             }
-            Err(error) if (error.is_timeout() || error.is_connect()) && attempt < 2 => {
+            Err(error) if (error.is_timeout() || error.is_connect()) && attempt < 4 => {
                 tracing::warn!(attempt, %error, "AI provider transport error; retrying");
                 tokio::time::sleep(Duration::from_millis(300 * (attempt + 1))).await
             }
@@ -921,49 +921,63 @@ impl PersonaAI for ProviderPersonaAI {
             return Ok(output.into_iter().flatten().collect());
         }
 
-        let api_texts: Vec<String> = pending.iter().map(|&i| texts[i].clone()).collect();
+        // Gemini's OpenAI-compatible /embeddings endpoint rejects oversized batches
+        // (HTTP 400) and rate-limits bursts (429). Send pending texts in small sequential
+        // chunks so a large scoring batch still yields real semantic vectors instead of
+        // failing whole and collapsing matching onto keywords.
+        let batch_size = std::env::var("EMBEDDING_BATCH_SIZE")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&n| n > 0)
+            .unwrap_or(64);
         let started = std::time::Instant::now();
-        let response = send_provider(self
-            .client
-            .post(format!("{}/embeddings", self.base.trim_end_matches('/')))
-            .bearer_auth(&self.key)
-            .json(&json!({"model":self.embedding_model,"input":api_texts,"dimensions":self.embedding_dim}))
-            ).await?;
-        if !response.status().is_success() {
-            tracing::warn!(
-                status = response.status().as_u16(),
-                latency_ms = started.elapsed().as_millis() as u64,
-                "Embedding provider rejected the request"
-            );
-            return Err(unavailable("Embedding provider rejected the request"));
-        }
-        let body: Value = response
-            .json()
-            .await
-            .map_err(|_| unavailable("Invalid embedding response"))?;
-        let rows = body["data"]
-            .as_array()
-            .ok_or_else(|| unavailable("Missing embedding data"))?;
-        if rows.len() != api_texts.len() {
-            return Err(unavailable("Embedding response count mismatch"));
-        }
-        let mut computed = vec![vec![]; api_texts.len()];
-        let mut seen = HashSet::new();
-        for (position, row) in rows.iter().enumerate() {
-            // Gemini's OpenAI-compatible endpoint preserves input ordering but can
-            // omit index. Keep strict index validation for other providers.
-            let i = match row["index"].as_u64() {
-                Some(index) => index as usize,
-                None if self.is_gemini => position,
-                None => return Err(unavailable("Missing embedding index")),
-            };
-            if i >= api_texts.len() || !seen.insert(i) {
-                return Err(unavailable("Invalid embedding index"));
+        let mut computed: Vec<Vec<f32>> = Vec::with_capacity(pending.len());
+        for chunk in pending.chunks(batch_size) {
+            let api_texts: Vec<String> = chunk.iter().map(|&i| texts[i].clone()).collect();
+            let response = send_provider(self
+                .client
+                .post(format!("{}/embeddings", self.base.trim_end_matches('/')))
+                .bearer_auth(&self.key)
+                .json(&json!({"model":self.embedding_model,"input":api_texts,"dimensions":self.embedding_dim}))
+                ).await?;
+            if !response.status().is_success() {
+                tracing::warn!(
+                    status = response.status().as_u16(),
+                    batch = api_texts.len(),
+                    latency_ms = started.elapsed().as_millis() as u64,
+                    "Embedding provider rejected the request"
+                );
+                return Err(unavailable("Embedding provider rejected the request"));
             }
-            let v: Vec<f32> = serde_json::from_value(row["embedding"].clone())
-                .map_err(|_| unavailable("Invalid embedding vector"))?;
-            validate_vector(&v, self.embedding_dim)?;
-            computed[i] = v;
+            let body: Value = response
+                .json()
+                .await
+                .map_err(|_| unavailable("Invalid embedding response"))?;
+            let rows = body["data"]
+                .as_array()
+                .ok_or_else(|| unavailable("Missing embedding data"))?;
+            if rows.len() != api_texts.len() {
+                return Err(unavailable("Embedding response count mismatch"));
+            }
+            let mut chunk_vecs = vec![vec![]; api_texts.len()];
+            let mut seen = HashSet::new();
+            for (position, row) in rows.iter().enumerate() {
+                // Gemini's OpenAI-compatible endpoint preserves input ordering but can
+                // omit index. Keep strict index validation for other providers.
+                let i = match row["index"].as_u64() {
+                    Some(index) => index as usize,
+                    None if self.is_gemini => position,
+                    None => return Err(unavailable("Missing embedding index")),
+                };
+                if i >= api_texts.len() || !seen.insert(i) {
+                    return Err(unavailable("Invalid embedding index"));
+                }
+                let v: Vec<f32> = serde_json::from_value(row["embedding"].clone())
+                    .map_err(|_| unavailable("Invalid embedding vector"))?;
+                validate_vector(&v, self.embedding_dim)?;
+                chunk_vecs[i] = v;
+            }
+            computed.extend(chunk_vecs);
         }
 
         if let Ok(mut guard) = self.embedding_cache.write() {
@@ -977,8 +991,10 @@ impl PersonaAI for ProviderPersonaAI {
         }
         if let Some(cache) = &self.query_cache {
             for (&idx, vec) in pending.iter().zip(computed.iter()) {
+                // Spec/evidence texts are stable across searches; cache them for a day so
+                // repeat searches stop re-buying identical vectors and burning quota.
                 if let Err(error) = cache
-                    .set_query_embedding(&key_for(&texts[idx]), vec, 1800)
+                    .set_query_embedding(&key_for(&texts[idx]), vec, 86400)
                     .await
                 {
                     tracing::debug!(%error, "Shared embedding cache write skipped");
@@ -990,8 +1006,8 @@ impl PersonaAI for ProviderPersonaAI {
         }
         tracing::info!(
             latency_ms = started.elapsed().as_millis() as u64,
-            vectors = api_texts.len(),
-            cached = texts.len() - api_texts.len(),
+            vectors = pending.len(),
+            cached = texts.len() - pending.len(),
             "Embeddings generated"
         );
         Ok(output.into_iter().flatten().collect())

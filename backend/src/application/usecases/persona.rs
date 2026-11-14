@@ -6,7 +6,7 @@ use crate::{
         match_history::MatchImpression,
         persona::{
             apply_identity_policy, score_pair_with_matcher, text_key,
-            validate_persona_with_matcher, Criterion, HybridMatcher, LexicalMatcher, PairExclusion,
+            validate_persona_with_matcher, Criterion, HybridMatcher, PairExclusion,
             Persona, ProfileIdentity, SelfProfile, SemanticMatcher,
         },
     },
@@ -43,6 +43,9 @@ fn invalid(message: &str) -> AppError {
 }
 fn internal(message: &str) -> AppError {
     AppError(ErrorKind::Internal, message.into())
+}
+fn unavailable(message: &str) -> AppError {
+    AppError(ErrorKind::Unavailable, message.into())
 }
 
 #[tracing::instrument(
@@ -260,9 +263,10 @@ pub async fn search(
             ));
         }
         let texts = embedding_texts(&viewer)?;
-        // The ANN pre-filter is an optimization, not a correctness requirement. If the
-        // embedding provider is unavailable (quota/outage), skip it and score the full
-        // pool with the lexical-fallback matcher instead of failing the whole search.
+        // The ANN pre-filter only narrows the candidate pool for speed; it is not what
+        // makes matching semantic. If the query embedding is unavailable, skip the
+        // pre-filter and score the full pool — the dense scoring matcher below still
+        // grounds every criterion semantically, so results stay correct, just slower.
         match service.ai.embeddings(&[texts[1].clone()]).await {
             Ok(mut vectors) if vectors.len() == 1 => query_vector = vectors.remove(0),
             Ok(_) => return Err(internal("Expected one search embedding")),
@@ -377,7 +381,9 @@ pub async fn search(
 
     // Dense-backed semantic matcher (LLM RAG): batch-embed every spec/evidence text so
     // cross-language synonymy (จุฬา ↔ Chulalongkorn, ตี๋ ↔ Chinese-looking) is understood
-    // by the model rather than a hardcoded table. Falls back to lexical if unavailable.
+    // by the model rather than a hardcoded table. Matching must stay semantic: if the
+    // embedding provider is unavailable, surface a retryable error instead of silently
+    // degrading to keywords, which mis-grounds hard criteria and drops every candidate.
     let mut texts: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     fn collect_specs(persona: &Persona, texts: &mut Vec<String>, seen: &mut HashSet<String>) {
@@ -428,18 +434,22 @@ pub async fn search(
         }
     }
     texts.truncate(4096);
-    let matcher: Box<dyn SemanticMatcher> = match service.ai.embeddings(&texts).await {
-        Ok(vectors) if vectors.len() == texts.len() => {
-            let map = texts
-                .iter()
-                .cloned()
-                .zip(vectors)
-                .map(|(t, v)| (text_key(&t), v))
-                .collect();
-            Box::new(HybridMatcher::new(map, 0.9))
-        }
-        _ => Box::new(LexicalMatcher),
-    };
+    let vectors = service.ai.embeddings(&texts).await.map_err(|e| {
+        tracing::warn!(error = %e, "Semantic matching embeddings unavailable");
+        unavailable("Semantic matching is temporarily unavailable; please retry shortly")
+    })?;
+    if vectors.len() != texts.len() {
+        return Err(unavailable(
+            "Semantic matching is temporarily unavailable; please retry shortly",
+        ));
+    }
+    let map = texts
+        .iter()
+        .cloned()
+        .zip(vectors)
+        .map(|(t, v)| (text_key(&t), v))
+        .collect();
+    let matcher: Box<dyn SemanticMatcher> = Box::new(HybridMatcher::new(map, 0.9));
 
     // Deserialization + scoring are CPU-bound; keep them off the async executor threads.
     let (mut primary, mut also, exclusions) = tokio::task::spawn_blocking(move || {
