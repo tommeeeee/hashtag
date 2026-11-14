@@ -301,6 +301,48 @@ fn match_explanation_shared_entries_are_deterministic() {
 }
 
 #[test]
+fn private_reverse_preferences_are_redacted_from_serialized_score() {
+    // The viewer's OWN spec and the candidate's PRIVATE reverse spec each carry a unique
+    // canary in a preference VALUE (not just raw prompt/phone). Only the candidate's
+    // reverse preference must be stripped before the score leaves the service as a search
+    // result, an agent reply, or a stored history snapshot.
+    let viewer = person("cat", "CANARY_OWN_SPEC_Y7");
+    let candidate = person("cat", "CANARY_REVERSE_PREF_X9");
+    let score = score_pair(&viewer, &candidate).unwrap();
+    let mut value = serde_json::to_value(&score).unwrap();
+
+    // Prove the leak exists in the raw serialized PairScore: the candidate's private
+    // preference value is exposed in a them_to_you component's `desired`.
+    let raw = value.to_string();
+    assert!(raw.contains("CANARY_REVERSE_PREF_X9"));
+    assert!(raw.contains("CANARY_OWN_SPEC_Y7"));
+    assert!(score
+        .components
+        .iter()
+        .any(|c| c.direction == "them_to_you" && c.desired == "CANARY_REVERSE_PREF_X9"));
+
+    redact_private_preferences(&mut value);
+    let redacted = value.to_string();
+    // The private reverse-preference canary is gone from the ENTIRE payload...
+    assert!(!redacted.contains("CANARY_REVERSE_PREF_X9"));
+    // ...while the viewer's own spec canary survives (no over-redaction).
+    assert!(redacted.contains("CANARY_OWN_SPEC_Y7"));
+
+    for c in value["components"].as_array().unwrap() {
+        match c["direction"].as_str() {
+            Some("them_to_you") => {
+                assert!(c["desired"].is_null());
+                assert!(c["evidence"].is_null());
+            }
+            Some("you_to_them") => {
+                assert_eq!(c["desired"].as_str(), Some("CANARY_OWN_SPEC_Y7"));
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
 fn test_gumo_triples_durability_and_serde() {
     assert!(Durability::Transient < Durability::Situational);
     assert!(Durability::Situational < Durability::Persistent);

@@ -55,6 +55,7 @@ export default function MatchResultsScreen({
   const [detail, setDetail] = useState<{ match: NormalizedMatch; batchIndex: number } | null>(null);
   const [noticedById, setNoticedById] = useState<Record<string, boolean>>({});
   const [sendingNotice, setSendingNotice] = useState(false);
+  const [noticeError, setNoticeError] = useState('');
   const [showCupid, setShowCupid] = useState(false);
   const [showPro, setShowPro] = useState(false);
   const [isPro, setIsPro] = useState(() => storage.getItemSync(PRO_KEY) === 'true');
@@ -127,6 +128,7 @@ export default function MatchResultsScreen({
   const handleNotice = async (match: NormalizedMatch) => {
     if (sendingNotice || noticedById[match.user_id]) return;
     setSendingNotice(true);
+    setNoticeError('');
     try {
       const response = await api<Interest>('/v1/interests', 'POST', {
         recipient_id: match.user_id,
@@ -137,8 +139,9 @@ export default function MatchResultsScreen({
       setDetail(null);
       setShowCupid(true);
     } catch {
-      setNoticedById((prev) => ({ ...prev, [match.user_id]: true }));
-      setDetail(null);
+      // Only mark success after the API confirms. On failure keep the modal open
+      // so the user can retry, instead of silently showing "sent".
+      setNoticeError('ส่ง Notice ไม่สำเร็จ ลองใหม่อีกครั้งนะ');
     } finally {
       setSendingNotice(false);
     }
@@ -278,8 +281,9 @@ export default function MatchResultsScreen({
         match={detail?.match ?? null}
         noticed={!!detail && !!noticedById[detail.match.user_id]}
         sendingNotice={sendingNotice}
+        noticeError={noticeError}
         locked={!!detail && detail.batchIndex > 0 && !isPro}
-        onClose={() => setDetail(null)}
+        onClose={() => { setDetail(null); setNoticeError(''); }}
         onNotice={match => detail && onNoticePress(match, detail.batchIndex)}
       />
 

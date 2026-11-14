@@ -54,6 +54,9 @@ pub async fn history(
         .into_iter()
         .map(|impression| {
             let mut item = impression.snapshot;
+            // Legacy snapshots may predate redaction; strip private reverse preferences on
+            // read so history never exposes the other user's desired values or evidence.
+            crate::domain::persona::redact_private_preferences(&mut item);
             item["id"] = json!(impression.id);
             item["search_id"] = json!(impression.search_id);
             item["candidate_id"] = json!(impression.candidate_id);

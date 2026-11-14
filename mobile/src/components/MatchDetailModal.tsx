@@ -17,6 +17,7 @@ type Props = {
   match: NormalizedMatch | null;
   noticed: boolean;
   sendingNotice: boolean;
+  noticeError?: string;
   locked?: boolean;
   onClose: () => void;
   onNotice: (match: NormalizedMatch) => void;
@@ -26,6 +27,7 @@ export default function MatchDetailModal({
   match,
   noticed,
   sendingNotice,
+  noticeError = '',
   locked = false,
   onClose,
   onNotice,
@@ -95,6 +97,9 @@ export default function MatchDetailModal({
               </ScrollView>
 
               <View style={styles.modalFooter}>
+                {!!noticeError && !noticed && (
+                  <Text style={styles.noticeErrorText}>{noticeError}</Text>
+                )}
                 <Pressable
                   testID={`notice-match-${match.user_id}`}
                   accessibilityRole="button"
@@ -111,7 +116,9 @@ export default function MatchDetailModal({
                         ? '✓ ส่ง Notice แล้ว'
                         : locked
                           ? '🔒 ส่ง Notice (Pro)'
-                          : '🏹 ส่ง Notice เลย'}
+                          : noticeError
+                            ? '↻ ลองส่งอีกครั้ง'
+                            : '🏹 ส่ง Notice เลย'}
                     </Text>
                   )}
                 </Pressable>
@@ -251,6 +258,13 @@ const styles = StyleSheet.create({
   },
   noticeButtonDone: {
     backgroundColor: colors.success,
+  },
+  noticeErrorText: {
+    color: colors.error,
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 10,
   },
   noticeButtonText: {
     color: colors.white,

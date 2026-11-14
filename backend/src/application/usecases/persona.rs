@@ -534,6 +534,9 @@ pub async fn search(
             value["shared_attributes"] = shared;
             value["match_explanation"] = serde_json::to_value(&explanation).unwrap_or(Value::Null);
             value["profile"] = public_profile(&id, &candidate);
+            // Strip the other user's private reverse preferences before this value leaves
+            // the service as a search result, an agent reply, or a stored history snapshot.
+            crate::domain::persona::redact_private_preferences(&mut value);
             if tier == "primary" {
                 primary.push(value);
             } else if tier == "also_like" {

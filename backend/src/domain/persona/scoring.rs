@@ -262,6 +262,24 @@ pub fn build_match_explanation(
     }
 }
 
+/// Redacts the other person's private preferences from a serialized public score.
+/// The reciprocal (`them_to_you`) direction may reveal category-level alignment only;
+/// the desired value and its supporting evidence belong to the other user and must never
+/// leave the service through search responses, agent replies, or stored history snapshots.
+pub fn redact_private_preferences(value: &mut serde_json::Value) {
+    let Some(components) = value.get_mut("components").and_then(|c| c.as_array_mut()) else {
+        return;
+    };
+    for component in components {
+        if component.get("direction").and_then(|d| d.as_str()) == Some("them_to_you") {
+            if let Some(obj) = component.as_object_mut() {
+                obj.insert("desired".into(), serde_json::Value::Null);
+                obj.insert("evidence".into(), serde_json::Value::Null);
+            }
+        }
+    }
+}
+
 /// Why a pair was excluded from matching. Callers can surface honest exclusion
 /// counts (unknown hard requirement vs. observed conflict) instead of silently
 /// dropping candidates.
