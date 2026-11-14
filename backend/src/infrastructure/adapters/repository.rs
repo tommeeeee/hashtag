@@ -173,6 +173,14 @@ impl Repository for Store {
             .await
             .map_err(Into::into)
     }
+    async fn get_user_interest(&self, id: uuid::Uuid) -> Result<Option<String>, AppError> {
+        Store::get_user_interest(self, id).await.map_err(Into::into)
+    }
+    async fn set_user_interest(&self, id: uuid::Uuid, interest: &str) -> Result<(), AppError> {
+        Store::set_user_interest(self, id, interest)
+            .await
+            .map_err(Into::into)
+    }
     async fn list_notifications(
         &self,
         user_id: uuid::Uuid,

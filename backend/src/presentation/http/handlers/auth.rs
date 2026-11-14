@@ -535,6 +535,18 @@ pub(crate) struct BindPhonesInput {
     pub items: Vec<BindPhoneItem>,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct SetInterestItem {
+    pub user_id: Option<String>,
+    pub email: Option<String>,
+    pub interested_in: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SetInterestInput {
+    pub items: Vec<SetInterestItem>,
+}
+
 pub(crate) async fn bind_phones(
     State(service): State<AppState>,
     headers: HeaderMap,
@@ -597,4 +609,48 @@ pub(crate) async fn bind_phones(
         }
     }
     Ok(Json(json!({ "status": "ok", "bound": bound_count })))
+}
+
+pub(crate) async fn set_interest(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<SetInterestInput>,
+) -> ApiResult {
+    if !is_admin_authorized(&headers) {
+        return Err(HttpError::App(AppError(
+            ErrorKind::Forbidden,
+            "Admin authorization required to set gender interest".into(),
+        )));
+    }
+
+    let store = service.repository.as_ref();
+    let mut updated = 0;
+    let mut skipped = 0;
+    for item in input.items {
+        let interest = item.interested_in.trim().to_lowercase();
+        if !matches!(interest.as_str(), "male" | "female" | "both") {
+            skipped += 1;
+            continue;
+        }
+        let resolved_id = if let Some(uid_str) = item.user_id {
+            (Uuid::parse_str(&uid_str).is_ok()).then_some(uid_str)
+        } else if let Some(ref email_str) = item.email {
+            let email = email_str.trim().to_lowercase();
+            match store.get("account", &email).await {
+                Ok(Some(account)) => account["id"].as_str().map(str::to_owned),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if let Some(uid_str) = resolved_id {
+            if let Ok(uid_uuid) = Uuid::parse_str(&uid_str) {
+                store.set_user_interest(uid_uuid, &interest).await?;
+                updated += 1;
+                continue;
+            }
+        }
+        skipped += 1;
+    }
+    Ok(Json(json!({ "status": "ok", "updated": updated, "skipped": skipped })))
 }

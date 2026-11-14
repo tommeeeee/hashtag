@@ -79,6 +79,7 @@ pub fn router(services: impl Into<Arc<Services>>) -> Router {
             .route("/v1/auth/otp/request", post(auth::otp_request))
             .route("/v1/auth/otp/verify", post(auth::otp_verify))
             .route("/v1/auth/bind-phones", post(auth::bind_phones))
+            .route("/v1/auth/set-interest", post(auth::set_interest))
             .route("/v1/auth/register", post(auth::register))
             .route("/v1/auth/login", post(auth::login))
             .route(

@@ -156,7 +156,7 @@ impl Store {
             .collect();
 
         // Chronological order; pg_only files are skipped on SQLite (handled below).
-        let migrations: [(&str, &str, bool); 6] = [
+        let migrations: [(&str, &str, bool); 7] = [
             (
                 "001_records.sql",
                 include_str!("../../../migrations/001_records.sql"),
@@ -185,6 +185,11 @@ impl Store {
             (
                 "006_chat_ordering.sql",
                 include_str!("../../../migrations/006_chat_ordering.sql"),
+                true,
+            ),
+            (
+                "007_user_interest.sql",
+                include_str!("../../../migrations/007_user_interest.sql"),
                 true,
             ),
         ];
@@ -245,6 +250,27 @@ impl Store {
                 }
             }
         } else if backend == sea_orm::DatabaseBackend::Sqlite {
+            // 007 (SQLite): ADD COLUMN has no IF NOT EXISTS, so probe the schema first.
+            let user_columns = self
+                .db
+                .query_all(Statement::from_string(
+                    self.db.get_database_backend(),
+                    "PRAGMA table_info(users)".to_owned(),
+                ))
+                .await?;
+            let has_interest = user_columns.iter().any(|row| {
+                row.try_get::<String>("", "name")
+                    .map(|name| name == "interested_in")
+                    .unwrap_or(false)
+            });
+            if !has_interest {
+                self.db
+                    .execute(Statement::from_string(
+                        self.db.get_database_backend(),
+                        "ALTER TABLE users ADD COLUMN interested_in VARCHAR(16)".to_owned(),
+                    ))
+                    .await?;
+            }
             // 006 (SQLite): ADD COLUMN has no IF NOT EXISTS, so probe the schema first.
             let columns = self
                 .db

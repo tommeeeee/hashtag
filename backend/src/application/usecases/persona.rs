@@ -6,8 +6,8 @@ use crate::{
         match_history::MatchImpression,
         persona::{
             apply_identity_policy, score_pair_with_matcher, text_key,
-            validate_persona_with_matcher, HybridMatcher, LexicalMatcher, PairExclusion, Persona,
-            ProfileIdentity, SelfProfile, SemanticMatcher,
+            validate_persona_with_matcher, Criterion, HybridMatcher, LexicalMatcher, PairExclusion,
+            Persona, ProfileIdentity, SelfProfile, SemanticMatcher,
         },
     },
 };
@@ -265,6 +265,36 @@ pub async fn search(
             return Err(internal("Expected one search embedding"));
         }
         query_vector = vectors.remove(0);
+    }
+    // Gender interest stored on the user record gates candidates by gender.
+    // Seeded users default to opposite-gender; an explicit gender spec wins.
+    // Reuses the existing categorical gender scorer (no hardcoded synonymy).
+    if let Ok(uid_uuid) = Uuid::parse_str(&uid) {
+        let interest = service
+            .repository
+            .get_user_interest(uid_uuid)
+            .await
+            .unwrap_or(None);
+        if let Some(interest) = interest {
+            if matches!(interest.as_str(), "male" | "female")
+                && !viewer
+                    .partner_preferences
+                    .criteria
+                    .iter()
+                    .any(|c| c.attribute.eq_ignore_ascii_case("gender"))
+            {
+                viewer.partner_preferences.criteria.push(Criterion {
+                    attribute: "gender".into(),
+                    value: interest.clone(),
+                    kind: "hard".into(),
+                    weight: 1.0,
+                    evidence: format!("Interested in {} partners", interest),
+                    ..Default::default()
+                });
+                interpreted_preferences = serde_json::to_value(&viewer.partner_preferences)
+                    .map_err(|_| internal("Invalid stored preferences"))?;
+            }
+        }
     }
     let mut exclude: Vec<String> = input
         .exclude

@@ -543,6 +543,15 @@ pub trait Repository: Send + Sync {
             "Unimplemented".into(),
         ))
     }
+    async fn get_user_interest(&self, _id: Uuid) -> Result<Option<String>, AppError> {
+        Ok(None)
+    }
+    async fn set_user_interest(&self, _id: Uuid, _interest: &str) -> Result<(), AppError> {
+        Err(AppError(
+            crate::domain::error::ErrorKind::Internal,
+            "Unimplemented".into(),
+        ))
+    }
     async fn list_notifications(
         &self,
         _user_id: Uuid,

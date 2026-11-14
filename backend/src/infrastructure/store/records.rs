@@ -8,7 +8,7 @@ use crate::domain::{
 use chrono::{DateTime, Utc};
 use sea_orm::{
     ColumnTrait, Condition, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel, QueryFilter,
-    QueryOrder, QuerySelect, Set, TransactionTrait,
+    QueryOrder, QuerySelect, Set, Statement, TransactionTrait,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -411,6 +411,37 @@ impl Store {
             released += 1;
         }
         Ok(released)
+    }
+
+    /// Read which gender(s) a user is interested in ('male'/'female'/'both'),
+    /// or None when unset. Queried directly so matching can gate by gender
+    /// without coupling to the persona record.
+    pub async fn get_user_interest(&self, id: Uuid) -> Result<Option<String>, StoreError> {
+        let row = self
+            .db
+            .query_one(Statement::from_sql_and_values(
+                self.db.get_database_backend(),
+                "SELECT interested_in FROM users WHERE id = $1",
+                vec![id.into()],
+            ))
+            .await?;
+        Ok(row
+            .and_then(|r| r.try_get::<String>("", "interested_in").ok())
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty()))
+    }
+
+    /// Admin-set a user's gender interest. CURRENT_TIMESTAMP is portable across
+    /// Postgres and SQLite (NOW() is not).
+    pub async fn set_user_interest(&self, id: Uuid, interest: &str) -> Result<(), StoreError> {
+        self.db
+            .execute(Statement::from_sql_and_values(
+                self.db.get_database_backend(),
+                "UPDATE users SET interested_in = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2",
+                vec![interest.to_owned().into(), id.into()],
+            ))
+            .await?;
+        Ok(())
     }
 
     // --- PostgreSQL Relational Notification Operations ---
