@@ -260,11 +260,14 @@ pub async fn search(
             ));
         }
         let texts = embedding_texts(&viewer)?;
-        let mut vectors = service.ai.embeddings(&[texts[1].clone()]).await?;
-        if vectors.len() != 1 {
-            return Err(internal("Expected one search embedding"));
+        // The ANN pre-filter is an optimization, not a correctness requirement. If the
+        // embedding provider is unavailable (quota/outage), skip it and score the full
+        // pool with the lexical-fallback matcher instead of failing the whole search.
+        match service.ai.embeddings(&[texts[1].clone()]).await {
+            Ok(mut vectors) if vectors.len() == 1 => query_vector = vectors.remove(0),
+            Ok(_) => return Err(internal("Expected one search embedding")),
+            Err(e) => tracing::warn!(error = %e, "Search query embedding unavailable; skipping ANN pre-filter"),
         }
-        query_vector = vectors.remove(0);
     }
     // Gender interest stored on the user record gates candidates by gender.
     // Seeded users default to opposite-gender; an explicit gender spec wins.
