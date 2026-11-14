@@ -391,6 +391,26 @@ impl Store {
         })
     }
 
+    /// Admin phone bind: free a phone claimed by a different (stray) user so it
+    /// can be reassigned to the canonical account. The stray's phone is tombstoned
+    /// to a unique non-number value rather than deleted, preserving the row.
+    pub async fn release_phone_claim(&self, phone: &str, keep_id: Uuid) -> Result<u64, StoreError> {
+        let conflicting = user::Entity::find()
+            .filter(user::Column::Phone.eq(phone))
+            .filter(user::Column::Id.ne(keep_id))
+            .all(&self.db)
+            .await?;
+        let mut released = 0u64;
+        for stray in conflicting {
+            let tombstone = format!("released:{}", stray.id);
+            let mut active: user::ActiveModel = stray.into();
+            active.phone = Set(tombstone);
+            user::Entity::update(active).exec(&self.db).await?;
+            released += 1;
+        }
+        Ok(released)
+    }
+
     // --- PostgreSQL Relational Notification Operations ---
 
     pub async fn create_notification(&self, item: &NotificationItem) -> Result<(), StoreError> {

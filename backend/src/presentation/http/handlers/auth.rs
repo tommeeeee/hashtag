@@ -585,6 +585,10 @@ pub(crate) async fn bind_phones(
                 .await?;
             if let Ok(uid_uuid) = Uuid::parse_str(&uid_str) {
                 let name = item.display_name.as_deref().unwrap_or("");
+                // Admin bind is authoritative: release any stray claim on this
+                // phone (e.g. an empty account from a prior OTP login) before
+                // binding it to the canonical seeded user.
+                store.release_phone_claim(&phone, uid_uuid).await?;
                 store
                     .ensure_user(uid_uuid, &phone, name, item.email.as_deref())
                     .await?;

@@ -537,6 +537,12 @@ pub trait Repository: Send + Sync {
             "Unimplemented".into(),
         ))
     }
+    async fn release_phone_claim(&self, _phone: &str, _keep_id: Uuid) -> Result<u64, AppError> {
+        Err(AppError(
+            crate::domain::error::ErrorKind::Internal,
+            "Unimplemented".into(),
+        ))
+    }
     async fn list_notifications(
         &self,
         _user_id: Uuid,

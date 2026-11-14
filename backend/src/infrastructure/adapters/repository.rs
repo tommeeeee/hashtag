@@ -168,6 +168,11 @@ impl Repository for Store {
             .await
             .map_err(Into::into)
     }
+    async fn release_phone_claim(&self, phone: &str, keep_id: uuid::Uuid) -> Result<u64, AppError> {
+        Store::release_phone_claim(self, phone, keep_id)
+            .await
+            .map_err(Into::into)
+    }
     async fn list_notifications(
         &self,
         user_id: uuid::Uuid,
