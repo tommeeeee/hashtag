@@ -402,7 +402,9 @@ impl Store {
             .await?;
         let mut released = 0u64;
         for stray in conflicting {
-            let tombstone = format!("released:{}", stray.id);
+            // phone is varchar(32); the stray's own UUID (simple form, 32 hex
+            // chars) is unique and can never collide with a real E.164 number.
+            let tombstone = stray.id.simple().to_string();
             let mut active: user::ActiveModel = stray.into();
             active.phone = Set(tombstone);
             user::Entity::update(active).exec(&self.db).await?;
