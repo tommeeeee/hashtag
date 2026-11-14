@@ -243,18 +243,14 @@ pub async fn search(
         // Searches may change desires, never the user's published identity or embeddings.
         viewer.partner_preferences = extracted.partner_preferences;
         let matcher = service.ai.grounding_matcher(&viewer).await;
-        if let Err(e) =
-            validate_persona_with_matcher(&mut viewer, self_prompt, prompt, matcher.as_ref())
-        {
-            tracing::warn!(error = %e, "Search prompt persona validation warning; relaxing criteria to prompt evidence");
-            for c in &mut viewer.partner_preferences.criteria {
-                if !c.evidence.is_empty() {
-                    c.value = c.evidence.clone();
-                }
-                c.weight = 1.0;
-            }
-            let _ = validate_persona_with_matcher(&mut viewer, self_prompt, prompt, matcher.as_ref());
-        }
+        // Never silently relax or rewrite the user's spec to force validation through. If the
+        // new prompt cannot be interpreted, fail honestly: the stored spec stays unchanged and
+        // the user is told to retry instead of getting results for a silently mutated spec.
+        validate_persona_with_matcher(&mut viewer, self_prompt, prompt, matcher.as_ref())
+            .map_err(|e| {
+                tracing::warn!(error = %e, "Search prompt could not be interpreted");
+                unavailable("We couldn't interpret your search spec from what you wrote. Your saved spec is unchanged — please rephrase and retry")
+            })?;
         interpreted_preferences = serde_json::to_value(&viewer.partner_preferences)
             .map_err(|_| internal("Invalid search preferences"))?;
         if record["embedding_model"].as_str() != Some(service.ai.embedding_model()) {
@@ -263,14 +259,16 @@ pub async fn search(
             ));
         }
         let texts = embedding_texts(&viewer)?;
-        // The ANN pre-filter only narrows the candidate pool for speed; it is not what
-        // makes matching semantic. If the query embedding is unavailable, skip the
-        // pre-filter and score the full pool — the dense scoring matcher below still
-        // grounds every criterion semantically, so results stay correct, just slower.
+        // An empty query vector makes the store COALESCE to the STORED preference embedding,
+        // i.e. the previous spec. A refined search must never silently fall back to that old
+        // spec, so an unavailable query embedding is a retryable error, not a skipped pre-filter.
         match service.ai.embeddings(&[texts[1].clone()]).await {
             Ok(mut vectors) if vectors.len() == 1 => query_vector = vectors.remove(0),
             Ok(_) => return Err(internal("Expected one search embedding")),
-            Err(e) => tracing::warn!(error = %e, "Search query embedding unavailable; skipping ANN pre-filter"),
+            Err(e) => {
+                tracing::warn!(error = %e, "Search query embedding unavailable");
+                return Err(unavailable("Semantic search is temporarily unavailable; please retry shortly"));
+            }
         }
     }
     // Gender interest stored on the user record gates candidates by gender.
@@ -886,19 +884,14 @@ async fn publish_partner_prompt(
     let extracted = service.ai.extract(self_prompt, partner_prompt).await?;
     persona.partner_preferences = extracted.partner_preferences;
     let matcher = service.ai.grounding_matcher(&persona).await;
-    if let Err(e) =
-        validate_persona_with_matcher(&mut persona, self_prompt, partner_prompt, matcher.as_ref())
-    {
-        tracing::warn!(error = %e, "Agent preference update validation warning; relaxing criteria to prompt evidence");
-        for c in &mut persona.partner_preferences.criteria {
-            if !c.evidence.is_empty() {
-                c.value = c.evidence.clone();
-            }
-            c.weight = 1.0;
-        }
-        let _ =
-            validate_persona_with_matcher(&mut persona, self_prompt, partner_prompt, matcher.as_ref());
-    }
+    // On interpretation failure keep the ORIGINAL stored spec: never relax criteria and persist
+    // a mutated spec. Returning Err leaves the published persona untouched so the caller can tell
+    // the user their previous spec is unchanged.
+    validate_persona_with_matcher(&mut persona, self_prompt, partner_prompt, matcher.as_ref())
+        .map_err(|e| {
+            tracing::warn!(error = %e, "Agent preference update could not be interpreted; keeping stored spec");
+            unavailable("We couldn't interpret the new partner spec. Your previous spec is unchanged — please rephrase and retry")
+        })?;
     let texts = embedding_texts(&persona)?;
     let vectors = service.ai.embeddings(&texts).await?;
     if vectors.len() != 2 {
@@ -1080,7 +1073,7 @@ pub async fn agent_chat(
         parsed = extract_json_object(&retry);
     }
 
-    let reply = parsed
+    let mut reply = parsed
         .as_ref()
         .and_then(|p| p["reply"].as_str())
         .map(str::trim)
@@ -1112,9 +1105,11 @@ pub async fn agent_chat(
                 prompt_updated = true;
                 tracing::info!("Agent updated partner preferences from chat");
             }
-            // A failed preference write must not lose the conversation turn.
+            // A failed preference write must not lose the conversation turn, but the user must
+            // know their spec was NOT changed instead of silently believing the agent's claim.
             Err(error) => {
-                tracing::warn!(%error, "Agent preference update failed; keeping stored prompt")
+                tracing::warn!(%error, "Agent preference update failed; keeping stored prompt");
+                reply.push_str("\n\n⚠️ เรายังตีความสเปคใหม่ไม่สำเร็จ เลยเก็บสเปคเดิมของแกไว้เหมือนเดิมนะ ลองบอกสเปคอีกครั้งด้วยคำอื่นได้ไหม");
             }
         }
     }

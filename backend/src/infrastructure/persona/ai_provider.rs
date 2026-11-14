@@ -804,62 +804,41 @@ impl PersonaAI for ProviderPersonaAI {
         if let Err(e) =
             validate_persona_with_matcher(&mut persona, self_prompt, partner_prompt, matcher.as_ref())
         {
-            tracing::warn!(error = %e, "Initial extracted persona validation failed; sanitizing evidence and attributes");
-            persona.partner_preferences.criteria.retain_mut(|c| {
+            tracing::warn!(error = %e, "Extracted persona failed validation; normalizing evidence without dropping criteria");
+            // Normalize evidence to a substring the user actually wrote and clamp weights, but
+            // NEVER drop a criterion or node: silently losing the user's stated spec is worse
+            // than a retryable failure that keeps their original spec intact.
+            for c in &mut persona.partner_preferences.criteria {
                 if !source_has(partner_prompt, &c.evidence) {
-                    let found = c
+                    if let Some(w) = c
                         .evidence
                         .split_whitespace()
-                        .find(|w| source_has(partner_prompt, w));
-                    if let Some(w) = found {
+                        .find(|w| source_has(partner_prompt, w))
+                    {
                         c.evidence = w.to_string();
-                    } else {
-                        return false;
                     }
                 }
                 c.weight = c.weight.clamp(0.1, 1.0);
-                true
-            });
-            persona
-                .partner_preferences
-                .discovered_attributes
-                .retain_mut(|a| {
-                    if !a.evidence.is_empty() && !source_has(partner_prompt, &a.evidence) {
-                        let found = a
-                            .evidence
-                            .split_whitespace()
-                            .find(|w| source_has(partner_prompt, w));
-                        if let Some(w) = found {
-                            a.evidence = w.to_string();
-                        } else {
-                            a.evidence = String::new();
-                        }
-                    }
-                    a.confidence = a.confidence.clamp(0.1, 1.0);
-                    true
-                });
-            if let Err(e2) = validate_persona_with_matcher(
-                &mut persona,
-                self_prompt,
-                partner_prompt,
-                matcher.as_ref(),
-            ) {
-                tracing::warn!(error = %e2, "Sanitized persona still failed validation; retaining only strictly valid items");
-                persona
-                    .partner_preferences
-                    .criteria
-                    .retain(|c| source_has(partner_prompt, &c.evidence));
-                persona
-                    .partner_preferences
-                    .discovered_attributes
-                    .retain(|a| a.evidence.is_empty() || source_has(partner_prompt, &a.evidence));
-                let _ = validate_persona_with_matcher(
-                    &mut persona,
-                    self_prompt,
-                    partner_prompt,
-                    matcher.as_ref(),
-                );
             }
+            for a in &mut persona.partner_preferences.discovered_attributes {
+                if !a.evidence.is_empty() && !source_has(partner_prompt, &a.evidence) {
+                    if let Some(w) = a
+                        .evidence
+                        .split_whitespace()
+                        .find(|w| source_has(partner_prompt, w))
+                    {
+                        a.evidence = w.to_string();
+                    }
+                }
+                a.confidence = a.confidence.clamp(0.1, 1.0);
+            }
+            // If the spec still cannot be grounded, fail honestly so the caller preserves the
+            // original spec and notifies the user, rather than persisting a truncated one.
+            validate_persona_with_matcher(&mut persona, self_prompt, partner_prompt, matcher.as_ref())
+                .map_err(|e2| {
+                    tracing::warn!(error = %e2, "Extracted persona still ungrounded after normalization");
+                    unavailable("Could not interpret your partner spec from what you wrote; please rephrase and retry")
+                })?;
         }
         if let Ok(mut guard) = self.extract_cache.write() {
             if guard.len() >= 4096 {
