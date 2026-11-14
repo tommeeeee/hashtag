@@ -202,25 +202,29 @@ impl ProviderPersonaAI {
                 break;
             }
         }
+        // Demo grounding is lexical/feature-hash only, so it cannot bridge a
+        // canonical English value to Thai evidence. Emit the literal matched
+        // source text as the value (value == evidence) so validation grounds it
+        // honestly; the real multilingual provider canonicalizes in production.
         let mappings = [
-            ("pet_affinity", "cat", vec!["แมว", "cats", "cat"]),
-            ("pet_affinity", "dog", vec!["สุนัข", "หมา", "dogs", "dog"]),
-            ("hobby", "coffee", vec!["กาแฟ", "coffee"]),
-            ("hobby", "running", vec!["วิ่ง", "running"]),
-            ("hobby", "reading", vec!["อ่านหนังสือ", "reading"]),
-            ("hobby", "cooking", vec!["ทำอาหาร", "cooking"]),
-            ("hobby", "hiking", vec!["เดินป่า", "hiking"]),
-            ("hobby", "gym", vec!["ยิม", "gym"]),
-            ("drinking", "wine", vec!["ไวน์", "wine"]),
-            ("drinking", "beer", vec!["เบียร์", "beer"]),
+            ("pet_affinity", vec!["แมว", "cats", "cat"]),
+            ("pet_affinity", vec!["สุนัข", "หมา", "dogs", "dog"]),
+            ("hobby", vec!["กาแฟ", "coffee"]),
+            ("hobby", vec!["วิ่ง", "running"]),
+            ("hobby", vec!["อ่านหนังสือ", "reading"]),
+            ("hobby", vec!["ทำอาหาร", "cooking"]),
+            ("hobby", vec!["เดินป่า", "hiking"]),
+            ("hobby", vec!["ยิม", "gym"]),
+            ("drinking", vec!["ไวน์", "wine"]),
+            ("drinking", vec!["เบียร์", "beer"]),
         ];
-        for (attribute, value, aliases) in mappings {
+        for (attribute, aliases) in mappings {
             if let Some(evidence) = aliases.iter().find_map(|a| demo_literal(self_prompt, a)) {
                 p.self_profile
                     .traits
                     .push(crate::domain::persona::EvidenceTrait {
                         attribute: attribute.into(),
-                        value: value.into(),
+                        value: evidence.into(),
                         evidence: evidence.into(),
                         confidence: 1.0,
                         ..Default::default()
@@ -231,7 +235,7 @@ impl ProviderPersonaAI {
                     .criteria
                     .push(crate::domain::persona::Criterion {
                         attribute: attribute.into(),
-                        value: value.into(),
+                        value: evidence.into(),
                         evidence: evidence.into(),
                         kind: "soft".into(),
                         weight: 1.0,

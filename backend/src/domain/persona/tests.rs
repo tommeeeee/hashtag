@@ -229,6 +229,42 @@ fn cross_language_trait_grounding_uses_semantics_not_aliases() {
     assert!(validate_persona_with_matcher(&mut p, self_prompt, "", &matcher).is_err());
 }
 #[test]
+fn validation_preserves_grounded_literal_across_repeated_passes() {
+    // Regression: validation runs twice (demo extractor internal pass, then the extract
+    // use case re-check). Rewriting the grounded Thai literal to a canonical English tag
+    // in-place left a value the demo oracle could not re-ground against the same quote,
+    // so extraction failed with "Trait value needs explicit support in its quoted evidence".
+    let mut p = Persona::default();
+    p.self_profile.age = None;
+    p.self_profile.traits = vec![EvidenceTrait {
+        attribute: "pet_affinity".into(),
+        value: "แมว".into(),
+        evidence: "แมว".into(),
+        confidence: 1.0,
+        ontology_path: vec![],
+        ..Default::default()
+    }];
+    p.partner_preferences.criteria = vec![Criterion {
+        attribute: "pet_affinity".into(),
+        value: "แมว".into(),
+        evidence: "แมว".into(),
+        kind: "soft".into(),
+        weight: 1.0,
+        ..Default::default()
+    }];
+    let self_prompt = "ชอบแมว";
+    let partner_prompt = "ชอบแมว";
+    validate_persona(&mut p, self_prompt, partner_prompt).unwrap();
+    assert_eq!(p.self_profile.traits[0].value, "แมว");
+    assert_eq!(p.partner_preferences.criteria[0].value, "แมว");
+    // Ontology paths stay server-owned even though the literal value is preserved.
+    assert_eq!(p.self_profile.traits[0].ontology_path, ontology_path("แมว"));
+    // The downstream re-validation must still ground the unchanged literal.
+    validate_persona(&mut p, self_prompt, partner_prompt).unwrap();
+    assert_eq!(p.self_profile.traits[0].value, "แมว");
+    assert_eq!(p.partner_preferences.criteria[0].value, "แมว");
+}
+#[test]
 fn eligibility_alone_does_not_create_compatibility() {
     let mut a = person("cat", "cat");
     let mut b = person("cat", "cat");

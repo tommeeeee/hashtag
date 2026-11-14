@@ -539,7 +539,10 @@ pub fn validate_persona_with_matcher(
         if negative && !t.value.starts_with("avoid:") {
             return Err("Negated traits must preserve avoid: polarity".into());
         }
-        t.value = normalize_value(&t.attribute, &t.value);
+        // Keep the evidence-backed literal value. Validation runs again downstream
+        // (extract use case), so rewriting it to a canonical tag here would leave a
+        // value the demo grounding oracle cannot re-support against the same quote.
+        // Scoring canonicalizes both sides itself; ontology paths stay server-owned.
         t.ontology_path = ontology_path(&t.value);
     }
 
@@ -725,7 +728,8 @@ pub fn validate_persona_with_matcher(
         {
             return Err("Preference value needs explicit support in its quoted evidence".into());
         }
-        c.value = normalize_value(&c.attribute, &c.value);
+        // Preserve the grounded literal (see trait note): search re-validates these
+        // preferences, and scoring canonicalizes desired/observed values itself.
     }
 
     // Layers 5 & 6: ISM Criteria Validation
