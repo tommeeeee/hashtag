@@ -918,6 +918,19 @@ pub fn harmonic_mean(a: f64, b: f64) -> f64 {
         2.0 * a * b / (a + b)
     }
 }
+
+/// The single viewer-facing scoring policy. Two-sided pairs (the candidate stated scored
+/// preferences) keep the domain harmonic mean already in `score.match_percent`; a zero in
+/// either direction stays zero and is never re-weighted or averaged up. One-sided pairs (no
+/// scored preference evidence from the candidate) use forward alignment only, because
+/// reciprocal fit is unknown and must not be presented as mutual compatibility.
+pub fn policy_match_percent(score: &PairScore, has_reverse: bool) -> f64 {
+    if has_reverse {
+        score.match_percent
+    } else {
+        score.forward_percent
+    }
+}
 /// Reciprocal scoring with an injected semantic oracle. `Err` means the pair is
 /// ineligible (including unknown hard requirements). Below-threshold eligible
 /// pairs remain inspectable but should not be recommended.

@@ -343,6 +343,48 @@ fn private_reverse_preferences_are_redacted_from_serialized_score() {
 }
 
 #[test]
+fn scoring_policy_two_sided_harmonic_one_sided_forward_and_zero_stays_zero() {
+    fn score_with(forward: f64, reverse: f64, match_percent: f64) -> PairScore {
+        PairScore {
+            match_percent,
+            forward_percent: forward,
+            reverse_percent: reverse,
+            coverage: 1.0,
+            reason: String::new(),
+            components: vec![],
+            thresholds: ScoreThresholds::default(),
+            tier: "primary".into(),
+        }
+    }
+    // Two-sided 100/10: the domain harmonic mean (~18.18), never the old 75/25 average (77.5).
+    let harmonic = (100.0 * harmonic_mean(1.0, 0.1) * 100.0).round() / 100.0;
+    assert_eq!(harmonic, 18.18);
+    let two_sided = score_with(100.0, 10.0, harmonic);
+    assert_eq!(policy_match_percent(&two_sided, true), 18.18);
+    assert!(policy_match_percent(&two_sided, true) < two_sided.thresholds.primary);
+
+    // Two-sided 100/0: reverse evidence exists but scores zero -> the pair stays zero.
+    let zero_reverse = score_with(100.0, 0.0, 0.0);
+    assert_eq!(policy_match_percent(&zero_reverse, true), 0.0);
+
+    // One-sided (candidate stated no scored preferences): forward alignment only.
+    let one_sided = score_with(100.0, 0.0, 0.0);
+    assert_eq!(policy_match_percent(&one_sided, false), 100.0);
+
+    // Hard-requirements-only eligibility creates no scored compatibility in either direction.
+    let mut a = person("cat", "cat");
+    let mut b = person("cat", "cat");
+    a.partner_preferences.criteria[0].kind = "hard".into();
+    b.partner_preferences.criteria[0].kind = "hard".into();
+    let eligibility = score_pair(&a, &b).unwrap();
+    let has_reverse = eligibility
+        .components
+        .iter()
+        .any(|c| c.direction == "them_to_you" && c.weight > 0.0);
+    assert_eq!(policy_match_percent(&eligibility, has_reverse), 0.0);
+}
+
+#[test]
 fn test_gumo_triples_durability_and_serde() {
     assert!(Durability::Transient < Durability::Situational);
     assert!(Durability::Situational < Durability::Persistent);

@@ -500,15 +500,11 @@ pub async fn search(
                     continue;
                 }
             };
-            // Identity-only users remain searchable. Their missing desires are
-            // explicitly unknown; do not call a one-way fit reciprocal compatibility.
+            // Single scoring policy (domain): two-sided pairs keep the harmonic mean of both
+            // directions, so a zero reverse score stays zero. Identity-only candidates with no
+            // scored preferences are one-sided; a one-way fit is never called reciprocal compatibility.
             let has_reverse = score.components.iter().any(|c| c.direction=="them_to_you" && c.weight>0.0);
-            let score_val = if has_reverse && score.reverse_percent > 0.0 {
-                ((0.75 * score.forward_percent + 0.25 * score.reverse_percent) * 100.0).round() / 100.0
-            } else {
-                score.forward_percent
-            };
-            score.match_percent = score_val;
+            score.match_percent = crate::domain::persona::policy_match_percent(&score, has_reverse);
             score.tier = if score.match_percent >= score.thresholds.primary {
                 "primary"
             } else if score.match_percent >= score.thresholds.also_like {
@@ -556,14 +552,8 @@ pub async fn search(
     };
     primary.sort_by(order);
     also.sort_by(order);
-    if primary.is_empty() && !also.is_empty() {
-        let promote_count = also.len().min(5);
-        let promoted: Vec<Value> = also.drain(0..promote_count).collect();
-        for mut item in promoted {
-            item["tier"] = Value::String("primary".into());
-            primary.push(item);
-        }
-    }
+    // Tiers stay truthful: a below-70 score is never promoted to primary. Consumers merge
+    // `matches` and `also_like`, so also-like candidates still surface without a false label.
     let scored_candidates = primary.len() + also.len();
     primary.truncate(20);
     also.truncate(12);

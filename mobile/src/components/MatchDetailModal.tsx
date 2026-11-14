@@ -56,7 +56,14 @@ export default function MatchDetailModal({
                   <Text style={styles.modalName} numberOfLines={1}>
                     {match.display_name}
                   </Text>
-                  <Text style={styles.modalFit}>⚡ เข้ากัน {percentage(match.score)}</Text>
+                  <Text style={styles.modalFit}>🎯 ตรงกับสเปคที่ระบุ {percentage(match.score)}</Text>
+                  {!!match.assessment_mode && (
+                    <Text style={styles.modalMode}>
+                      {match.assessment_mode === 'one_sided'
+                        ? 'ประเมินฝ่ายเดียว · อีกฝ่ายยังไม่ได้ระบุสเปค'
+                        : 'ประเมินสองฝ่าย · จากสเปคของทั้งสองคน'}
+                    </Text>
+                  )}
                 </View>
               </View>
 
@@ -189,6 +196,12 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.88)',
     marginTop: 3,
     fontWeight: '600',
+  },
+  modalMode: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.7)',
+    marginTop: 2,
+    fontWeight: '500',
   },
   modalBody: {
     flexGrow: 0,
