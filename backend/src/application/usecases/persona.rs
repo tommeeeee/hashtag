@@ -313,9 +313,20 @@ pub async fn search(
     exclude.sort();
     exclude.dedup();
     let excluded = exclude.len();
+    // Push the viewer's hard gender requirement into retrieval so the fixed ANN LIMIT ranks
+    // only gender-eligible candidates, instead of being spent on hard-ineligible neighbours
+    // that scoring would later exclude (false-empty). Soft gender preferences never hard-filter.
+    let required_gender = viewer
+        .partner_preferences
+        .criteria
+        .iter()
+        .find(|c| {
+            c.attribute.eq_ignore_ascii_case("gender") && c.kind.eq_ignore_ascii_case("hard")
+        })
+        .map(|c| crate::domain::persona::normalize_value("gender", &c.value));
     let mut pool = service
         .index
-        .retrieve(&uid, &[], &query_vector, &exclude)
+        .retrieve(&uid, &[], &query_vector, &exclude, required_gender.as_deref())
         .await?;
     let pool_size = pool.len();
 

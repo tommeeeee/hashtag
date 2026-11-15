@@ -180,13 +180,15 @@ impl PersonaIndex for PersonaStore {
         _self_vector: &[f32],
         preference_vector: &[f32],
         exclude: &[String],
+        required_gender: Option<&str>,
     ) -> Result<Vec<(String, Value)>, AppError> {
         self.ensure_schema().await?;
         let pg = self.store.db.get_database_backend() == DatabaseBackend::Postgres;
         let rows = if pg {
-            // Both directions use independent nearest-neighbor retrieval. Blocks, model version and
-            // already-seen candidates are excluded BEFORE each ANN limit, otherwise the fixed LIMIT
-            // is spent on people the viewer has already been shown.
+            // Both directions use independent nearest-neighbor retrieval. Blocks, model version,
+            // already-seen candidates and the viewer's hard gender requirement are excluded BEFORE
+            // each ANN limit, otherwise the fixed LIMIT is spent on people who can never match
+            // (already shown, or hard-ineligible), producing a false-empty result.
             let preference_override = if preference_vector.is_empty() {
                 None
             } else {
@@ -196,8 +198,11 @@ impl PersonaIndex for PersonaStore {
                         .map_err(|_| unavailable("Invalid search vector"))?,
                 )
             };
-            let mut values: Vec<sea_orm::sea_query::Value> =
-                vec![owner.to_owned().into(), preference_override.into()];
+            let mut values: Vec<sea_orm::sea_query::Value> = vec![
+                owner.to_owned().into(),
+                preference_override.into(),
+                required_gender.map(str::to_owned).into(),
+            ];
             let seen_filter = if exclude.is_empty() {
                 String::new()
             } else {
@@ -206,13 +211,16 @@ impl PersonaIndex for PersonaStore {
                     .enumerate()
                     .map(|(idx, id)| {
                         values.push(id.clone().into());
-                        format!("${}", idx + 3)
+                        format!("${}", idx + 4)
                     })
                     .collect();
                 format!(" AND p.owner NOT IN ({})", placeholders.join(","))
             };
+            // Structured gender filter on the stored persona; NULL disables it. Applied inside
+            // `eligible` so the ANN LIMIT ranks only gender-eligible candidates.
+            let gender_filter = " AND ($3::text IS NULL OR p.data::jsonb #>> '{persona,self_profile,gender}' = $3::text)";
             let sql = format!(
-                r#"WITH viewer AS (SELECT self_embedding,COALESCE($2::vector,preference_embedding) AS preference_embedding,embedding_model FROM persona_profiles WHERE owner=$1), eligible AS NOT MATERIALIZED (SELECT p.* FROM persona_profiles p,viewer v WHERE p.owner<>$1 AND p.embedding_model=v.embedding_model{seen_filter} AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1)))), forward AS (SELECT p.owner FROM eligible p ORDER BY p.self_embedding <=> (SELECT preference_embedding FROM viewer) LIMIT 150), reverse AS (SELECT p.owner FROM eligible p ORDER BY p.preference_embedding <=> (SELECT self_embedding FROM viewer) LIMIT 150) SELECT p.owner,p.data FROM persona_profiles p JOIN (SELECT owner FROM forward UNION SELECT owner FROM reverse) c ON c.owner=p.owner"#
+                r#"WITH viewer AS (SELECT self_embedding,COALESCE($2::vector,preference_embedding) AS preference_embedding,embedding_model FROM persona_profiles WHERE owner=$1), eligible AS NOT MATERIALIZED (SELECT p.* FROM persona_profiles p,viewer v WHERE p.owner<>$1 AND p.embedding_model=v.embedding_model{gender_filter}{seen_filter} AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1)))), forward AS (SELECT p.owner FROM eligible p ORDER BY p.self_embedding <=> (SELECT preference_embedding FROM viewer) LIMIT 150), reverse AS (SELECT p.owner FROM eligible p ORDER BY p.preference_embedding <=> (SELECT self_embedding FROM viewer) LIMIT 150) SELECT p.owner,p.data FROM persona_profiles p JOIN (SELECT owner FROM forward UNION SELECT owner FROM reverse) c ON c.owner=p.owner"#
             );
             self.store
                 .db

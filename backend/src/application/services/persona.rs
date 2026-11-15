@@ -88,6 +88,7 @@ pub trait PersonaIndex: Send + Sync {
         self_vector: &[f32],
         preference_vector: &[f32],
         exclude: &[String],
+        required_gender: Option<&str>,
     ) -> Result<Vec<(String, Value)>, AppError>;
 }
 
