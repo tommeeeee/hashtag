@@ -1,13 +1,17 @@
 //! Two-prompt onboarding and reciprocal matching, depending only on domain and ports.
 use crate::{
-    application::{ports::Repository, services::persona::PersonaServices, services::support::user},
+    application::{
+        ports::Repository,
+        services::persona::{PersonaRetrieval, PersonaServices},
+        services::support::user,
+    },
     domain::{
         error::{AppError, ErrorKind},
         match_history::MatchImpression,
         persona::{
             apply_identity_policy, score_pair_with_matcher, text_key,
-            validate_persona_with_matcher, Criterion, HybridMatcher, PairExclusion,
-            Persona, ProfileIdentity, SelfProfile, SemanticMatcher,
+            validate_persona_with_matcher, Criterion, HybridMatcher, PairExclusion, Persona,
+            ProfileIdentity, SelfProfile, SemanticMatcher,
         },
     },
 };
@@ -17,9 +21,8 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
-/// Retrieval returns at most 300 candidates; scoring beyond that adds latency without
-/// improving the top-20 result set.
-const MAX_MATCH_POOL: usize = 300;
+/// Bounded adaptive retrieval: 150, 300, then 600 neighbours per direction.
+const MAX_DIRECTION_POOL: usize = 600;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -111,6 +114,7 @@ pub async fn extract(
     if persona.self_profile.age.is_some_and(|age| age < 18) {
         return Err(invalid("Members must be at least 18 years old"));
     }
+    crate::domain::persona::promote_gender_requirement(&mut persona.partner_preferences);
     let draft_id = Uuid::new_v4().to_string();
     let draft = json!({"id":draft_id,"owner":uid,"self_prompt":input.self_prompt.trim(),"partner_prompt":input.partner_prompt.trim(),"persona":persona,"identity":input.identity,"adult_confirmed":true,"expires_at":Utc::now().timestamp()+900,"mode":service.ai.mode()});
     service
@@ -230,8 +234,7 @@ pub async fn search(
     let mut viewer: Persona = serde_json::from_value(record["persona"].clone())
         .map_err(|_| internal("Invalid stored persona"))?;
     let mut query_vector = vec![];
-    let mut interpreted_preferences = serde_json::to_value(&viewer.partner_preferences)
-        .map_err(|_| internal("Invalid stored preferences"))?;
+    let interpreted_preferences;
     if let Some(prompt) = input.prompt.as_deref() {
         if !(3..=6000).contains(&prompt.trim().chars().count()) {
             return Err(invalid("Search prompt must contain 3–6000 characters"));
@@ -251,8 +254,6 @@ pub async fn search(
                 tracing::warn!(error = %e, "Search prompt could not be interpreted");
                 unavailable("We couldn't interpret your search spec from what you wrote. Your saved spec is unchanged — please rephrase and retry")
             })?;
-        interpreted_preferences = serde_json::to_value(&viewer.partner_preferences)
-            .map_err(|_| internal("Invalid search preferences"))?;
         if record["embedding_model"].as_str() != Some(service.ai.embedding_model()) {
             return Err(invalid(
                 "Embedding model changed; reconfirm your story before searching",
@@ -267,10 +268,17 @@ pub async fn search(
             Ok(_) => return Err(internal("Expected one search embedding")),
             Err(e) => {
                 tracing::warn!(error = %e, "Search query embedding unavailable");
-                return Err(unavailable("Semantic search is temporarily unavailable; please retry shortly"));
+                return Err(unavailable(
+                    "Semantic search is temporarily unavailable; please retry shortly",
+                ));
             }
         }
     }
+    // A concrete gender requirement must gate eligibility exactly, even when the extractor
+    // emitted it as a discovered dealbreaker rather than a hard criterion. Promote it before
+    // deriving required_gender so both the scoring hard gate and the retrieval gender filter
+    // engage; otherwise opposite-gender candidates leak through the fuzzy dealbreaker path.
+    crate::domain::persona::promote_gender_requirement(&mut viewer.partner_preferences);
     // Gender interest stored on the user record gates candidates by gender.
     // Seeded users default to opposite-gender; an explicit gender spec wins.
     // Reuses the existing categorical gender scorer (no hardcoded synonymy).
@@ -296,11 +304,11 @@ pub async fn search(
                     evidence: format!("Interested in {} partners", interest),
                     ..Default::default()
                 });
-                interpreted_preferences = serde_json::to_value(&viewer.partner_preferences)
-                    .map_err(|_| internal("Invalid stored preferences"))?;
             }
         }
     }
+    interpreted_preferences = serde_json::to_value(&viewer.partner_preferences)
+        .map_err(|_| internal("Invalid search preferences"))?;
     let mut exclude: Vec<String> = input
         .exclude
         .into_iter()
@@ -320,238 +328,52 @@ pub async fn search(
         .partner_preferences
         .criteria
         .iter()
-        .find(|c| {
-            c.attribute.eq_ignore_ascii_case("gender") && c.kind.eq_ignore_ascii_case("hard")
-        })
+        .find(|c| c.attribute.eq_ignore_ascii_case("gender") && c.kind.eq_ignore_ascii_case("hard"))
         .map(|c| crate::domain::persona::normalize_value("gender", &c.value));
-    let mut pool = service
-        .index
-        .retrieve(&uid, &[], &query_vector, &exclude, required_gender.as_deref())
-        .await?;
-    let pool_size = pool.len();
-
-    // One block query instead of two round-trips per candidate.
-    let blocked = blocked_peers(service.repository.as_ref(), &uid).await?;
-    pool.retain(|(id, _)| id != &uid && !blocked.contains(id) && !exclude.contains(id));
-    pool.truncate(MAX_MATCH_POOL);
-
-    // FairFace writes photo archetypes to the profile record, not the persona. Backfill
-    // them so appearance specs match real users with photos, not only mock fixtures.
-    let candidate_ids: Vec<String> = pool.iter().map(|(id, _)| id.clone()).collect();
-    let profile_records = service
-        .repository
-        .get_many("profile", &candidate_ids)
-        .await
-        .unwrap_or_default();
-    struct CandidateVisuals {
-        archetypes: Vec<String>,
-        summary: Option<String>,
-        skin_tone: Option<String>,
-        skin_confidence: Option<f64>,
-        confidence: Option<f64>,
-    }
-    let mut visuals: HashMap<String, CandidateVisuals> = HashMap::new();
-    for (id, prof) in &profile_records {
-        let archetypes: Vec<String> = prof["visual_archetypes"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let summary = prof["visual_summary"].as_str().map(str::to_owned);
-        let skin_tone = prof["visual_skin_tone"].as_str().map(str::to_owned);
-        let skin_confidence = prof["visual_skin_confidence"].as_f64();
-        // Legacy profiles predate stored visual_confidence; recover the real classifier
-        // confidence from the per-photo analyses so gating applies to existing users too.
-        let confidence = prof["visual_confidence"].as_f64().or_else(|| {
-            let analyses = prof["visual_photo_analyses"].as_object()?;
-            let confs: Vec<f64> = analyses
-                .values()
-                .filter_map(|a| a["race_confidence"].as_f64())
-                .filter(|c| *c > 0.0)
-                .collect();
-            (!confs.is_empty()).then(|| confs.iter().sum::<f64>() / confs.len() as f64)
-        });
-        if !archetypes.is_empty() || summary.is_some() || skin_tone.is_some() {
-            visuals.insert(
-                id.clone(),
-                CandidateVisuals {
-                    archetypes,
-                    summary,
-                    skin_tone,
-                    skin_confidence,
-                    confidence,
-                },
-            );
-        }
-    }
-
-    // Dense-backed semantic matcher (LLM RAG): batch-embed every spec/evidence text so
-    // cross-language synonymy (จุฬา ↔ Chulalongkorn, ตี๋ ↔ Chinese-looking) is understood
-    // by the model rather than a hardcoded table. Matching must stay semantic: if the
-    // embedding provider is unavailable, surface a retryable error instead of silently
-    // degrading to keywords, which mis-grounds hard criteria and drops every candidate.
-    let mut texts: Vec<String> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    fn collect_specs(persona: &Persona, texts: &mut Vec<String>, seen: &mut HashSet<String>) {
-        let mut add = |t: &str| {
-            let key = text_key(t);
-            if !key.is_empty() && seen.insert(key) {
-                texts.push(t.to_owned());
-            }
-        };
-        for c in &persona.partner_preferences.criteria {
-            add(&c.value);
-        }
-        for n in &persona.partner_preferences.discovered_attributes {
-            add(&n.value);
-            add(&n.label);
-        }
-        for n in &persona.self_profile.discovered_attributes {
-            add(&n.value);
-            add(&n.label);
-        }
-        for t in &persona.self_profile.traits {
-            add(&t.value);
-            add(&t.evidence);
-        }
-        for s in [
-            &persona.self_profile.education,
-            &persona.self_profile.occupation,
-            &persona.self_profile.country,
-        ] {
-            if let Some(s) = s {
-                add(s);
-            }
-        }
-        for a in &persona.self_profile.visual_archetypes {
-            add(a);
-        }
-        if let Some(s) = &persona.self_profile.visual_summary {
-            add(s);
-        }
-        if let Some(s) = &persona.self_profile.visual_skin_tone {
-            add(s);
-        }
-    }
-    collect_specs(&viewer, &mut texts, &mut seen);
-    for (_, record) in &pool {
-        if let Ok(p) = serde_json::from_value::<Persona>(record["persona"].clone()) {
-            collect_specs(&p, &mut texts, &mut seen);
-        }
-    }
-    texts.truncate(4096);
-    let vectors = service.ai.embeddings(&texts).await.map_err(|e| {
-        tracing::warn!(error = %e, "Semantic matching embeddings unavailable");
-        unavailable("Semantic matching is temporarily unavailable; please retry shortly")
-    })?;
-    if vectors.len() != texts.len() {
-        return Err(unavailable(
-            "Semantic matching is temporarily unavailable; please retry shortly",
-        ));
-    }
-    let map = texts
+    let ages: Vec<_> = viewer
+        .partner_preferences
+        .criteria
         .iter()
-        .cloned()
-        .zip(vectors)
-        .map(|(t, v)| (text_key(&t), v))
+        .filter(|c| c.attribute == "age" && c.kind == "hard")
         .collect();
-    let matcher: Box<dyn SemanticMatcher> = Box::new(HybridMatcher::new(map, 0.9));
-
-    // Deserialization + scoring are CPU-bound; keep them off the async executor threads.
-    let (mut primary, mut also, exclusions) = tokio::task::spawn_blocking(move || {
-        let mut primary = Vec::new();
-        let mut also = Vec::new();
-        let mut exclusions = [0usize; 4];
-        for (id, record) in pool {
-            let Ok(mut candidate) = serde_json::from_value::<Persona>(record["persona"].clone()) else {
-                continue;
-            };
-            if let Some(v) = visuals.get(&id) {
-                if candidate.self_profile.visual_archetypes.is_empty() {
-                    candidate.self_profile.visual_archetypes = v.archetypes.clone();
-                }
-                if candidate.self_profile.visual_summary.is_none() {
-                    candidate.self_profile.visual_summary = v.summary.clone();
-                }
-                if candidate.self_profile.visual_skin_tone.is_none() {
-                    candidate.self_profile.visual_skin_tone = v.skin_tone.clone();
-                }
-                if candidate.self_profile.visual_skin_confidence.is_none() {
-                    candidate.self_profile.visual_skin_confidence = v.skin_confidence;
-                }
-                if candidate.self_profile.visual_confidence.is_none() {
-                    candidate.self_profile.visual_confidence = v.confidence;
-                }
-            }
-            if let Ok(uid) = Uuid::parse_str(&id) {
-                if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
-                    if candidate.self_profile.visual_archetypes.is_empty() {
-                        candidate.self_profile.visual_archetypes = mock.visual_archetypes.clone();
-                    }
-                    if candidate.self_profile.visual_summary.is_none() && !mock.visual_summary.is_empty() {
-                        candidate.self_profile.visual_summary = Some(mock.visual_summary.clone());
-                    }
-                }
-            }
-            let mut score = match score_pair_with_matcher(&viewer, &candidate, matcher.as_ref()) {
-                Ok(score) => score,
-                Err(reason) => {
-                    let idx = match reason {
-                        PairExclusion::InvalidCriteria => 0,
-                        PairExclusion::UnknownHardRequirement => 1,
-                        PairExclusion::HardConflict => 2,
-                        PairExclusion::DealbreakerViolation => 3,
-                    };
-                    exclusions[idx] += 1;
-                    continue;
-                }
-            };
-            // Single scoring policy (domain): two-sided pairs keep the harmonic mean of both
-            // directions, so a zero reverse score stays zero. Identity-only candidates with no
-            // scored preferences are one-sided; a one-way fit is never called reciprocal compatibility.
-            let has_reverse = score.components.iter().any(|c| c.direction=="them_to_you" && c.weight>0.0);
-            score.match_percent = crate::domain::persona::policy_match_percent(&score, has_reverse);
-            score.tier = if score.match_percent >= score.thresholds.primary {
-                "primary"
-            } else if score.match_percent >= score.thresholds.also_like {
-                "also_like"
-            } else {
-                "below_threshold"
-            }.into();
-            if !has_reverse {
-                score.reason = "Alignment with your stated criteria only. This person has not provided preference evidence, so reciprocal alignment is unknown.".into();
-            }
-            let tier = score.tier.clone();
-            let shared = shared_attributes(&viewer.self_profile, &candidate.self_profile);
-            let explanation = crate::domain::persona::build_match_explanation(
-                &score,
-                has_reverse,
-                shared.as_array().map(Vec::as_slice).unwrap_or(&[]),
+    let min_age = ages
+        .iter()
+        .filter_map(|c| c.min.or_else(|| c.value.parse().ok()))
+        .map(|n| n as u32)
+        .max();
+    let max_age = ages
+        .iter()
+        .filter_map(|c| c.max.or_else(|| c.value.parse().ok()))
+        .map(|n| n as u32)
+        .min();
+    let blocked = blocked_peers(service.repository.as_ref(), &uid).await?;
+    let mut budget = 150;
+    let (mut primary, mut also, exclusions, pool_size, search_limited) = loop {
+        let options = PersonaRetrieval {
+            required_gender: required_gender.clone(),
+            min_age,
+            max_age,
+            per_direction_limit: budget,
+        };
+        let mut pool = service
+            .index
+            .retrieve(&uid, &[], &query_vector, &exclude, &options)
+            .await?;
+        let pool_size = pool.len();
+        pool.retain(|(id, _)| id != &uid && !blocked.contains(id) && !exclude.contains(id));
+        let (primary, also, exclusions) = score_pool(service, viewer.clone(), pool).await?;
+        let enough = primary.len() + also.len() >= 5;
+        if enough || pool_size < budget || budget == MAX_DIRECTION_POOL {
+            break (
+                primary,
+                also,
+                exclusions,
+                pool_size,
+                !enough && pool_size >= budget,
             );
-            let Ok(mut value) = serde_json::to_value(score) else {
-                continue;
-            };
-            value["assessment_mode"]=json!(if has_reverse {"reciprocal"} else {"one_sided"});
-            if !has_reverse { value["reverse_percent"]=Value::Null; }
-            value["shared_attributes"] = shared;
-            value["match_explanation"] = serde_json::to_value(&explanation).unwrap_or(Value::Null);
-            value["profile"] = public_profile(&id, &candidate);
-            // Strip the other user's private reverse preferences before this value leaves
-            // the service as a search result, an agent reply, or a stored history snapshot.
-            crate::domain::persona::redact_private_preferences(&mut value);
-            if tier == "primary" {
-                primary.push(value);
-            } else if tier == "also_like" {
-                also.push(value);
-            }
         }
-        (primary, also, exclusions)
-    })
-    .await
-    .map_err(|_| internal("Scoring worker failed"))?;
+        budget = (budget * 2).min(MAX_DIRECTION_POOL);
+    };
 
     let order = |a: &Value, b: &Value| {
         b["match_percent"]
@@ -707,8 +529,236 @@ pub async fn search(
         "Persona match search completed"
     );
     Ok(
-        json!({"search_id":search_id,"match_history_queued":match_history_queued,"matches":primary,"also_like":also,"thresholds":{"primary":70,"also_like":40},"score_label":"Criteria alignment from stated evidence, not a probability of relationship success","pool_size":pool_size,"scored_candidates":scored_candidates,"excluded_by_criteria":{"invalid_criteria":exclusions[0],"unknown_hard_requirement":exclusions[1],"hard_conflict":exclusions[2],"dealbreaker_violation":exclusions[3]},"interpreted_preferences":interpreted_preferences,"search_persisted":false,"mode":service.ai.mode(),"warnings":["Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.","Scores are a transparent ranking heuristic, not validated psychological compatibility."]}),
+        json!({"search_id":search_id,"match_history_queued":match_history_queued,"matches":primary,"also_like":also,"thresholds":{"primary":70,"also_like":40},"score_label":"Criteria alignment from stated evidence, not a probability of relationship success","pool_size":pool_size,"scored_candidates":scored_candidates,"excluded_by_criteria":{"invalid_criteria":exclusions[0],"unknown_hard_requirement":exclusions[1],"hard_conflict":exclusions[2],"dealbreaker_violation":exclusions[3]},"interpreted_preferences":interpreted_preferences,"search_persisted":false,"search_limited":search_limited,"mode":service.ai.mode(),"warnings":["Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.","Scores are a transparent ranking heuristic, not validated psychological compatibility."]}),
     )
+}
+
+async fn score_pool(
+    service: &PersonaServices,
+    viewer: Persona,
+    pool: Vec<(String, Value)>,
+) -> Result<(Vec<Value>, Vec<Value>, [usize; 4]), AppError> {
+    // FairFace writes photo archetypes to the profile record, not the persona. Backfill
+    // them so appearance specs match real users with photos, not only mock fixtures.
+    let candidate_ids: Vec<String> = pool.iter().map(|(id, _)| id.clone()).collect();
+    let profile_records = service
+        .repository
+        .get_many("profile", &candidate_ids)
+        .await
+        .unwrap_or_default();
+    struct CandidateVisuals {
+        archetypes: Vec<String>,
+        summary: Option<String>,
+        skin_tone: Option<String>,
+        skin_confidence: Option<f64>,
+        confidence: Option<f64>,
+    }
+    let mut visuals: HashMap<String, CandidateVisuals> = HashMap::new();
+    for (id, prof) in &profile_records {
+        let archetypes: Vec<String> = prof["visual_archetypes"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let summary = prof["visual_summary"].as_str().map(str::to_owned);
+        let skin_tone = prof["visual_skin_tone"].as_str().map(str::to_owned);
+        let skin_confidence = prof["visual_skin_confidence"].as_f64();
+        // Legacy profiles predate stored visual_confidence; recover the real classifier
+        // confidence from the per-photo analyses so gating applies to existing users too.
+        let confidence = prof["visual_confidence"].as_f64().or_else(|| {
+            let analyses = prof["visual_photo_analyses"].as_object()?;
+            let confs: Vec<f64> = analyses
+                .values()
+                .filter_map(|a| a["race_confidence"].as_f64())
+                .filter(|c| *c > 0.0)
+                .collect();
+            (!confs.is_empty()).then(|| confs.iter().sum::<f64>() / confs.len() as f64)
+        });
+        if !archetypes.is_empty() || summary.is_some() || skin_tone.is_some() {
+            visuals.insert(
+                id.clone(),
+                CandidateVisuals {
+                    archetypes,
+                    summary,
+                    skin_tone,
+                    skin_confidence,
+                    confidence,
+                },
+            );
+        }
+    }
+
+    // Dense-backed semantic matcher (LLM RAG): batch-embed every spec/evidence text so
+    // cross-language synonymy (จุฬา ↔ Chulalongkorn, ตี๋ ↔ Chinese-looking) is understood
+    // by the model rather than a hardcoded table. Matching must stay semantic: if the
+    // embedding provider is unavailable, surface a retryable error instead of silently
+    // degrading to keywords, which mis-grounds hard criteria and drops every candidate.
+    let mut texts: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    fn collect_specs(persona: &Persona, texts: &mut Vec<String>, seen: &mut HashSet<String>) {
+        let mut add = |t: &str| {
+            let key = text_key(t);
+            if !key.is_empty() && seen.insert(key) {
+                texts.push(t.to_owned());
+            }
+        };
+        for c in &persona.partner_preferences.criteria {
+            add(&c.value);
+        }
+        for n in &persona.partner_preferences.discovered_attributes {
+            add(&n.value);
+            add(&n.label);
+        }
+        for n in &persona.self_profile.discovered_attributes {
+            add(&n.value);
+            add(&n.label);
+        }
+        for t in &persona.self_profile.traits {
+            add(&t.value);
+            add(&t.evidence);
+        }
+        for s in [
+            &persona.self_profile.education,
+            &persona.self_profile.occupation,
+            &persona.self_profile.country,
+        ] {
+            if let Some(s) = s {
+                add(s);
+            }
+        }
+        for a in &persona.self_profile.visual_archetypes {
+            add(a);
+        }
+        if let Some(s) = &persona.self_profile.visual_summary {
+            add(s);
+        }
+        if let Some(s) = &persona.self_profile.visual_skin_tone {
+            add(s);
+        }
+    }
+    collect_specs(&viewer, &mut texts, &mut seen);
+    for (_, record) in &pool {
+        if let Ok(p) = serde_json::from_value::<Persona>(record["persona"].clone()) {
+            collect_specs(&p, &mut texts, &mut seen);
+        }
+    }
+    let vectors = service.ai.embeddings(&texts).await.map_err(|e| {
+        tracing::warn!(error = %e, "Semantic matching embeddings unavailable");
+        unavailable("Semantic matching is temporarily unavailable; please retry shortly")
+    })?;
+    if vectors.len() != texts.len() {
+        return Err(unavailable(
+            "Semantic matching is temporarily unavailable; please retry shortly",
+        ));
+    }
+    let map = texts
+        .iter()
+        .cloned()
+        .zip(vectors)
+        .map(|(t, v)| (text_key(&t), v))
+        .collect();
+    let matcher: Box<dyn SemanticMatcher> = Box::new(HybridMatcher::new(map, 0.9));
+
+    // Deserialization + scoring are CPU-bound; keep them off the async executor threads.
+    let (primary, also, exclusions) = tokio::task::spawn_blocking(move || {
+        let mut primary = Vec::new();
+        let mut also = Vec::new();
+        let mut exclusions = [0usize; 4];
+        for (id, record) in pool {
+            let Ok(mut candidate) = serde_json::from_value::<Persona>(record["persona"].clone()) else {
+                continue;
+            };
+            if let Some(v) = visuals.get(&id) {
+                if candidate.self_profile.visual_archetypes.is_empty() {
+                    candidate.self_profile.visual_archetypes = v.archetypes.clone();
+                }
+                if candidate.self_profile.visual_summary.is_none() {
+                    candidate.self_profile.visual_summary = v.summary.clone();
+                }
+                if candidate.self_profile.visual_skin_tone.is_none() {
+                    candidate.self_profile.visual_skin_tone = v.skin_tone.clone();
+                }
+                if candidate.self_profile.visual_skin_confidence.is_none() {
+                    candidate.self_profile.visual_skin_confidence = v.skin_confidence;
+                }
+                if candidate.self_profile.visual_confidence.is_none() {
+                    candidate.self_profile.visual_confidence = v.confidence;
+                }
+            }
+            if let Ok(uid) = Uuid::parse_str(&id) {
+                if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
+                    if candidate.self_profile.visual_archetypes.is_empty() {
+                        candidate.self_profile.visual_archetypes = mock.visual_archetypes.clone();
+                    }
+                    if candidate.self_profile.visual_summary.is_none() && !mock.visual_summary.is_empty() {
+                        candidate.self_profile.visual_summary = Some(mock.visual_summary.clone());
+                    }
+                }
+            }
+            let mut score = match score_pair_with_matcher(&viewer, &candidate, matcher.as_ref()) {
+                Ok(score) => score,
+                Err(reason) => {
+                    let idx = match reason {
+                        PairExclusion::InvalidCriteria => 0,
+                        PairExclusion::UnknownHardRequirement => 1,
+                        PairExclusion::HardConflict => 2,
+                        PairExclusion::DealbreakerViolation => 3,
+                    };
+                    exclusions[idx] += 1;
+                    continue;
+                }
+            };
+            // Single scoring policy (domain): two-sided pairs keep the harmonic mean of both
+            // directions, so a zero reverse score stays zero. Identity-only candidates with no
+            // scored preferences are one-sided; a one-way fit is never called reciprocal compatibility.
+            let has_reverse = score.components.iter().any(|c| c.direction=="them_to_you" && c.weight>0.0);
+            score.match_percent = crate::domain::persona::policy_match_percent(&score, has_reverse);
+            score.tier = if score.match_percent >= score.thresholds.primary {
+                "primary"
+            } else if score.match_percent >= score.thresholds.also_like {
+                "also_like"
+            } else {
+                "below_threshold"
+            }.into();
+            if !has_reverse {
+                score.reason = "Alignment with your stated criteria only. This person has not provided preference evidence, so reciprocal alignment is unknown.".into();
+            }
+            let ranking_available = score.components.iter().any(|c| c.direction == "you_to_them" && c.weight > 0.0);
+            if !ranking_available { score.tier = "eligible".into(); }
+            let tier = score.tier.clone();
+            let shared = shared_attributes(&viewer.self_profile, &candidate.self_profile);
+            let explanation = crate::domain::persona::build_match_explanation(
+                &score,
+                has_reverse,
+                shared.as_array().map(Vec::as_slice).unwrap_or(&[]),
+            );
+            let Ok(mut value) = serde_json::to_value(score) else {
+                continue;
+            };
+            value["ranking_available"] = json!(ranking_available);
+            value["assessment_mode"]=json!(if !ranking_available {"eligibility_only"} else if has_reverse {"reciprocal"} else {"one_sided"});
+            if !ranking_available { value["match_percent"] = Value::Null; }
+            if !has_reverse { value["reverse_percent"]=Value::Null; }
+            value["shared_attributes"] = shared;
+            value["match_explanation"] = serde_json::to_value(&explanation).unwrap_or(Value::Null);
+            value["profile"] = public_profile(&id, &candidate);
+            // Strip the other user's private reverse preferences before this value leaves
+            // the service as a search result, an agent reply, or a stored history snapshot.
+            crate::domain::persona::redact_private_preferences(&mut value);
+            if tier == "primary" || tier == "eligible" {
+                primary.push(value);
+            } else if tier == "also_like" {
+                also.push(value);
+            }
+        }
+        (primary, also, exclusions)
+    })
+    .await
+    .map_err(|_| internal("Scoring worker failed"))?;
+    Ok((primary, also, exclusions))
 }
 
 /// Collect both directions of a viewer's blocks with a single query.

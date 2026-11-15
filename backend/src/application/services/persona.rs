@@ -72,6 +72,15 @@ pub trait PersonaAI: Send + Sync {
     }
 }
 
+/// Structured filters only; semantic eligibility is still verified by the scorer.
+#[derive(Clone, Debug)]
+pub struct PersonaRetrieval {
+    pub required_gender: Option<String>,
+    pub min_age: Option<u32>,
+    pub max_age: Option<u32>,
+    pub per_direction_limit: usize,
+}
+
 #[async_trait]
 pub trait PersonaIndex: Send + Sync {
     async fn publish(
@@ -88,7 +97,7 @@ pub trait PersonaIndex: Send + Sync {
         self_vector: &[f32],
         preference_vector: &[f32],
         exclude: &[String],
-        required_gender: Option<&str>,
+        options: &PersonaRetrieval,
     ) -> Result<Vec<(String, Value)>, AppError>;
 }
 

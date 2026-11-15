@@ -690,7 +690,13 @@ fn test_strict_preference_ownership_isolation() {
             ontology_path: vec![],
             ..Default::default()
         });
-    let err = validate_persona_with_matcher(&mut p_leak_partner_to_self, self_text, partner_text, &matcher).unwrap_err();
+    let err = validate_persona_with_matcher(
+        &mut p_leak_partner_to_self,
+        self_text,
+        partner_text,
+        &matcher,
+    )
+    .unwrap_err();
     assert!(
         err.contains(
             "Preference ownership violation: partner narrative evidence found in self profile"
@@ -712,7 +718,13 @@ fn test_strict_preference_ownership_isolation() {
             evidence: "อ่านหนังสือ".into(), // Only in self_text!
             ..Default::default()
         });
-    let err = validate_persona_with_matcher(&mut p_leak_self_to_partner, self_text, partner_text, &matcher).unwrap_err();
+    let err = validate_persona_with_matcher(
+        &mut p_leak_self_to_partner,
+        self_text,
+        partner_text,
+        &matcher,
+    )
+    .unwrap_err();
     assert!(
         err.contains(
             "Preference ownership violation: self narrative evidence found in partner preferences"
@@ -909,4 +921,440 @@ fn test_persona_to_user_profile_input_and_profile_chunks() {
     assert!(chunks[3]
         .contextual_text
         .starts_with("[Aspect: Synthesized Persona Tags | Profile: Maya, Age: 27, Gender: Female"));
+}
+
+#[test]
+fn gender_dealbreaker_must_not_pass_opposite_gender() {
+    // The extractor sometimes emits a concrete gender requirement as a discovered dealbreaker
+    // carrying a demographics/gender ontology path. A candidate's own gender node shares that
+    // path, so discovered_attribute_similarity returns 1.0 by path equality and the dealbreaker
+    // reports required_pass for ANY gender. With another soft preference present the opposite
+    // gender then scores above threshold and leaks into results (the production defect).
+    let gender_node = |value: &str, ev: &str| DiscoveredAttribute {
+        dimension: "gender".into(),
+        label: "Gender".into(),
+        value: value.into(),
+        evidence: ev.into(),
+        confidence: 1.0,
+        filter_type: AttributeFilterType::SoftPreference,
+        ontology_path: Some("demographics/gender".into()),
+        ..Default::default()
+    };
+    let coffee_node = DiscoveredAttribute {
+        dimension: "hobby".into(),
+        label: "Hobby".into(),
+        value: "coffee".into(),
+        evidence: "coffee".into(),
+        confidence: 1.0,
+        filter_type: AttributeFilterType::SoftPreference,
+        ontology_path: Some("hobby/coffee".into()),
+        ..Default::default()
+    };
+    let mut viewer = Persona {
+        self_profile: SelfProfile {
+            gender: Some("female".into()),
+            age: Some(29),
+            ..Default::default()
+        },
+        partner_preferences: PartnerPreferences {
+            criteria: vec![],
+            discovered_attributes: vec![
+                DiscoveredAttribute {
+                    dimension: "gender".into(),
+                    label: "Gender".into(),
+                    value: "female".into(),
+                    evidence: "ต้องเป็นผู้หญิง".into(),
+                    confidence: 1.0,
+                    filter_type: AttributeFilterType::Dealbreaker,
+                    ontology_path: Some("demographics/gender".into()),
+                    ..Default::default()
+                },
+                DiscoveredAttribute {
+                    dimension: "hobby".into(),
+                    label: "Hobby".into(),
+                    value: "coffee".into(),
+                    evidence: "ชอบกาแฟ".into(),
+                    confidence: 1.0,
+                    filter_type: AttributeFilterType::SoftPreference,
+                    ontology_path: Some("hobby/coffee".into()),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let male = Persona {
+        self_profile: SelfProfile {
+            gender: Some("male".into()),
+            age: Some(30),
+            discovered_attributes: vec![gender_node("male", "ผู้ชาย"), coffee_node.clone()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let female = Persona {
+        self_profile: SelfProfile {
+            gender: Some("female".into()),
+            age: Some(30),
+            discovered_attributes: vec![gender_node("female", "ผู้หญิง"), coffee_node.clone()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // Before the fix the male is not excluded: the gender dealbreaker path-matches his gender
+    // node (required_pass) and coffee carries him above threshold.
+    assert!(
+        score_pair(&viewer, &male).is_some(),
+        "test setup: male should leak before promotion"
+    );
+    promote_gender_requirement(&mut viewer.partner_preferences);
+    assert!(viewer
+        .partner_preferences
+        .criteria
+        .iter()
+        .any(|c| c.attribute == "gender" && c.kind == "hard" && c.value == "female"));
+    assert!(!viewer
+        .partner_preferences
+        .discovered_attributes
+        .iter()
+        .any(|a| a.dimension.eq_ignore_ascii_case("gender")));
+    // After promotion the exact-equality hard gate excludes the male and keeps the female.
+    assert!(
+        score_pair(&viewer, &male).is_none(),
+        "male must be excluded by the gender hard gate"
+    );
+    assert!(
+        score_pair(&viewer, &female).is_some(),
+        "female must remain eligible"
+    );
+}
+
+#[test]
+fn soft_gate_ignores_low_relevance_visual_noise() {
+    let viewer = Persona {
+        self_profile: SelfProfile {
+            gender: Some("female".into()),
+            ..Default::default()
+        },
+        partner_preferences: PartnerPreferences {
+            criteria: vec![criterion("style", "cafe minimal", "soft")],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let candidate = Persona {
+        self_profile: SelfProfile {
+            gender: Some("male".into()),
+            visual_archetypes: vec!["dark academia".into()],
+            visual_confidence: Some(0.8),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let matcher = |cos: f64| {
+        let c = cos.clamp(0.0, 1.0);
+        let s = (1.0 - c * c).sqrt();
+        let mut v = std::collections::HashMap::new();
+        v.insert(text_key("cafe minimal"), vec![1.0f32, 0.0]);
+        v.insert(text_key("dark academia"), vec![c as f32, s as f32]);
+        HybridMatcher::new(v, 0.9)
+    };
+    let gated = score_pair_with_matcher(&viewer, &candidate, &matcher(0.58)).unwrap();
+    let comp = gated
+        .components
+        .iter()
+        .find(|c| c.attribute == "style")
+        .unwrap();
+    assert_eq!(comp.score, 0.0, "dense noise must be gated: {comp:?}");
+    let kept = score_pair_with_matcher(&viewer, &candidate, &matcher(0.85)).unwrap();
+    let comp2 = kept
+        .components
+        .iter()
+        .find(|c| c.attribute == "style")
+        .unwrap();
+    assert!(
+        comp2.score > 0.0,
+        "a strong semantic match must still count: {comp2:?}"
+    );
+}
+
+/// Programmable matcher for axis tests: returns preset similarities, 0.0 otherwise.
+struct StubMatcher {
+    sims: std::collections::HashMap<(String, String), f64>,
+}
+impl StubMatcher {
+    fn new(rows: &[(&str, &str, f64)]) -> Self {
+        Self {
+            sims: rows
+                .iter()
+                .map(|(a, b, s)| ((a.to_string(), b.to_string()), *s))
+                .collect(),
+        }
+    }
+}
+impl SemanticMatcher for StubMatcher {
+    fn similarity(&self, a: &str, b: &str) -> f64 {
+        self.sims
+            .get(&(a.to_string(), b.to_string()))
+            .copied()
+            .unwrap_or(0.0)
+    }
+}
+
+fn tone_viewer(attribute: &str, value: &str) -> Persona {
+    Persona {
+        self_profile: SelfProfile {
+            gender: Some("female".into()),
+            ..Default::default()
+        },
+        partner_preferences: PartnerPreferences {
+            criteria: vec![criterion(attribute, value, "soft")],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+#[test]
+fn skin_tone_axis_matches_structurally_and_separates_axes() {
+    // ผิวขาว canonicalizes to `fair` by a clear semantic winner; สาวหมวย is roughly
+    // equidistant from all tones, so it is NOT a skin-tone value.
+    let m = StubMatcher::new(&[
+        ("ผิวขาว", "fair", 0.80),
+        ("ผิวขาว", "warm_tan", 0.55),
+        ("ผิวขาว", "deep_tan", 0.45),
+        ("สาวหมวย", "fair", 0.52),
+        ("สาวหมวย", "warm_tan", 0.54),
+        ("สาวหมวย", "deep_tan", 0.50),
+    ]);
+    let viewer = tone_viewer("Skin Tone", "ผิวขาว");
+    let candidate = |tone: Option<&str>, arche: Option<&str>| Persona {
+        self_profile: SelfProfile {
+            gender: Some("male".into()),
+            visual_skin_tone: tone.map(str::to_owned),
+            visual_skin_confidence: tone.map(|_| 0.8),
+            visual_archetypes: arche.map(|a| vec![a.to_string()]).unwrap_or_default(),
+            visual_confidence: arche.map(|_| 0.8),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let score = |c: &Persona| {
+        let s = score_pair_with_matcher(&viewer, c, &m).unwrap();
+        s.components
+            .iter()
+            .find(|x| x.attribute == "Skin Tone")
+            .map(|x| x.score)
+            .unwrap_or(-1.0)
+    };
+    let fair = candidate(Some("fair"), None);
+    let tan = candidate(Some("deep_tan"), None);
+    let face_only = candidate(None, Some("สาวหมวย"));
+    assert!(score(&fair) > 0.0, "fair candidate must match ผิวขาว");
+    assert_eq!(score(&tan), 0.0, "deep_tan must not match ผิวขาว");
+    assert_eq!(
+        score(&face_only),
+        0.0,
+        "a face archetype is not skin-tone evidence (cross-axis)"
+    );
+}
+
+#[test]
+fn face_archetype_spec_is_not_misread_as_skin_tone() {
+    // A face spec (สาวหมวย) must NOT be routed into the skin-tone axis; it still matches
+    // its own archetype through the general appearance path.
+    let m = StubMatcher::new(&[
+        ("สาวหมวย", "fair", 0.52),
+        ("สาวหมวย", "warm_tan", 0.54),
+        ("สาวหมวย", "deep_tan", 0.50),
+    ]);
+    let viewer = tone_viewer("Appearance", "สาวหมวย");
+    let candidate = Persona {
+        self_profile: SelfProfile {
+            gender: Some("male".into()),
+            visual_archetypes: vec!["สาวหมวย".into()],
+            visual_confidence: Some(0.9),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let s = score_pair_with_matcher(&viewer, &candidate, &m).unwrap();
+    let comp = s
+        .components
+        .iter()
+        .find(|x| x.attribute == "Appearance")
+        .unwrap();
+    assert!(
+        comp.score > 0.0,
+        "face archetype spec must still match its own archetype: {comp:?}"
+    );
+}
+
+#[test]
+fn typed_face_axis_rejects_skin_tone_evidence() {
+    let m = StubMatcher::new(&[("ฝรั่ง", "fair", 0.95)]);
+    let viewer = tone_viewer("face_archetype", "ฝรั่ง");
+    let mut candidate = Persona {
+        self_profile: SelfProfile {
+            visual_skin_tone: Some("fair".into()),
+            visual_skin_confidence: Some(0.95),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let component_score = |c: &Persona| {
+        score_pair_with_matcher(&viewer, c, &m)
+            .unwrap()
+            .components
+            .iter()
+            .find(|x| x.attribute == "face_archetype")
+            .map(|x| x.score)
+            .unwrap_or(-1.0)
+    };
+    assert_eq!(component_score(&candidate), 0.0);
+    candidate.self_profile.visual_archetypes = vec!["ฝรั่ง".into()];
+    candidate.self_profile.visual_confidence = Some(0.9);
+    assert!(component_score(&candidate) > 0.0);
+}
+
+#[test]
+fn typed_body_axis_rejects_face_evidence() {
+    let m = StubMatcher::new(&[("ผอม", "สาวหมวย", 0.95)]);
+    let viewer = tone_viewer("body_build", "ผอม");
+    let mut candidate = Persona {
+        self_profile: SelfProfile {
+            discovered_attributes: vec![DiscoveredAttribute {
+                dimension: "face_archetype".into(),
+                label: "face_archetype".into(),
+                value: "สาวหมวย".into(),
+                evidence: "เป็นสาวหมวย".into(),
+                confidence: 0.9,
+                ..Default::default()
+            }],
+            visual_archetypes: vec!["สาวหมวย".into()],
+            visual_confidence: Some(0.9),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let component_score = |c: &Persona| {
+        score_pair_with_matcher(&viewer, c, &m)
+            .unwrap()
+            .components
+            .iter()
+            .find(|x| x.attribute == "body_build")
+            .map(|x| x.score)
+            .unwrap_or(-1.0)
+    };
+    assert_eq!(component_score(&candidate), 0.0);
+    candidate
+        .self_profile
+        .discovered_attributes
+        .push(DiscoveredAttribute {
+            dimension: "body_build".into(),
+            label: "body_build".into(),
+            value: "ผอม".into(),
+            evidence: "เป็นคนผอม".into(),
+            confidence: 0.9,
+            ..Default::default()
+        });
+    assert!(component_score(&candidate) > 0.0);
+}
+
+#[test]
+fn discovered_face_axis_rejects_typed_skin_node() {
+    let m = StubMatcher::new(&[("ฝรั่ง", "fair", 0.95)]);
+    let viewer = Persona {
+        partner_preferences: PartnerPreferences {
+            discovered_attributes: vec![DiscoveredAttribute {
+                dimension: "face_archetype".into(),
+                label: "face_archetype".into(),
+                value: "ฝรั่ง".into(),
+                evidence: "ขอคนฝรั่ง".into(),
+                confidence: 1.0,
+                filter_type: AttributeFilterType::SoftPreference,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let candidate = |dimension: &str, value: &str| Persona {
+        self_profile: SelfProfile {
+            discovered_attributes: vec![DiscoveredAttribute {
+                dimension: dimension.into(),
+                label: dimension.into(),
+                value: value.into(),
+                evidence: value.into(),
+                confidence: 1.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let component_score = |c: &Persona| {
+        score_pair_with_matcher(&viewer, c, &m)
+            .unwrap()
+            .components
+            .iter()
+            .find(|x| x.attribute == "face_archetype")
+            .map(|x| x.score)
+            .unwrap_or(-1.0)
+    };
+    assert_eq!(component_score(&candidate("skin_tone", "fair")), 0.0);
+    assert!(component_score(&candidate("face_archetype", "ฝรั่ง")) > 0.0);
+}
+
+#[test]
+fn discovered_soft_nodes_use_relevance_gate() {
+    let viewer = Persona {
+        partner_preferences: PartnerPreferences {
+            discovered_attributes: vec![DiscoveredAttribute {
+                dimension: "face_archetype".into(),
+                label: "face_archetype".into(),
+                value: "หมวย".into(),
+                evidence: "ขอสาวหมวย".into(),
+                confidence: 1.0,
+                filter_type: AttributeFilterType::SoftPreference,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let candidate = Persona {
+        self_profile: SelfProfile {
+            discovered_attributes: vec![DiscoveredAttribute {
+                dimension: "face_archetype".into(),
+                label: "face_archetype".into(),
+                value: "ตี๋".into(),
+                evidence: "เป็นหนุ่มตี๋".into(),
+                confidence: 1.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let matcher = |cos: f64| {
+        let c = cos.clamp(0.0, 1.0);
+        let s = (1.0 - c * c).sqrt();
+        let mut v = std::collections::HashMap::new();
+        v.insert(text_key("หมวย"), vec![1.0f32, 0.0]);
+        v.insert(text_key("ตี๋"), vec![c as f32, s as f32]);
+        HybridMatcher::new(v, 0.9)
+    };
+    let component_score = |m: &dyn SemanticMatcher| {
+        score_pair_with_matcher(&viewer, &candidate, m)
+            .unwrap()
+            .components
+            .iter()
+            .find(|x| x.attribute == "face_archetype")
+            .map(|x| x.score)
+            .unwrap_or(-1.0)
+    };
+    assert_eq!(component_score(&matcher(0.58)), 0.0);
+    assert!(component_score(&matcher(0.85)) > 0.0);
 }

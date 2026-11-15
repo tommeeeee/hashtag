@@ -21,8 +21,8 @@ pub use psychometrics::*;
 pub use scoring::*;
 pub use semantic::*;
 pub use validation::{
-    dual_layer_relatedness, normalize_value, ontology_path, source_has, validate_persona,
-    validate_persona_with_matcher, wu_palmer,
+    dual_layer_relatedness, normalize_value, ontology_path, promote_gender_requirement, source_has,
+    validate_persona, validate_persona_with_matcher, wu_palmer,
 };
 pub use values::*;
 

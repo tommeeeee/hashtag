@@ -4,7 +4,10 @@ use crate::{
     application::{ports::QueryCachePort, services::persona::PersonaAI},
     domain::{
         error::AppError,
-        persona::{source_has, validate_persona, validate_persona_with_matcher, AnalysisProvenance, Persona},
+        persona::{
+            source_has, validate_persona, validate_persona_with_matcher, AnalysisProvenance,
+            Persona,
+        },
     },
 };
 use async_trait::async_trait;
@@ -224,8 +227,14 @@ impl ProviderPersonaAI {
                     .traits
                     .push(crate::domain::persona::EvidenceTrait {
                         attribute: attribute.into(),
-                        value: evidence.into(),
-                        evidence: evidence.into(),
+                        value: if demo_negative_context(self_prompt, evidence).is_some() {
+                            format!("avoid:{evidence}")
+                        } else {
+                            evidence.into()
+                        },
+                        evidence: demo_negative_context(self_prompt, evidence)
+                            .unwrap_or(evidence)
+                            .into(),
                         confidence: 1.0,
                         ..Default::default()
                     });
@@ -235,8 +244,14 @@ impl ProviderPersonaAI {
                     .criteria
                     .push(crate::domain::persona::Criterion {
                         attribute: attribute.into(),
-                        value: evidence.into(),
-                        evidence: evidence.into(),
+                        value: if demo_negative_context(partner_prompt, evidence).is_some() {
+                            format!("avoid:{evidence}")
+                        } else {
+                            evidence.into()
+                        },
+                        evidence: demo_negative_context(partner_prompt, evidence)
+                            .unwrap_or(evidence)
+                            .into(),
                         kind: "soft".into(),
                         weight: 1.0,
                         ..Default::default()
@@ -268,11 +283,74 @@ impl ProviderPersonaAI {
                 break;
             }
         }
+        // Demo-only closed habit grammar. Provider-mode extraction remains semantic.
+        for (source, is_self) in [(self_prompt, true), (partner_prompt, false)] {
+            let habit = [
+                "ไม่สูบบุหรี่",
+                "ไม่สูบ",
+                "non-smoker",
+                "nonsmoker",
+                "สูบบุหรี่",
+                "smoker",
+            ]
+            .iter()
+            .find_map(|word| demo_literal(source, word));
+            if let Some(evidence) = habit {
+                if is_self {
+                    p.self_profile
+                        .traits
+                        .push(crate::domain::persona::EvidenceTrait {
+                            attribute: "smoking".into(),
+                            value: evidence.into(),
+                            evidence: evidence.into(),
+                            confidence: 1.0,
+                            ..Default::default()
+                        });
+                } else {
+                    let clause = source
+                        .split([',', ';', '\n'])
+                        .find(|c| c.contains(evidence))
+                        .unwrap_or(evidence);
+                    let hard = ["ต้อง", "ห้าม", "ไม่เอา", "must", "only"]
+                        .iter()
+                        .any(|m| clause.contains(m));
+                    p.partner_preferences
+                        .criteria
+                        .push(crate::domain::persona::Criterion {
+                            attribute: "smoking".into(),
+                            value: evidence.into(),
+                            evidence: clause.into(),
+                            kind: if hard { "hard" } else { "soft" }.into(),
+                            weight: 1.0,
+                            ..Default::default()
+                        });
+                }
+            }
+        }
         capture_general_specs(&mut p, self_prompt, partner_prompt);
         validate_persona(&mut p, self_prompt, partner_prompt).map_err(|e| invalid(&e))?;
         Ok(p)
     }
 }
+// Preserve the local negation quote instead of grounding a positive noun alone.
+fn demo_negative_context<'a>(source: &'a str, evidence: &str) -> Option<&'a str> {
+    source.split([',', ';', '.', '\n']).find(|clause| {
+        clause.contains(evidence)
+            && [
+                "ไม่ชอบ",
+                "ไม่รัก",
+                "ไม่เลี้ยง",
+                "เกลียด",
+                "don't like",
+                "do not like",
+                "dislike",
+                "hate ",
+            ]
+            .iter()
+            .any(|marker| clause.to_lowercase().contains(marker))
+    })
+}
+
 // Word boundaries avoid interpreting "female" as "male" or "cathedral" as "cat".
 fn demo_literal<'a>(source: &'a str, needle: &str) -> Option<&'a str> {
     source
@@ -714,7 +792,7 @@ impl PersonaAI for ProviderPersonaAI {
             'hard' and 'dealbreaker' are MUST-HAVE requirements only when explicitly stated mandatory/must/only/never/ต้อง/เท่านั้น/ไม่เอา. Normal likes are soft. \
             For age ranges use min/max and literal evidence; for exclusions use avoid:<value> or smoking=never when explicit. \
             Confidence/weight within0..1; ontology_path on nodes is slash-separated, on traits an array. Do not invent income, health, religion, ethnicity, sexual orientation, clinical diagnoses or latent psychological scores. \
-            Explicitly stated appearance or attraction preferences (e.g. 'ตี๋', 'หมวย', 'สายฝอ', 'ชอบฝรั่ง', 'สูงขาว') ARE allowed: record them as preference nodes with dimension appearance or attraction using the literal source wording. When a user describes their OWN attraction identity or look (e.g. 'ฉันสายฝอ', 'เป็นคนตี๋'), record it as a SELF node with dimension attraction or appearance. Never infer appearance, ethnicity or orientation from prose — only record what is explicitly stated. \
+            Explicitly stated appearance or attraction preferences (e.g. 'ตี๋', 'หมวย', 'สายฝอ', 'ชอบฝรั่ง', 'สูงขาว') ARE allowed: record them as preference nodes using the literal source wording. Use atomic dimension and label face_archetype for facial/heritage look (ตี๋, หมวย, ฝรั่ง), skin_tone for complexion (ผิวขาว, ผิวแทน, ผิวเข้ม), body_build for physique (ผอม, อวบ, กล้าม), and height for stature. Split multi-axis wording such as สูงขาว into separate nodes; never put a face or physique description under skin_tone. Use appearance only when the physical axis is genuinely unclear, and attraction for an identity such as สายฝอ. Apply the same axes to explicit SELF descriptions. Never infer appearance, ethnicity or orientation from prose — only record what is explicitly stated. \
             analysis.self_summary is a concise factual summary of the self story. analysis.partner_summary summarizes ONLY partner_prompt and is empty when partner_prompt is empty. \
             Analyze personality, values, interaction style and self-presentation in up to6 personality_observations, separately from explicit facts. Each needs 1-3 EXACT unedited substrings from self_prompt as evidence, qualitative uncertainty and an alternative explanation. \
             Inferred observations are tentative interpretations, never diagnoses or verified facts. Do not put inferred personality in explicit traits or discovered_attributes. \
@@ -805,9 +883,12 @@ impl PersonaAI for ProviderPersonaAI {
             "Persona extraction completed"
         );
         let matcher = self.grounding_matcher(&persona).await;
-        if let Err(e) =
-            validate_persona_with_matcher(&mut persona, self_prompt, partner_prompt, matcher.as_ref())
-        {
+        if let Err(e) = validate_persona_with_matcher(
+            &mut persona,
+            self_prompt,
+            partner_prompt,
+            matcher.as_ref(),
+        ) {
             tracing::warn!(error = %e, "Extracted persona failed validation; normalizing evidence without dropping criteria");
             // Normalize evidence to a substring the user actually wrote and clamp weights, but
             // NEVER drop a criterion or node: silently losing the user's stated spec is worse
@@ -1004,18 +1085,28 @@ impl PersonaAI for ProviderPersonaAI {
     ) -> Result<String, AppError> {
         if self.is_mock {
             let preference = user_message.trim();
-            // Demo mode treats the typed message as the new preference spec verbatim.
-            let updated = if preference.chars().count() >= 3 {
-                Value::String(preference.to_owned())
-            } else {
+            let current = system
+                .split_once("(Prompt 2): \"")
+                .and_then(|(_, tail)| tail.split_once("\"\n"))
+                .map(|(prompt, _)| prompt)
+                .unwrap_or("");
+            let is_addition =
+                preference.starts_with("เพิ่ม") || preference.to_lowercase().starts_with("add ");
+            let wants_people = ["ขออีก", "ขอดูคน", "หาเลย", "เริ่มหา"]
+                .iter()
+                .any(|m| preference.contains(m));
+            let updated = if wants_people || preference.chars().count() < 3 {
                 Value::Null
+            } else if is_addition && !current.is_empty() {
+                Value::String(format!("{current}, {preference}"))
+            } else {
+                Value::String(preference.to_owned())
             };
             return Ok(json!({
-                "reply": format!("โอเคแก จดสเปค '{}' ให้แล้ว อยากเพิ่มเรื่องเพลง การแต่งตัว หรืองานอดิเรกอีกไหม หรือให้หาเลย?", preference),
+                "reply": if wants_people { "ได้เลย เดี๋ยวหาคนตามสเปคเดิมให้นะ".to_owned() } else { format!("สเปคที่เข้าใจตอนนี้: {}", updated.as_str().unwrap_or(current)) },
                 "updated_partner_prompt": updated,
-                "show_people": false
-            })
-            .to_string());
+                "show_people": wants_people
+            }).to_string());
         }
 
         let mut messages = Vec::new();

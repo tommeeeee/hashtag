@@ -28,6 +28,61 @@ pub(super) fn clean(value: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+/// Gender is a closed identity enum that must gate eligibility by exact canonical equality.
+/// The extractor sometimes emits a concrete gender requirement as a discovered
+/// dealbreaker/dealmaker instead of a hard criterion. That path scores gender with fuzzy
+/// semantic similarity (embeddings rate "female"~"male" as related) and only penalizes a
+/// mismatch instead of excluding, so opposite-gender candidates leak through and the
+/// retrieval gender filter never engages. Promote a concrete male/female/non-binary
+/// requirement into a hard criterion so the exact-equality gate and the gender pool filter
+/// both apply. This honors the user's stated requirement; a flexible/"any" gender stays
+/// unconstrained. Idempotent: an existing gender criterion wins and duplicate gender nodes
+/// are dropped so they cannot fuzzy-match alongside the hard gate.
+pub fn promote_gender_requirement(prefs: &mut PartnerPreferences) {
+    let is_gender = |a: &DiscoveredAttribute| {
+        a.dimension.eq_ignore_ascii_case("gender")
+            || a.label.eq_ignore_ascii_case("gender")
+            || a.label.eq_ignore_ascii_case("เพศ")
+            || a.label.eq_ignore_ascii_case("เพศที่มองหา")
+    };
+    if prefs
+        .criteria
+        .iter()
+        .any(|c| c.attribute.eq_ignore_ascii_case("gender"))
+    {
+        prefs.discovered_attributes.retain(|a| !is_gender(a));
+        return;
+    }
+    let mut promoted: Option<Criterion> = None;
+    prefs.discovered_attributes.retain(|a| {
+        if !is_gender(a) {
+            return true;
+        }
+        let canonical = normalize_value("gender", &a.value);
+        let concrete = matches!(canonical.as_str(), "male" | "female" | "non-binary");
+        let requirement = matches!(
+            a.filter_type,
+            AttributeFilterType::Dealbreaker | AttributeFilterType::Dealmaker
+        );
+        if concrete && requirement && promoted.is_none() {
+            promoted = Some(Criterion {
+                attribute: "gender".into(),
+                value: canonical,
+                kind: "hard".into(),
+                weight: 1.0,
+                evidence: a.evidence.clone(),
+                ..Default::default()
+            });
+            return false;
+        }
+        true
+    });
+    if let Some(c) = promoted {
+        prefs.criteria.push(c);
+    }
+}
+
 /// A small auditable alias set, not an inferred psychological or social classification.
 pub fn normalize_value(attribute: &str, value: &str) -> String {
     let v = clean(value);

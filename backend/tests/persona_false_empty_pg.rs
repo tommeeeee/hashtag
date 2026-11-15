@@ -17,8 +17,8 @@ use common::{create_session, request_json};
 use hastag_api::application::services::persona::PersonaIndex;
 use hastag_api::infrastructure::persona::PersonaStore;
 use hastag_api::{composition::app, store::Store};
-use serde_json::{json, Value};
 use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
+use serde_json::{json, Value};
 use sha2::Digest;
 
 const DIM: usize = 1536;
@@ -61,6 +61,8 @@ async fn false_empty_refill_with_structured_gender_filter_before_ann_limit() {
     let store = Store::connect(&url).await.unwrap();
     let index = PersonaStore::new(store.clone());
     let router = app(store.clone()).await;
+
+    index.get("schema-bootstrap").await.unwrap();
 
     // Reset candidate state so each run measures exactly the seeded population.
     for sql in [
@@ -136,7 +138,11 @@ async fn false_empty_refill_with_structured_gender_filter_before_ann_limit() {
         .unwrap();
 
     let (status, result) = request_json(&router, "POST", "/v2/matches", &token, None).await;
-    assert_eq!(status, axum::http::StatusCode::OK, "search failed: {result}");
+    assert_eq!(
+        status,
+        axum::http::StatusCode::OK,
+        "search failed: {result}"
+    );
 
     let matches = result["matches"].as_array().unwrap();
     let also = result["also_like"].as_array().unwrap();

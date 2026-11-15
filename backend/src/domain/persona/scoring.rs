@@ -267,16 +267,31 @@ pub fn build_match_explanation(
 /// the desired value and its supporting evidence belong to the other user and must never
 /// leave the service through search responses, agent replies, or stored history snapshots.
 pub fn redact_private_preferences(value: &mut serde_json::Value) {
-    let Some(components) = value.get_mut("components").and_then(|c| c.as_array_mut()) else {
-        return;
-    };
-    for component in components {
-        if component.get("direction").and_then(|d| d.as_str()) == Some("them_to_you") {
-            if let Some(obj) = component.as_object_mut() {
-                obj.insert("desired".into(), serde_json::Value::Null);
-                obj.insert("evidence".into(), serde_json::Value::Null);
-            }
-        }
+    // Dynamic preference labels are private free text too. Remove the whole reverse
+    // component; nulling desired/evidence alone still exposes its attribute and derived prose.
+    if let Some(components) = value.get_mut("components").and_then(|c| c.as_array_mut()) {
+        components.retain(|c| c["direction"].as_str() == Some("you_to_them"));
+    }
+    value["reason"] = serde_json::json!("Alignment with stated profile evidence; this is not a probability of relationship success.");
+    let own_unknowns: Vec<serde_json::Value> = value["components"].as_array().into_iter().flatten()
+        .filter(|c| c["status"] == "missing")
+        .take(4)
+        .map(|c| {
+            let label = explanation_label(c["attribute"].as_str().unwrap_or("Profile information"));
+            serde_json::json!({"text":format!("No information yet about {}.", label.to_lowercase()),"label":label})
+        }).collect();
+    if let Some(explanation) = value
+        .get_mut("match_explanation")
+        .and_then(|e| e.as_object_mut())
+    {
+        explanation.insert("them_to_you".into(), serde_json::json!([]));
+        explanation.insert("unknowns".into(), serde_json::json!(own_unknowns));
+        explanation.insert(
+            "summary".into(),
+            serde_json::json!(
+                "Alignment with your stated criteria from available profile evidence."
+            ),
+        );
     }
 }
 
@@ -291,6 +306,23 @@ pub enum PairExclusion {
     DealbreakerViolation,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AppearanceAxis {
+    FaceArchetype,
+    SkinTone,
+    BodyBuild,
+}
+
+fn appearance_axis(attribute: &str) -> Option<AppearanceAxis> {
+    let key = attribute.trim().to_lowercase().replace([' ', '-'], "_");
+    match key.as_str() {
+        "face_archetype" => Some(AppearanceAxis::FaceArchetype),
+        "skin_tone" => Some(AppearanceAxis::SkinTone),
+        "body_build" => Some(AppearanceAxis::BodyBuild),
+        _ => None,
+    }
+}
+
 #[derive(Clone)]
 struct Actual {
     value: String,
@@ -300,6 +332,7 @@ struct Actual {
 }
 fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
     let attr_clean = attribute.trim().to_lowercase();
+    let query_axis = appearance_axis(attribute);
     let scalar = match attr_clean.as_str() {
         "age" => p.age.map(|x| x.to_string()),
         "gender" => p.gender.clone(),
@@ -322,15 +355,16 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
         .iter()
         .filter(|t| {
             let t_attr = t.attribute.to_lowercase();
-            (t_attr == attr_clean
+            let direct_match = t_attr == attr_clean
                 || t_attr.contains(&attr_clean)
                 || attr_clean.contains(&t_attr)
                 || (attr_clean.starts_with("pet") && t_attr.ends_with("_affinity"))
                 || (attr_clean.contains("cat") && t_attr.contains("cat"))
                 || (attr_clean.contains("dog") && t_attr.contains("dog"))
-                || (attr_clean == "exercise" && (t_attr == "running" || t_attr == "workout")))
-                && t.confidence.is_finite()
-                && t.confidence > 0.0
+                || (attr_clean == "exercise" && (t_attr == "running" || t_attr == "workout"));
+            let axis_match = query_axis.is_some()
+                && (appearance_axis(&t_attr) == query_axis || t_attr == "appearance");
+            (direct_match || axis_match) && t.confidence.is_finite() && t.confidence > 0.0
         })
         .map(|t| Actual {
             value: t.value.clone(),
@@ -340,12 +374,17 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
         })
         .collect();
     for a in &p.discovered_attributes {
-        let matches = a.dimension.eq_ignore_ascii_case(attribute)
+        let direct_match = a.dimension.eq_ignore_ascii_case(attribute)
             || a.label.eq_ignore_ascii_case(attribute)
             || a.dimension.to_lowercase().contains(&attr_clean)
             || a.label.to_lowercase().contains(&attr_clean)
             || attr_clean.contains(&a.label.to_lowercase());
-        if matches && a.confidence.is_finite() && a.confidence > 0.0 {
+        let axis_match = query_axis.is_some()
+            && (appearance_axis(&a.dimension) == query_axis
+                || appearance_axis(&a.label) == query_axis
+                || a.dimension.eq_ignore_ascii_case("appearance")
+                || a.label.eq_ignore_ascii_case("appearance"));
+        if (direct_match || axis_match) && a.confidence.is_finite() && a.confidence > 0.0 {
             results.push(Actual {
                 value: a.value.clone(),
                 confidence: a.confidence.clamp(0.0, 1.0),
@@ -376,34 +415,105 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
             .any(|t| t.attribute.eq_ignore_ascii_case("appearance") && t.confidence > 0.0);
     let text_factor = if has_text_appearance { 0.5 } else { 1.0 };
     let arch_conf = (race_conf * text_factor).clamp(0.0, 1.0);
-    for arch in &p.visual_archetypes {
-        results.push(Actual {
-            value: arch.clone(),
-            confidence: arch_conf,
-            evidence: Some(arch.clone()),
-            vibe: None,
-        });
-    }
-    if let Some(ref sum) = p.visual_summary {
-        results.push(Actual {
-            value: sum.clone(),
-            confidence: (0.9 * race_conf * text_factor).clamp(0.0, 1.0),
-            evidence: Some(sum.clone()),
-            vibe: None,
-        });
+    if !matches!(
+        query_axis,
+        Some(AppearanceAxis::SkinTone) | Some(AppearanceAxis::BodyBuild)
+    ) {
+        for arch in &p.visual_archetypes {
+            results.push(Actual {
+                value: arch.clone(),
+                confidence: arch_conf,
+                evidence: Some(arch.clone()),
+                vibe: None,
+            });
+        }
+        if let Some(ref sum) = p.visual_summary {
+            results.push(Actual {
+                value: sum.clone(),
+                confidence: (0.9 * race_conf * text_factor).clamp(0.0, 1.0),
+                evidence: Some(sum.clone()),
+                vibe: None,
+            });
+        }
     }
     // Pixel-measured skin tone is an independent, more reliable signal than race for the
     // fair (ตี๋/หมวย) vs tan (เข้ม/น้ำผึ้ง) axis; it keeps its own measurement confidence.
-    if let Some(ref tone) = p.visual_skin_tone {
-        results.push(Actual {
-            value: tone.clone(),
-            confidence: p.visual_skin_confidence.unwrap_or(0.8).clamp(0.0, 1.0),
-            evidence: Some(format!("pixel-measured skin tone: {tone}")),
-            vibe: None,
-        });
+    if !matches!(
+        query_axis,
+        Some(AppearanceAxis::FaceArchetype) | Some(AppearanceAxis::BodyBuild)
+    ) {
+        if let Some(ref tone) = p.visual_skin_tone {
+            results.push(Actual {
+                value: tone.clone(),
+                confidence: p.visual_skin_confidence.unwrap_or(0.8).clamp(0.0, 1.0),
+                evidence: Some(format!("pixel-measured skin tone: {tone}")),
+                vibe: None,
+            });
+        }
     }
     results
 }
+/// The closed, pixel-measured skin-tone axis. Like gender/age this is a typed
+/// attribute with a fixed canonical value set produced by our own segmenter, not an
+/// open-ended text field — so it is matched structurally instead of via the dense
+/// embedding floor (which conflates ผิวขาว with a face archetype like สาวหมวย).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SkinTone {
+    Fair,
+    WarmTan,
+    DeepTan,
+}
+
+impl SkinTone {
+    const ALL: [SkinTone; 3] = [SkinTone::Fair, SkinTone::WarmTan, SkinTone::DeepTan];
+    fn canonical(self) -> &'static str {
+        match self {
+            SkinTone::Fair => "fair",
+            SkinTone::WarmTan => "warm_tan",
+            SkinTone::DeepTan => "deep_tan",
+        }
+    }
+    fn from_canonical(v: &str) -> Option<SkinTone> {
+        let v = clean(v);
+        SkinTone::ALL.into_iter().find(|t| t.canonical() == v)
+    }
+}
+
+/// Canonicalize a skin-tone spec/evidence value onto the closed enum. Exact canonical
+/// strings match directly; anything else (e.g. Thai ผิวขาว/ผิวแทน/ผิวเข้ม) is mapped by
+/// the semantic matcher to the closest canonical anchor, but ONLY on a clear relative
+/// winner. A face archetype such as สาวหมวย sits roughly equidistant from all three
+/// tones, so it is NOT misread as a skin tone. This is closed-enum canonicalization
+/// (like gender), not an open-ended hardcoded synonym table.
+fn spec_skin_tone(value: &str, m: &dyn SemanticMatcher) -> Option<SkinTone> {
+    if let Some(t) = SkinTone::from_canonical(value) {
+        return Some(t);
+    }
+    let v = clean(value);
+    if v.is_empty() {
+        return None;
+    }
+    let mut best: Option<(SkinTone, f64)> = None;
+    let mut second = 0.0f64;
+    for t in SkinTone::ALL {
+        let s = m.similarity(&v, t.canonical());
+        match best {
+            Some((_, bs)) if s > bs => {
+                second = bs;
+                best = Some((t, s));
+            }
+            Some(_) => second = second.max(s),
+            None => best = Some((t, s)),
+        }
+    }
+    let (tone, top) = best?;
+    if top >= 0.55 && top - second >= 0.10 {
+        Some(tone)
+    } else {
+        None
+    }
+}
+
 fn similarity(c: &Criterion, actual: &Actual, hard: bool, m: &dyn SemanticMatcher) -> f64 {
     if c.attribute == "age" {
         let Ok(age) = actual.value.parse::<f64>() else {
@@ -475,10 +585,32 @@ fn similarity(c: &Criterion, actual: &Actual, hard: bool, m: &dyn SemanticMatche
             return ont;
         }
     }
+    // Skin tone is a typed axis: canonicalize both sides onto the closed enum and compare
+    // structurally. A Thai spec (ผิวขาว) matches the stored pixel enum (fair) directly, and
+    // a face archetype is never accepted as skin-tone evidence (cross-axis → 0). This runs
+    // before the general appearance path so skin-tone never depends on the dense floor.
+    if !matches!(
+        appearance_axis(&c.attribute),
+        Some(AppearanceAxis::FaceArchetype) | Some(AppearanceAxis::BodyBuild)
+    ) {
+        if let Some(spec_tone) = spec_skin_tone(&desired, m) {
+            return match spec_skin_tone(&observed, m) {
+                Some(ev) if ev == spec_tone => 1.0,
+                _ => 0.0,
+            };
+        }
+    }
     // General semantic matching for any other spec (appearance, lifestyle,
-    // personality, habits, attraction, arbitrary open-ended nodes).
+    // personality, habits, attraction, arbitrary open-ended nodes). Soft matches are
+    // relevance-gated: a dense-only cross-dimension hit (ผิวขาว↔สาวหมวย, coffee↔K-pop)
+    // is the embedding floor, not evidence, so it must not count toward soft alignment.
+    // Hard requirements keep full dense recall (a false negative would wrongly exclude).
     if !desired.is_empty() && !observed.is_empty() {
-        return m.similarity(&desired, &observed);
+        return if hard {
+            m.similarity(&desired, &observed)
+        } else {
+            m.soft_similarity(&desired, &observed)
+        };
     }
     0.0
 }
@@ -487,6 +619,12 @@ fn discovered_attribute_similarity(
     cand: &DiscoveredAttribute,
     m: &dyn SemanticMatcher,
 ) -> f64 {
+    let p_axis = appearance_axis(&pref.dimension).or_else(|| appearance_axis(&pref.label));
+    let c_axis = appearance_axis(&cand.dimension).or_else(|| appearance_axis(&cand.label));
+    if matches!((p_axis, c_axis), (Some(a), Some(b)) if a != b) {
+        return 0.0;
+    }
+
     let p_val = clean(&pref.value);
     let c_val = clean(&cand.value);
 
@@ -495,7 +633,11 @@ fn discovered_attribute_similarity(
         if p_val == c_val {
             return 1.0;
         }
-        let sim = m.similarity(&p_val, &c_val);
+        let sim = if pref.filter_type == AttributeFilterType::Dealbreaker {
+            m.similarity(&p_val, &c_val)
+        } else {
+            m.soft_similarity(&p_val, &c_val)
+        };
         if sim > 0.0 {
             return sim;
         }
@@ -721,8 +863,8 @@ fn direction(
                 let t_ev = clean(&t.evidence);
                 if !p_val.is_empty()
                     && (t_val == p_val
-                        || m.similarity(&t_val, &p_val) > 0.0
-                        || m.similarity(&t_ev, &p_val) > 0.0)
+                        || m.soft_similarity(&t_val, &p_val) > 0.0
+                        || m.soft_similarity(&t_ev, &p_val) > 0.0)
                 {
                     actuals.push(Actual {
                         value: t.value.clone(),
@@ -736,7 +878,7 @@ fn direction(
                 .into_iter()
                 .filter(|a| a.confidence > 0.0)
                 .map(|a| {
-                    let val_sim = m.similarity(&clean(&a.value), &p_val);
+                    let val_sim = m.soft_similarity(&clean(&a.value), &p_val);
                     (a.value, a.evidence, val_sim, a.confidence)
                 })
                 .max_by(|(_, _, s1, c1), (_, _, s2, c2)| (s1 * c1).total_cmp(&(s2 * c2)))

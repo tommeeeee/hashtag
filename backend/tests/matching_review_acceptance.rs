@@ -1,0 +1,333 @@
+//! Independent acceptance probes for the matching audit. Failing probes document
+//! unmet user intent; they deliberately do not weaken production validation.
+mod common;
+
+use axum::{http::StatusCode, Router};
+use common::{create_session, request_json, setup_app_and_store};
+use serde_json::{json, Value};
+
+async fn onboard(app: &Router, token: &str, about: &str, wants: &str) {
+    let (status, draft) = request_json(
+        app,
+        "POST",
+        "/v2/persona/extract",
+        token,
+        Some(json!({"self_prompt":about,"partner_prompt":wants,"adult_confirmed":true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "extract: {draft}");
+    let (status, result) = request_json(
+        app,
+        "POST",
+        "/v2/persona/confirm",
+        token,
+        Some(json!({"draft_id":draft["draft_id"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "confirm: {result}");
+}
+
+async fn search(app: &Router, token: &str, prompt: Option<&str>) -> Value {
+    let body = prompt.map(|p| json!({"prompt":p}));
+    let (status, result) = request_json(app, "POST", "/v2/matches", token, body).await;
+    assert_eq!(status, StatusCode::OK, "search: {result}");
+    result
+}
+
+fn ids(result: &Value) -> Vec<&str> {
+    ["matches", "also_like"]
+        .into_iter()
+        .flat_map(|k| result[k].as_array().unwrap())
+        .map(|m| m["profile"]["id"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn refined_search_changes_results_without_mutating_saved_preferences() {
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, _) = create_session(&store).await;
+    let (coffee, coffee_id) = create_session(&store).await;
+    let (runner, runner_id) = create_session(&store).await;
+    onboard(
+        &app,
+        &viewer,
+        "ชื่อ Mali ผู้หญิง อายุ29 ชอบแมว",
+        "ต้องเป็นผู้ชาย, ชอบกาแฟ",
+    )
+    .await;
+    onboard(&app, &coffee, "ชื่อ Coffee ผู้ชาย อายุ30 ชอบกาแฟ", "").await;
+    onboard(&app, &runner, "ชื่อ Runner ผู้ชาย อายุ30 ชอบวิ่ง", "").await;
+    let original = search(&app, &viewer, None).await;
+    assert!(
+        ids(&original).contains(&coffee_id.as_str()),
+        "coffee not found: {original}"
+    );
+    assert!(!ids(&original).contains(&runner_id.as_str()));
+    let refined = search(&app, &viewer, Some("ต้องเป็นผู้ชาย, ชอบวิ่ง")).await;
+    println!("REFINEMENT original={} refined={}", original, refined);
+    assert!(
+        ids(&refined).contains(&runner_id.as_str()),
+        "runner not found: {refined}"
+    );
+    assert!(!ids(&refined).contains(&coffee_id.as_str()));
+    let (_, saved) = request_json(&app, "GET", "/v2/persona", &viewer, None).await;
+    assert_eq!(saved["partner_prompt"], "ต้องเป็นผู้ชาย, ชอบกาแฟ");
+}
+
+#[tokio::test]
+async fn demo_must_not_silently_drop_explicit_nonsmoker_requirement() {
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, _) = create_session(&store).await;
+    let (status, result) = request_json(
+        &app,
+        "POST",
+        "/v2/persona/extract",
+        &viewer,
+        Some(json!({"self_prompt":"ชื่อ Mali ผู้หญิง อายุ29 ชอบกาแฟ",
+            "partner_prompt":"ต้องเป็นผู้ชาย, ต้องไม่สูบบุหรี่, ชอบกาแฟ", "adult_confirmed":true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "extract: {result}");
+    println!(
+        "NONSMOKER interpreted={}",
+        result["persona"]["partner_preferences"]
+    );
+    let prefs = result["persona"]["partner_preferences"].to_string();
+    assert!(
+        prefs.contains("smoking") || prefs.contains("ไม่สูบ"),
+        "explicit nonsmoker requirement silently disappeared: {prefs}"
+    );
+}
+
+#[tokio::test]
+async fn demo_incremental_chat_must_preserve_existing_spec() {
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, _) = create_session(&store).await;
+    onboard(
+        &app,
+        &viewer,
+        "ชื่อ Mali ผู้หญิง อายุ29 ชอบแมว",
+        "ต้องเป็นผู้ชาย, ชอบกาแฟ",
+    )
+    .await;
+    let (status, result) = request_json(
+        &app,
+        "POST",
+        "/v2/agent/chat",
+        &viewer,
+        Some(json!({"message":"เพิ่มชอบวิ่งด้วย", "history":[]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "chat: {result}");
+    println!("INCREMENTAL_CHAT result={result}");
+    let updated = result["partner_prompt"].as_str().unwrap();
+    assert!(
+        updated.contains("กาแฟ") && updated.contains("ผู้ชาย") && updated.contains("วิ่ง"),
+        "adding running lost the existing spec: {updated}"
+    );
+}
+
+#[tokio::test]
+async fn hard_only_request_should_surface_eligible_people_without_inventing_a_score() {
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, _) = create_session(&store).await;
+    let (candidate, candidate_id) = create_session(&store).await;
+    onboard(&app, &viewer, "ชื่อ Mali ผู้หญิง อายุ29", "ต้องเป็นผู้ชาย").await;
+    onboard(&app, &candidate, "ชื่อ Arun ผู้ชาย อายุ30", "").await;
+    let result = search(&app, &viewer, None).await;
+    println!("HARD_ONLY result={result}");
+    let eligible = result["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["profile"]["id"] == candidate_id)
+        .expect("eligible candidate");
+    assert_eq!(eligible["ranking_available"], false);
+    assert!(eligible["match_percent"].is_null());
+    assert_eq!(eligible["tier"], "eligible");
+    assert!(
+        ids(&result).contains(&candidate_id.as_str()),
+        "an eligible man exists but a gender-only request returns no people: {result}"
+    );
+}
+
+#[tokio::test]
+async fn demo_negated_cat_preference_must_not_reward_cat_lovers() {
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, _) = create_session(&store).await;
+    let (candidate, candidate_id) = create_session(&store).await;
+    onboard(
+        &app,
+        &viewer,
+        "ชื่อ Mali ผู้หญิง อายุ29 ชอบกาแฟ",
+        "ต้องเป็นผู้ชาย, ไม่ชอบแมว",
+    )
+    .await;
+    onboard(&app, &candidate, "ชื่อ Arun ผู้ชาย อายุ30 ชอบแมว", "").await;
+    let result = search(&app, &viewer, None).await;
+    println!("NEGATED_CAT result={result}");
+    assert!(
+        !ids(&result).contains(&candidate_id.as_str()),
+        "negated cat preference recommended a cat lover: {result}"
+    );
+}
+
+#[tokio::test]
+async fn private_dynamic_preference_label_must_not_escape_through_public_response() {
+    use hastag_api::application::services::persona::{PersonaAI, PersonaIndex};
+    use hastag_api::domain::persona::{validate_persona, Persona};
+    use hastag_api::infrastructure::persona::{PersonaStore, ProviderPersonaAI};
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, _) = create_session(&store).await;
+    let (candidate, candidate_id) = create_session(&store).await;
+    onboard(
+        &app,
+        &viewer,
+        "ชื่อ Mali ผู้หญิง อายุ29 ชอบกาแฟ",
+        "ต้องเป็นผู้ชาย, ชอบกาแฟ",
+    )
+    .await;
+    let about = "ชื่อ Arun ผู้ชาย อายุ30 ชอบกาแฟ";
+    let wants = "ชอบกาแฟ";
+    onboard(&app, &candidate, about, wants).await;
+    let index = PersonaStore::new(store.clone());
+    let mut record = index.get(&candidate_id).await.unwrap().unwrap();
+    record["persona"]["partner_preferences"]["criteria"] = json!([]);
+    record["persona"]["partner_preferences"]["discovered_attributes"] = json!([{
+        "dimension":"hobby", "label":"กาแฟ_PRIVATE_LABEL_CANARY_X9", "value":"กาแฟ",
+        "evidence":"กาแฟ", "confidence":1.0, "filter_type":"soft_preference"
+    }]);
+    let mut persona: Persona = serde_json::from_value(record["persona"].clone()).unwrap();
+    validate_persona(&mut persona, about, wants)
+        .expect("dynamic label is accepted by production validation");
+    record["persona"] = serde_json::to_value(persona).unwrap();
+    let ai = ProviderPersonaAI::from_env().unwrap();
+    let vectors = ai.embeddings(&[about.into(), wants.into()]).await.unwrap();
+    index
+        .publish(&candidate_id, &record, &vectors[0], &vectors[1])
+        .await
+        .unwrap();
+    let result = search(&app, &viewer, None).await;
+    assert!(
+        ids(&result).contains(&candidate_id.as_str()),
+        "candidate must be scored: {result}"
+    );
+    assert!(
+        !result.to_string().contains("PRIVATE_LABEL_CANARY_X9"),
+        "private dynamic preference label leaked in response: {result}"
+    );
+}
+
+#[tokio::test]
+async fn reverse_zero_must_not_be_reported_as_a_successful_mutual_match() {
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, _) = create_session(&store).await;
+    let (candidate, candidate_id) = create_session(&store).await;
+    onboard(
+        &app,
+        &viewer,
+        "ชื่อ Mali ผู้หญิง อายุ29 ชอบแมว",
+        "ต้องเป็นผู้ชาย, ชอบกาแฟ",
+    )
+    .await;
+    onboard(&app, &candidate, "ชื่อ Arun ผู้ชาย อายุ30 ชอบกาแฟ", "ชอบผู้ชาย").await;
+    let result = search(&app, &viewer, None).await;
+    assert!(
+        !ids(&result).contains(&candidate_id.as_str()),
+        "forward=100 but reverse=0 must not become a 100% match: {result}"
+    );
+}
+
+#[tokio::test]
+async fn nonsmoker_requirement_excludes_smokers_and_unknowns() {
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, _) = create_session(&store).await;
+    onboard(
+        &app,
+        &viewer,
+        "ชื่อ Mali ผู้หญิง อายุ29 ชอบกาแฟ",
+        "ต้องเป็นผู้ชาย, ต้องไม่สูบบุหรี่, ชอบกาแฟ",
+    )
+    .await;
+    let mut expected = None;
+    for (name, smoking) in [("Clean", "ไม่สูบบุหรี่"), ("Smoker", "สูบบุหรี่"), ("Unknown", "")]
+    {
+        let (token, uid) = create_session(&store).await;
+        onboard(
+            &app,
+            &token,
+            &format!("ชื่อ {name} ผู้ชาย อายุ30 ชอบกาแฟ {smoking}"),
+            "",
+        )
+        .await;
+        if name == "Clean" {
+            expected = Some(uid);
+        }
+    }
+    let result = search(&app, &viewer, None).await;
+    assert_eq!(ids(&result), vec![expected.as_deref().unwrap()], "{result}");
+}
+
+#[tokio::test]
+async fn gender_requirement_as_discovered_dealbreaker_must_exclude_opposite_gender() {
+    use hastag_api::application::services::persona::{PersonaAI, PersonaIndex};
+    use hastag_api::domain::persona::{validate_persona, Persona};
+    use hastag_api::infrastructure::persona::{PersonaStore, ProviderPersonaAI};
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, viewer_id) = create_session(&store).await;
+    let self_prompt = "ชื่อ Mali ผู้หญิง อายุ29 ชอบกาแฟ";
+    let wants = "ต้องเป็นผู้หญิง";
+    onboard(&app, &viewer, self_prompt, wants).await;
+    // Force the representation the real provider sometimes emits: a concrete gender
+    // requirement as a discovered dealbreaker rather than a hard criterion. On production
+    // this form passed opposite-gender candidates (seek-female returned men, seek-male
+    // returned women) because the dealbreaker path fuzzy-matches gender and only penalizes.
+    let index = PersonaStore::new(store.clone());
+    let mut record = index.get(&viewer_id).await.unwrap().unwrap();
+    record["persona"]["partner_preferences"]["criteria"] = json!([]);
+    record["persona"]["partner_preferences"]["discovered_attributes"] = json!([{
+        "dimension":"gender","label":"Gender","value":"female","evidence":"ต้องเป็นผู้หญิง",
+        "confidence":1.0,"filter_type":"dealbreaker","ontology_path":"demographics/gender"
+    }]);
+    let mut persona: Persona = serde_json::from_value(record["persona"].clone()).unwrap();
+    validate_persona(&mut persona, self_prompt, wants).expect("gender dealbreaker is valid");
+    record["persona"] = serde_json::to_value(persona).unwrap();
+    let ai = ProviderPersonaAI::from_env().unwrap();
+    let vectors = ai
+        .embeddings(&[self_prompt.into(), wants.into()])
+        .await
+        .unwrap();
+    index
+        .publish(&viewer_id, &record, &vectors[0], &vectors[1])
+        .await
+        .unwrap();
+    let (woman, woman_id) = create_session(&store).await;
+    onboard(&app, &woman, "ชื่อ Fern ผู้หญิง อายุ30 ชอบกาแฟ", "").await;
+    let (man, man_id) = create_session(&store).await;
+    onboard(&app, &man, "ชื่อ Mark ผู้ชาย อายุ30 ชอบกาแฟ", "").await;
+    let result = search(&app, &viewer, None).await;
+    println!("GENDER_DEALBREAKER result={result}");
+    // Wiring proof: the search usecase must promote the discovered gender dealbreaker into a
+    // hard criterion. Without that call the response would still show criteria=[] and the
+    // gender only as a fuzzy dealbreaker, which is exactly the production leak. This assertion
+    // fails if promote_gender_requirement is removed from the search path, regardless of how
+    // demo embeddings happen to score the candidates.
+    let criteria = result["interpreted_preferences"]["criteria"]
+        .as_array()
+        .unwrap();
+    assert!(
+        criteria
+            .iter()
+            .any(|c| c["attribute"] == "gender" && c["value"] == "female" && c["kind"] == "hard"),
+        "search did not promote the gender dealbreaker to a hard criterion: {result}"
+    );
+    let returned = ids(&result);
+    assert!(
+        returned.contains(&woman_id.as_str()),
+        "female requirement dropped the woman: {result}"
+    );
+    assert!(
+        !returned.contains(&man_id.as_str()),
+        "gender dealbreaker passed a male candidate: {result}"
+    );
+}
