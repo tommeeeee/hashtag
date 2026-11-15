@@ -35,3 +35,7 @@ __pycache__/
 # Local Test Screenshots
 test_*.png
 crop_*.png
+
+# Local development process logs
+.dev-frontend.log
+backend/.dev-backend.log

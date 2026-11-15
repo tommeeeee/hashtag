@@ -1,0 +1,19 @@
+--- PHASE 1: interpretation (extract) ---
+{"id":"A1-muay","layer":"interpret","http":200,"ms":3995,"mode":"provider"}
+{"id":"A2-tee","layer":"interpret","http":200,"ms":3328,"mode":"provider"}
+{"id":"A3-farang","layer":"interpret","http":200,"ms":5840,"mode":"provider"}
+{"id":"A4-lukkhrueng","layer":"interpret","http":200,"ms":3793,"mode":"provider"}
+{"id":"L1-or-education","layer":"interpret","http":200,"ms":2913,"mode":"provider"}
+{"id":"L2-but-drinking","layer":"interpret","http":200,"ms":11629,"mode":"provider"}
+{"id":"L3-except-cats","layer":"interpret","http":200,"ms":3662,"mode":"provider"}
+{"id":"N1-multi-prohibition","layer":"interpret","http":502,"ms":2934,"err":"Could not interpret your partner spec from what you wrote; please rephrase and retry"}
+{"id":"N2-negated-cat","layer":"interpret","http":200,"ms":14799,"mode":"provider"}
+{"id":"R1-age-height","layer":"interpret","http":502,"ms":3128,"err":"Could not interpret your partner spec from what you wrote; please rephrase and retry"}
+{"id":"R2-exact-age","layer":"interpret","http":200,"ms":5785,"mode":"provider"}
+{"id":"C1-contradiction","layer":"interpret","http":502,"ms":3441,"err":"Could not interpret your partner spec from what you wrote; please rephrase and retry"}
+{"id":"E1-coffee-evidence","layer":"interpret","http":502,"ms":8060,"err":"Could not interpret your partner spec from what you wrote; please rephrase and retry"}
+--- PHASE 1b: multi-round revision (extract) ---
+{"id":"M1-base","layer":"revision","http":200,"ms":2797,"mode":"provider"}
+{"id":"M2-revise-age","layer":"revision","http":200,"ms":7590,"mode":"provider"}
+{"id":"M3-add-coffee","layer":"revision","http":200,"ms":6145,"mode":"provider"}
+DONE phase=interpret

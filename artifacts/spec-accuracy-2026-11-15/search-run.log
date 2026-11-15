@@ -1,0 +1,7 @@
+--- PHASE 2: search grounding (matches) ---
+{"id":"S1-muay-narrow","layer":"search","http":200,"ms":4680,"mode":"provider","pool":10,"scored":6,"primary":0,"also":6}
+{"id":"S2-tee","layer":"search","http":502,"ms":19267,"err":"Semantic matching is temporarily unavailable; please retry shortly"}
+{"id":"S3-farang","layer":"search","http":502,"ms":18710,"err":"Semantic matching is temporarily unavailable; please retry shortly"}
+{"id":"S4-coffee-evidence","layer":"search","http":200,"ms":3480,"mode":"provider","pool":10,"scored":6,"primary":0,"also":6}
+{"id":"S5-muay-broad","layer":"search","http":502,"ms":19772,"err":"Semantic matching is temporarily unavailable; please retry shortly"}
+DONE phase=search

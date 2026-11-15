@@ -1,0 +1,189 @@
+{
+  "id": "A2-tee",
+  "prompt": "ต้องเป็นผู้ชาย หนุ่มตี๋ หล่อแบบเกาหลี สายเกา อายุ25ถึง32ปี ต้องไม่สูบบุหรี่",
+  "expects": [
+    "male",
+    "East-Asian/ตี๋ visual archetype",
+    "age 25..32",
+    "nonsmoking hard"
+  ],
+  "forbids": [
+    "female"
+  ],
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 200,
+  "elapsed_ms": 3139,
+  "body": {
+    "draft_id": "25e54f09-56fb-4567-bd76-bfacaf1b0cff",
+    "expires_in": 900,
+    "mode": "provider",
+    "persona": {
+      "analysis": {
+        "observations_reviewed": false,
+        "partner_summary": "Looking for a male partner aged 25 to 32 who has a Korean style or 'ตี๋' look, is handsome, and strictly does not smoke.",
+        "personality_observations": [],
+        "provenance": {
+          "input_hash": "b241d99d90e095278d67f37a286e10a37555d1a0e85124068aedc25bfed57dd3",
+          "mode": "provider",
+          "model": "gemini-3.5-flash-lite",
+          "processed_at": "2026-11-15T16:13:12.635924745+00:00",
+          "request_id": "Ftr5arbrDMTG-8YPppTV6Qg",
+          "schema_version": "personality-v1"
+        },
+        "self_summary": "QA Matching Check is a 29-year-old female living in Bangkok, Thailand, who enjoys coffee and running.",
+        "unknowns": [
+          "Occupation",
+          "Education",
+          "MBTI"
+        ]
+      },
+      "follow_up_questions": [
+        "What is your current occupation?",
+        "Do you have any specific education background you would like to share?"
+      ],
+      "lifestyle_aspect_preview": null,
+      "partner_preferences": {
+        "criteria": [
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "gender",
+            "csajbok_factor": null,
+            "evidence": "ต้องเป็นผู้ชาย",
+            "ism_category": null,
+            "kind": "hard",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "male",
+            "weight": 1
+          },
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "age",
+            "csajbok_factor": null,
+            "evidence": "อายุ25ถึง32ปี",
+            "ism_category": null,
+            "kind": "hard",
+            "max": 32,
+            "min": 25,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "25-32",
+            "weight": 1
+          },
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "smoking",
+            "csajbok_factor": null,
+            "evidence": "ต้องไม่สูบบุหรี่",
+            "ism_category": null,
+            "kind": "hard",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "never",
+            "weight": 1
+          }
+        ],
+        "dealbreakers": [],
+        "dealmakers": [],
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "face_archetype",
+            "evidence": "หนุ่มตี๋ หล่อแบบเกาหลี สายเกา",
+            "filter_type": "dealmaker",
+            "label": "ตี๋",
+            "ontology_path": "appearance/face_archetype",
+            "research_tag": null,
+            "value": "ตี๋",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "attraction",
+            "evidence": "หล่อแบบเกาหลี สายเกา",
+            "filter_type": "soft_preference",
+            "label": "สายเกา",
+            "ontology_path": "appearance/attraction",
+            "research_tag": null,
+            "value": "สายเกา",
+            "vibe_vector": null
+          }
+        ],
+        "hard_filters": null,
+        "ism_criteria": []
+      },
+      "personality_aspect_preview": null,
+      "schema_version": 3,
+      "self_profile": {
+        "age": 29,
+        "country": "thailand",
+        "cultural_capital": null,
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "location",
+            "evidence": "กรุงเทพมหานคร",
+            "filter_type": "flexible",
+            "label": "location",
+            "ontology_path": "demographics/location",
+            "research_tag": null,
+            "value": "กรุงเทพมหานคร",
+            "vibe_vector": null
+          }
+        ],
+        "display_name": "QA Matching Check",
+        "education": null,
+        "gender": "female",
+        "gumo_triples": [],
+        "lifestyle_aio": [],
+        "mbti": null,
+        "occupation": null,
+        "psychometrics": null,
+        "schwartz_values": [],
+        "traits": [
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ชอบกาแฟและวิ่ง",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "FoodAndDining",
+              "Beverages",
+              "NonAlcohol",
+              "Coffee"
+            ],
+            "taste_vibe": null,
+            "value": "coffee"
+          },
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ชอบกาแฟและวิ่ง",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "Sports",
+              "Endurance",
+              "Running"
+            ],
+            "taste_vibe": null,
+            "value": "running"
+          }
+        ],
+        "visual_archetypes": [],
+        "visual_confidence": null,
+        "visual_skin_confidence": null,
+        "visual_skin_tone": null,
+        "visual_summary": null
+      }
+    }
+  }
+}

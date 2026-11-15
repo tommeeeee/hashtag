@@ -1,0 +1,198 @@
+{
+  "id": "A3-farang",
+  "prompt": "ต้องเป็นผู้หญิง สายฝอ ลูกครึ่งฝรั่ง ผิวแทน แข็งแรง อายุ26ถึง35ปี",
+  "expects": [
+    "female",
+    "Western-looking/สายฝอ archetype",
+    "mixed-race",
+    "tan skin",
+    "age 26..35"
+  ],
+  "forbids": [
+    "male"
+  ],
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 200,
+  "elapsed_ms": 3021,
+  "body": {
+    "draft_id": "d29a6131-3e29-46de-b3c4-9c538e0dc677",
+    "expires_in": 900,
+    "mode": "provider",
+    "persona": {
+      "analysis": {
+        "observations_reviewed": false,
+        "partner_summary": "Looking for a female partner aged 26 to 35 who is mixed-race Westerner style (Sai Fho), tanned skin, and athletic.",
+        "personality_observations": [],
+        "provenance": {
+          "input_hash": "cd9e2e41caa873c472ee5e1f577e5a191e4a16487c55e3a2e934081a480ae1d4",
+          "mode": "provider",
+          "model": "gemini-3.5-flash-lite",
+          "processed_at": "2026-11-15T16:13:16.849976437+00:00",
+          "request_id": "Gtr5aobyH8K9jMcPqrDFuQI",
+          "schema_version": "personality-v1"
+        },
+        "self_summary": "QA Matching Check is a 29-year-old female living in Bangkok, Thailand, who enjoys coffee and running.",
+        "unknowns": [
+          "Occupation",
+          "Education",
+          "MBTI"
+        ]
+      },
+      "follow_up_questions": [
+        "What is your occupation and educational background?",
+        "Do you have any specific relationship goals or pet preferences?"
+      ],
+      "lifestyle_aspect_preview": null,
+      "partner_preferences": {
+        "criteria": [
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "age",
+            "csajbok_factor": null,
+            "evidence": "อายุ26ถึง35ปี",
+            "ism_category": null,
+            "kind": "hard",
+            "max": 35,
+            "min": 26,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "26-35",
+            "weight": 1
+          },
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "gender",
+            "csajbok_factor": null,
+            "evidence": "ต้องเป็นผู้หญิง",
+            "ism_category": null,
+            "kind": "hard",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "female",
+            "weight": 1
+          }
+        ],
+        "dealbreakers": [],
+        "dealmakers": [],
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "attraction",
+            "evidence": "สายฝอ",
+            "filter_type": "dealmaker",
+            "label": "Attraction",
+            "ontology_path": "appearance/attraction",
+            "research_tag": null,
+            "value": "สายฝอ",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "face_archetype",
+            "evidence": "ลูกครึ่งฝรั่ง",
+            "filter_type": "dealmaker",
+            "label": "Face Archetype",
+            "ontology_path": "appearance/face_archetype",
+            "research_tag": null,
+            "value": "ลูกครึ่งฝรั่ง",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "skin_tone",
+            "evidence": "ผิวแทน",
+            "filter_type": "dealmaker",
+            "label": "Skin Tone",
+            "ontology_path": "appearance/skin_tone",
+            "research_tag": null,
+            "value": "ผิวแทน",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "body_build",
+            "evidence": "แข็งแรง",
+            "filter_type": "dealmaker",
+            "label": "Body Build",
+            "ontology_path": "appearance/body_build",
+            "research_tag": null,
+            "value": "แข็งแรง",
+            "vibe_vector": null
+          }
+        ],
+        "hard_filters": null,
+        "ism_criteria": []
+      },
+      "personality_aspect_preview": null,
+      "schema_version": 3,
+      "self_profile": {
+        "age": 29,
+        "country": "thailand",
+        "cultural_capital": null,
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "location",
+            "evidence": "กรุงเทพมหานคร",
+            "filter_type": "flexible",
+            "label": "Location",
+            "ontology_path": "demographics/location",
+            "research_tag": null,
+            "value": "กรุงเทพมหานคร",
+            "vibe_vector": null
+          }
+        ],
+        "display_name": "QA Matching Check",
+        "education": null,
+        "gender": "female",
+        "gumo_triples": [],
+        "lifestyle_aio": [],
+        "mbti": null,
+        "occupation": null,
+        "psychometrics": null,
+        "schwartz_values": [],
+        "traits": [
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ชอบกาแฟ",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "FoodAndDining",
+              "Beverages",
+              "NonAlcohol",
+              "Coffee"
+            ],
+            "taste_vibe": null,
+            "value": "coffee"
+          },
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "วิ่ง",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "Sports",
+              "Endurance",
+              "Running"
+            ],
+            "taste_vibe": null,
+            "value": "running"
+          }
+        ],
+        "visual_archetypes": [],
+        "visual_confidence": null,
+        "visual_skin_confidence": null,
+        "visual_skin_tone": null,
+        "visual_summary": null
+      }
+    }
+  }
+}

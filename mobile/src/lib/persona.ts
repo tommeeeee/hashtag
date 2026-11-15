@@ -139,10 +139,11 @@ export type PersonaMatch = {
     traits: string[];
     photos?: Photo[];
   };
-  match_percent: number;
+  match_percent: number | null;
   forward_percent: number;
   reverse_percent: number | null;
-  assessment_mode?: 'reciprocal' | 'one_sided';
+  assessment_mode?: 'reciprocal' | 'one_sided' | 'eligibility_only';
+  ranking_available?: boolean;
   coverage: number;
   reason: string;
   components: ScoreComponent[];
@@ -158,6 +159,7 @@ export type PersonaMatchResponse = {
   thresholds: {primary: number; also_like: number};
   score_label: string;
   pool_size: number;
+  search_limited?: boolean;
   mode?: string;
   search_id?: string;
   match_history_queued?: boolean;

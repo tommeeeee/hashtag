@@ -1,0 +1,12 @@
+{
+  "id": "03-negation-exceptions",
+  "prompt": "ต้องเป็นผู้ชาย อายุ27ถึง35ปี ต้องไม่สูบบุหรี่และไม่สูบบุหรี่ไฟฟ้า ดื่มกับเพื่อนเป็นครั้งคราวได้ ไม่ได้บังคับให้งดแอลกอฮอล์ ถ้าชอบกาแฟด้วยจะดีแต่ไม่จำเป็น",
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "started_at": "2026-11-15T16:36:28.645Z",
+  "http_status": 502,
+  "elapsed_ms": 18515,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

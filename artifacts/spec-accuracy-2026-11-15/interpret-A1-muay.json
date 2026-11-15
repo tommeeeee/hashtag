@@ -1,0 +1,187 @@
+{
+  "id": "A1-muay",
+  "prompt": "ต้องเป็นผู้หญิง หน้าหมวย ผิวขาว ตาชั้นเดียว แบบสาวหมวยจีนๆ อายุ24ถึง30ปี",
+  "expects": [
+    "female",
+    "Chinese-looking/หมวย visual archetype",
+    "fair skin",
+    "age 24..30"
+  ],
+  "forbids": [
+    "male",
+    "invented hobby"
+  ],
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 200,
+  "elapsed_ms": 3130,
+  "body": {
+    "draft_id": "c5aae400-209d-48ec-b776-42ea6d7fa3cf",
+    "expires_in": 900,
+    "mode": "provider",
+    "persona": {
+      "analysis": {
+        "observations_reviewed": false,
+        "partner_summary": "Looking for a woman between 24 and 30 years old with a Chinese-style single-eyelid look, fair skin, and must be female.",
+        "personality_observations": [],
+        "provenance": {
+          "input_hash": "6a4e4542ca273b7a94423c57bc55cf68556a333b1c1cd89ac4e6215cb4bd127c",
+          "mode": "provider",
+          "model": "gemini-3.5-flash-lite",
+          "processed_at": "2026-11-15T16:13:08.102649544+00:00",
+          "request_id": "Edr5ar_iO4Ka_uMPi8bSiAM",
+          "schema_version": "personality-v1"
+        },
+        "self_summary": "QA Matching Check is a 29-year-old female living in Bangkok, Thailand, who enjoys coffee and running.",
+        "unknowns": [
+          "MBTI",
+          "Education",
+          "Occupation"
+        ]
+      },
+      "follow_up_questions": [
+        "What is your occupation?",
+        "What is your educational background?"
+      ],
+      "lifestyle_aspect_preview": null,
+      "partner_preferences": {
+        "criteria": [
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "gender",
+            "csajbok_factor": null,
+            "evidence": "ต้องเป็นผู้หญิง",
+            "ism_category": null,
+            "kind": "hard",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "female",
+            "weight": 1
+          },
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "age",
+            "csajbok_factor": null,
+            "evidence": "อายุ24ถึง30ปี",
+            "ism_category": null,
+            "kind": "hard",
+            "max": 30,
+            "min": 24,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "24-30",
+            "weight": 1
+          }
+        ],
+        "dealbreakers": [],
+        "dealmakers": [],
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "face_archetype",
+            "evidence": "หน้าหมวย",
+            "filter_type": "dealmaker",
+            "label": "Chinese-style look",
+            "ontology_path": "appearance/face_archetype",
+            "research_tag": null,
+            "value": "หมวย",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "skin_tone",
+            "evidence": "ผิวขาว",
+            "filter_type": "dealmaker",
+            "label": "Fair skin",
+            "ontology_path": "appearance/skin_tone",
+            "research_tag": null,
+            "value": "ผิวขาว",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "eye_feature",
+            "evidence": "ตาชั้นเดียว",
+            "filter_type": "dealmaker",
+            "label": "Single eyelid",
+            "ontology_path": "appearance/eye_feature",
+            "research_tag": null,
+            "value": "ตาชั้นเดียว",
+            "vibe_vector": null
+          }
+        ],
+        "hard_filters": null,
+        "ism_criteria": []
+      },
+      "personality_aspect_preview": null,
+      "schema_version": 3,
+      "self_profile": {
+        "age": 29,
+        "country": "thailand",
+        "cultural_capital": null,
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "location",
+            "evidence": "กรุงเทพมหานคร",
+            "filter_type": "flexible",
+            "label": "Location",
+            "ontology_path": "location",
+            "research_tag": null,
+            "value": "กรุงเทพมหานคร",
+            "vibe_vector": null
+          }
+        ],
+        "display_name": "QA Matching Check",
+        "education": null,
+        "gender": "female",
+        "gumo_triples": [],
+        "lifestyle_aio": [],
+        "mbti": null,
+        "occupation": null,
+        "psychometrics": null,
+        "schwartz_values": [],
+        "traits": [
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ชอบกาแฟ",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "FoodAndDining",
+              "Beverages",
+              "NonAlcohol",
+              "Coffee"
+            ],
+            "taste_vibe": null,
+            "value": "coffee"
+          },
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "วิ่ง",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "Sports",
+              "Endurance",
+              "Running"
+            ],
+            "taste_vibe": null,
+            "value": "running"
+          }
+        ],
+        "visual_archetypes": [],
+        "visual_confidence": null,
+        "visual_skin_confidence": null,
+        "visual_skin_tone": null,
+        "visual_summary": null
+      }
+    }
+  }
+}

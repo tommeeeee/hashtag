@@ -1,0 +1,9 @@
+{
+  "matching_http_status": 502,
+  "displayed_rows": 0,
+  "api_matches": 0,
+  "api_alternatives": 0,
+  "notice_failure_retry_verified": false,
+  "actual_notices_sent": 0,
+  "page_errors": []
+}

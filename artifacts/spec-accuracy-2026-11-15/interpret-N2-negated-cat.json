@@ -1,0 +1,18 @@
+{
+  "id": "N2-negated-cat",
+  "prompt": "ต้องเป็นผู้ชาย ไม่ชอบคนเลี้ยงแมว",
+  "expects": [
+    "male hard",
+    "avoid:cat polarity preserved"
+  ],
+  "forbids": [
+    "positive cat preference"
+  ],
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 502,
+  "elapsed_ms": 18247,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

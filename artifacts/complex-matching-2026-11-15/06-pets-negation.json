@@ -1,0 +1,17 @@
+{
+  "id": "06-pets-negation",
+  "prompt": "ต้องเป็นผู้ชาย ไม่เอาคนที่เลี้ยงแมวเพราะเราแพ้ขนแมว แต่เลี้ยงหมาได้ ชอบคนรักสัตว์ ไม่ได้แปลว่าต้องชอบแมว และไม่จำเป็นต้องมีสัตว์เลี้ยงเอง",
+  "expects": [
+    "male hard",
+    "exclude cat ownership",
+    "dogs allowed; not required",
+    "animal affinity preference",
+    "do NOT add positive cat preference",
+    "pet ownership not required"
+  ],
+  "http_status": 502,
+  "elapsed_ms": 2964,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

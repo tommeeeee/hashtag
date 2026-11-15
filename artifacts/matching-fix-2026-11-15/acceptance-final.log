@@ -1,0 +1,15 @@
+   Compiling hastag-api v0.1.0 (/Users/nammon/dev/hastag/backend)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.07s
+     Running tests/matching_review_acceptance.rs (backend/target/debug/deps/matching_review_acceptance-d368356273e539f0)
+
+running 8 tests
+test demo_negated_cat_preference_must_not_reward_cat_lovers ... ok
+test private_dynamic_preference_label_must_not_escape_through_public_response ... ok
+test hard_only_request_should_surface_eligible_people_without_inventing_a_score ... ok
+test reverse_zero_must_not_be_reported_as_a_successful_mutual_match ... ok
+test demo_must_not_silently_drop_explicit_nonsmoker_requirement ... ok
+test demo_incremental_chat_must_preserve_existing_spec ... ok
+test refined_search_changes_results_without_mutating_saved_preferences ... ok
+test nonsmoker_requirement_excludes_smokers_and_unknowns ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.09s

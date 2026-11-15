@@ -1,0 +1,12 @@
+{
+  "id": "04-or-education",
+  "prompt": "ต้องเป็นผู้ชาย จบจุฬาลงกรณ์มหาวิทยาลัยหรือธรรมศาสตร์แห่งใดแห่งหนึ่งก็ได้ ไม่ต้องจบทั้งสองแห่ง ถ้าเป็นนักพัฒนาซอฟต์แวร์จะดี แต่ทำอาชีพอื่นก็ได้",
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "started_at": "2026-11-15T16:36:48.668Z",
+  "http_status": 502,
+  "elapsed_ms": 17921,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

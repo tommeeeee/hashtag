@@ -1,0 +1,537 @@
+{
+  "also_like": [
+    {
+      "assessment_mode": "reciprocal",
+      "components": [
+        {
+          "actual": "male",
+          "attribute": "gender",
+          "desired": "male",
+          "direction": "you_to_them",
+          "evidence": null,
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "30",
+          "attribute": "age",
+          "desired": "30",
+          "direction": "you_to_them",
+          "evidence": null,
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "never",
+          "attribute": "smoking",
+          "desired": "never",
+          "direction": "you_to_them",
+          "evidence": "ไม่สูบ",
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "cafe hopping",
+          "attribute": "hobby",
+          "desired": "coffee",
+          "direction": "you_to_them",
+          "evidence": "คาเฟ่ฮอปปิ้ง",
+          "score": 58.21,
+          "status": "related",
+          "weight": 0.8
+        }
+      ],
+      "coverage": 1,
+      "forward_percent": 58.21,
+      "match_explanation": {
+        "birth_chart": null,
+        "differences": [],
+        "score_note": "The score combines both people's stated preferences and evidence found in their profiles. It is a ranking heuristic, not a probability of relationship success.",
+        "shared": [
+          {
+            "label": "Location",
+            "text": "You both mention thailand."
+          }
+        ],
+        "summary": "Alignment with your stated criteria from available profile evidence.",
+        "them_to_you": [],
+        "unknowns": [],
+        "you_to_them": [
+          {
+            "label": "Interests",
+            "text": "You're looking for interests — their profile points the same way."
+          }
+        ]
+      },
+      "match_percent": 62.32,
+      "profile": {
+        "age": 30,
+        "country": "thailand",
+        "display_name": "โนอาห์",
+        "education": "มหาวิทยาลัยธรรมศาสตร์ คณะวารสารศาสตร์",
+        "gender": "male",
+        "id": "11939068-f0f1-4fa3-89d6-10b3e9a16fff",
+        "occupation": "สตรีมเมอร์",
+        "photos": [
+          {
+            "height": 325,
+            "id": "cc2d640d-ff34-4148-984f-af2826438a6a",
+            "position": 0,
+            "urls": {
+              "card": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/11939068-f0f1-4fa3-89d6-10b3e9a16fff/cc2d640d-ff34-4148-984f-af2826438a6a/card.jpeg",
+              "hero": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/11939068-f0f1-4fa3-89d6-10b3e9a16fff/cc2d640d-ff34-4148-984f-af2826438a6a/hero.jpeg",
+              "thumb": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/11939068-f0f1-4fa3-89d6-10b3e9a16fff/cc2d640d-ff34-4148-984f-af2826438a6a/thumb.jpeg"
+            },
+            "width": 325
+          }
+        ],
+        "traits": [
+          "smoking: never",
+          "drinking: never"
+        ]
+      },
+      "ranking_available": true,
+      "reason": "Alignment with stated profile evidence; this is not a probability of relationship success.",
+      "reverse_percent": 67.05,
+      "shared_attributes": [
+        {
+          "attribute": "country",
+          "kind": "country",
+          "value": "thailand"
+        }
+      ],
+      "thresholds": {
+        "also_like": 40,
+        "primary": 70
+      },
+      "tier": "also_like"
+    },
+    {
+      "assessment_mode": "reciprocal",
+      "components": [
+        {
+          "actual": "male",
+          "attribute": "gender",
+          "desired": "male",
+          "direction": "you_to_them",
+          "evidence": null,
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "30",
+          "attribute": "age",
+          "desired": "30",
+          "direction": "you_to_them",
+          "evidence": null,
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "never",
+          "attribute": "smoking",
+          "desired": "never",
+          "direction": "you_to_them",
+          "evidence": "ไม่สูบบุหรี่",
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "camping",
+          "attribute": "hobby",
+          "desired": "coffee",
+          "direction": "you_to_them",
+          "evidence": "แคมป์ปิ้ง",
+          "score": 53.98,
+          "status": "related",
+          "weight": 0.8
+        }
+      ],
+      "coverage": 1,
+      "forward_percent": 53.98,
+      "match_explanation": {
+        "birth_chart": null,
+        "differences": [],
+        "score_note": "The score combines both people's stated preferences and evidence found in their profiles. It is a ranking heuristic, not a probability of relationship success.",
+        "shared": [
+          {
+            "label": "Location",
+            "text": "You both mention thailand."
+          }
+        ],
+        "summary": "Alignment with your stated criteria from available profile evidence.",
+        "them_to_you": [],
+        "unknowns": [],
+        "you_to_them": [
+          {
+            "label": "Interests",
+            "text": "You're looking for interests — their profile points the same way."
+          }
+        ]
+      },
+      "match_percent": 54.67,
+      "profile": {
+        "age": 30,
+        "country": "thailand",
+        "display_name": "ฮาร์ท",
+        "education": "จุฬาลงกรณ์มหาวิทยาลัย คณะรัฐศาสตร์",
+        "gender": "male",
+        "id": "cb5dd558-bd15-4229-959e-094442432018",
+        "occupation": "ตำรวจ",
+        "photos": [
+          {
+            "height": 325,
+            "id": "9b2e6f1e-33d1-4a87-a1c6-d788d91dba2c",
+            "position": 0,
+            "urls": {
+              "card": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/cb5dd558-bd15-4229-959e-094442432018/9b2e6f1e-33d1-4a87-a1c6-d788d91dba2c/card.jpeg",
+              "hero": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/cb5dd558-bd15-4229-959e-094442432018/9b2e6f1e-33d1-4a87-a1c6-d788d91dba2c/hero.jpeg",
+              "thumb": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/cb5dd558-bd15-4229-959e-094442432018/9b2e6f1e-33d1-4a87-a1c6-d788d91dba2c/thumb.jpeg"
+            },
+            "width": 325
+          }
+        ],
+        "traits": [
+          "relationship_goal: single",
+          "drinking: socially",
+          "smoking: never",
+          "hobby: guitar",
+          "hobby: anime",
+          "hobby: night markets",
+          "hobby: camping",
+          "values: making merit"
+        ]
+      },
+      "ranking_available": true,
+      "reason": "Alignment with stated profile evidence; this is not a probability of relationship success.",
+      "reverse_percent": 55.37,
+      "shared_attributes": [
+        {
+          "attribute": "country",
+          "kind": "country",
+          "value": "thailand"
+        }
+      ],
+      "thresholds": {
+        "also_like": 40,
+        "primary": 70
+      },
+      "tier": "also_like"
+    },
+    {
+      "assessment_mode": "reciprocal",
+      "components": [
+        {
+          "actual": "male",
+          "attribute": "gender",
+          "desired": "male",
+          "direction": "you_to_them",
+          "evidence": null,
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "30",
+          "attribute": "age",
+          "desired": "30",
+          "direction": "you_to_them",
+          "evidence": null,
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "never",
+          "attribute": "smoking",
+          "desired": "never",
+          "direction": "you_to_them",
+          "evidence": "ไม่สูบบุหรี่",
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "ทำขนม",
+          "attribute": "hobby",
+          "desired": "coffee",
+          "direction": "you_to_them",
+          "evidence": "ทำขนม",
+          "score": 49.23,
+          "status": "related",
+          "weight": 0.8
+        }
+      ],
+      "coverage": 1,
+      "forward_percent": 49.23,
+      "match_explanation": {
+        "birth_chart": null,
+        "differences": [],
+        "score_note": "The score combines both people's stated preferences and evidence found in their profiles. It is a ranking heuristic, not a probability of relationship success.",
+        "shared": [
+          {
+            "label": "Location",
+            "text": "You both mention thailand."
+          }
+        ],
+        "summary": "Alignment with your stated criteria from available profile evidence.",
+        "them_to_you": [],
+        "unknowns": [],
+        "you_to_them": [
+          {
+            "label": "Interests",
+            "text": "You're looking for interests — their profile points the same way."
+          }
+        ]
+      },
+      "match_percent": 52.4,
+      "profile": {
+        "age": 30,
+        "country": "thailand",
+        "display_name": "James",
+        "education": "มหาวิทยาลัยเชียงใหม่ (หลักสูตรนานาชาติ)",
+        "gender": "male",
+        "id": "a1e32b60-b1e2-45d1-8b90-ac014da3b1e2",
+        "occupation": "Digital Nomad",
+        "photos": [
+          {
+            "height": 325,
+            "id": "13b8dbb7-3486-40eb-b4b1-1e87201b4c47",
+            "position": 0,
+            "urls": {
+              "card": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a1e32b60-b1e2-45d1-8b90-ac014da3b1e2/13b8dbb7-3486-40eb-b4b1-1e87201b4c47/card.jpeg",
+              "hero": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a1e32b60-b1e2-45d1-8b90-ac014da3b1e2/13b8dbb7-3486-40eb-b4b1-1e87201b4c47/hero.jpeg",
+              "thumb": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/a1e32b60-b1e2-45d1-8b90-ac014da3b1e2/13b8dbb7-3486-40eb-b4b1-1e87201b4c47/thumb.jpeg"
+            },
+            "width": 325
+          }
+        ],
+        "traits": [
+          "smoking: never",
+          "drinking: social"
+        ]
+      },
+      "ranking_available": true,
+      "reason": "Alignment with stated profile evidence; this is not a probability of relationship success.",
+      "reverse_percent": 56.01,
+      "shared_attributes": [
+        {
+          "attribute": "country",
+          "kind": "country",
+          "value": "thailand"
+        }
+      ],
+      "thresholds": {
+        "also_like": 40,
+        "primary": 70
+      },
+      "tier": "also_like"
+    },
+    {
+      "assessment_mode": "reciprocal",
+      "components": [
+        {
+          "actual": "male",
+          "attribute": "gender",
+          "desired": "male",
+          "direction": "you_to_them",
+          "evidence": null,
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "30",
+          "attribute": "age",
+          "desired": "30",
+          "direction": "you_to_them",
+          "evidence": null,
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "never",
+          "attribute": "smoking",
+          "desired": "never",
+          "direction": "you_to_them",
+          "evidence": "ไม่สูบบุหรี่",
+          "score": 100,
+          "status": "required_pass",
+          "weight": 0
+        },
+        {
+          "actual": "k-pop",
+          "attribute": "hobby",
+          "desired": "coffee",
+          "direction": "you_to_them",
+          "evidence": "K-pop",
+          "score": 43.96,
+          "status": "related",
+          "weight": 0.8
+        }
+      ],
+      "coverage": 0.98,
+      "forward_percent": 43.96,
+      "match_explanation": {
+        "birth_chart": null,
+        "differences": [],
+        "score_note": "The score combines both people's stated preferences and evidence found in their profiles. It is a ranking heuristic, not a probability of relationship success.",
+        "shared": [
+          {
+            "label": "Location",
+            "text": "You both mention thailand."
+          }
+        ],
+        "summary": "Alignment with your stated criteria from available profile evidence.",
+        "them_to_you": [],
+        "unknowns": [],
+        "you_to_them": [
+          {
+            "label": "Interests",
+            "text": "You're looking for interests — their profile points the same way."
+          }
+        ]
+      },
+      "match_percent": 50.06,
+      "profile": {
+        "age": 30,
+        "country": "thailand",
+        "display_name": "เชน",
+        "education": "มหาวิทยาลัยเชียงใหม่ คณะมนุษยศาสตร์",
+        "gender": "male",
+        "id": "f1868e9e-ce61-4adb-93f4-427fa0566fe6",
+        "occupation": "HR",
+        "photos": [
+          {
+            "height": 325,
+            "id": "edb3d298-39cd-4489-9d59-945d06ccc0eb",
+            "position": 0,
+            "urls": {
+              "card": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f1868e9e-ce61-4adb-93f4-427fa0566fe6/edb3d298-39cd-4489-9d59-945d06ccc0eb/card.jpeg",
+              "hero": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f1868e9e-ce61-4adb-93f4-427fa0566fe6/edb3d298-39cd-4489-9d59-945d06ccc0eb/hero.jpeg",
+              "thumb": "https://pub-d4c577a7b26146e290d25c688ffc591f.r2.dev/public/profiles/f1868e9e-ce61-4adb-93f4-427fa0566fe6/edb3d298-39cd-4489-9d59-945d06ccc0eb/thumb.jpeg"
+            },
+            "width": 325
+          }
+        ],
+        "traits": [
+          "hobby: singing",
+          "pet_affinity: cat",
+          "hobby: making_merit",
+          "hobby: k-pop",
+          "smoking: never"
+        ]
+      },
+      "ranking_available": true,
+      "reason": "Alignment with stated profile evidence; this is not a probability of relationship success.",
+      "reverse_percent": 58.13,
+      "shared_attributes": [
+        {
+          "attribute": "country",
+          "kind": "country",
+          "value": "thailand"
+        }
+      ],
+      "thresholds": {
+        "also_like": 40,
+        "primary": 70
+      },
+      "tier": "also_like"
+    }
+  ],
+  "excluded_by_criteria": {
+    "dealbreaker_violation": 0,
+    "hard_conflict": 0,
+    "invalid_criteria": 0,
+    "unknown_hard_requirement": 1
+  },
+  "interpreted_preferences": {
+    "criteria": [
+      {
+        "asymmetric_penalty_multiplier": null,
+        "attribute": "gender",
+        "csajbok_factor": null,
+        "evidence": "ต้องเป็นผู้ชาย",
+        "ism_category": null,
+        "kind": "hard",
+        "max": null,
+        "min": null,
+        "ontology_path": [],
+        "preferred_vibe": null,
+        "value": "male",
+        "weight": 1
+      },
+      {
+        "asymmetric_penalty_multiplier": null,
+        "attribute": "age",
+        "csajbok_factor": null,
+        "evidence": "อายุ30ปี",
+        "ism_category": null,
+        "kind": "hard",
+        "max": 30,
+        "min": 30,
+        "ontology_path": [],
+        "preferred_vibe": null,
+        "value": "30",
+        "weight": 1
+      },
+      {
+        "asymmetric_penalty_multiplier": null,
+        "attribute": "smoking",
+        "csajbok_factor": null,
+        "evidence": "ต้องไม่สูบบุหรี่",
+        "ism_category": null,
+        "kind": "hard",
+        "max": null,
+        "min": null,
+        "ontology_path": [],
+        "preferred_vibe": null,
+        "value": "never",
+        "weight": 1
+      },
+      {
+        "asymmetric_penalty_multiplier": null,
+        "attribute": "hobby",
+        "csajbok_factor": null,
+        "evidence": "ชอบกาแฟ",
+        "ism_category": null,
+        "kind": "soft",
+        "max": null,
+        "min": null,
+        "ontology_path": [],
+        "preferred_vibe": null,
+        "value": "coffee",
+        "weight": 0.8
+      }
+    ],
+    "dealbreakers": [],
+    "dealmakers": [],
+    "discovered_attributes": [],
+    "hard_filters": null,
+    "ism_criteria": []
+  },
+  "match_history_queued": true,
+  "matches": [],
+  "mode": "provider",
+  "pool_size": 5,
+  "score_label": "Criteria alignment from stated evidence, not a probability of relationship success",
+  "scored_candidates": 4,
+  "search_id": "abcf350e-f12f-4573-b7b7-da96e9f9c3ed",
+  "search_limited": false,
+  "search_persisted": false,
+  "thresholds": {
+    "also_like": 40,
+    "primary": 70
+  },
+  "warnings": [
+    "Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.",
+    "Scores are a transparent ranking heuristic, not validated psychological compatibility."
+  ]
+}

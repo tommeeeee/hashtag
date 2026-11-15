@@ -757,10 +757,21 @@ fn test_oracle_dynamic_dealbreaker_must_exclude_conflicting_candidate() {
 
 #[test]
 fn test_debug_search_scoring() {
-    let mock_json = std::fs::read_to_string("../data/mock_users_200.json")
-        .or_else(|_| std::fs::read_to_string("data/mock_users_200.json"))
-        .unwrap();
-    let users: serde_json::Value = serde_json::from_str(&mock_json).unwrap();
+    // Keep this scorer regression self-contained: generated seed data is not in CI.
+    let users = serde_json::json!([
+        {"persona": {"schema_version": 3, "self_profile": {
+            "gender": "male", "age": 29,
+            "traits": [{"attribute": "hobby", "value": "running club", "evidence": "running club", "confidence": 1.0}]
+        }}},
+        {"persona": {"schema_version": 3, "self_profile": {
+            "gender": "female", "age": 28,
+            "traits": [
+                {"attribute": "location", "value": "bangkok", "evidence": "Bangkok", "confidence": 1.0},
+                {"attribute": "pet_affinity", "value": "cat", "evidence": "loves cat", "confidence": 1.0},
+                {"attribute": "hobby", "value": "running club", "evidence": "running club", "confidence": 1.0}
+            ]
+        }}}
+    ]);
     let user_arr = users.as_array().unwrap();
 
     let mut viewer: Persona = serde_json::from_value(user_arr[0]["persona"].clone()).unwrap();

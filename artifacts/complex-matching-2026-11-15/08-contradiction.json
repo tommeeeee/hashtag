@@ -1,0 +1,14 @@
+{
+  "id": "08-contradiction",
+  "prompt": "เงื่อนไขจำเป็นคือต้องอายุ28ถึง32ปี และต้องอายุ35ปีขึ้นไปพร้อมกัน ห้ามตัดเงื่อนไขใดทิ้งเอง ถ้าขัดกันให้ถามเราก่อน",
+  "expects": [
+    "detect incompatible ages",
+    "ask clarification or reject",
+    "do NOT silently choose one range or merge into 28..35"
+  ],
+  "http_status": 502,
+  "elapsed_ms": 3755,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

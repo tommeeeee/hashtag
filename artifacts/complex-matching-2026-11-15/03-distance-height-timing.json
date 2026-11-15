@@ -1,0 +1,17 @@
+{
+  "id": "03-distance-height-timing",
+  "prompt": "ต้องเป็นผู้ชาย อายุ28ถึง38ปี สูงอย่างน้อย175เซนติเมตร อยู่กรุงเทพหรือเดินทางจากสยามไม่เกิน30กิโลเมตร อยากมีลูกภายใน3ปี ไม่จำกัดมหาวิทยาลัย",
+  "expects": [
+    "male hard",
+    "age 28..38 hard",
+    "height >=175cm",
+    "Bangkok OR distance <=30km from Siam",
+    "children within 3 years",
+    "no university constraint"
+  ],
+  "http_status": 502,
+  "elapsed_ms": 3205,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

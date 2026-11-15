@@ -1,0 +1,168 @@
+{
+  "id": "04-marital-exception",
+  "prompt": "ไม่จำกัดเพศ อายุ28ถึง40ปี ต้องการความสัมพันธ์จริงจัง ไม่เอาคนที่ยังแต่งงานอยู่ แต่คนหย่าร้างที่ไม่มีลูกคุยได้ ไม่ได้บังคับว่าต้องไม่เคยแต่งงาน",
+  "expects": [
+    "no gender constraint",
+    "age 28..40",
+    "serious relationship",
+    "exclude currently married",
+    "divorced AND childless allowed; NOT exclude all previously married"
+  ],
+  "http_status": 200,
+  "elapsed_ms": 3141,
+  "body": {
+    "draft_id": "3cf3a87e-02ee-4d54-8d8f-e47189c59a2a",
+    "expires_in": 900,
+    "mode": "provider",
+    "persona": {
+      "analysis": {
+        "observations_reviewed": false,
+        "partner_summary": "Looking for any gender, aged 28 to 40, seeking a serious relationship. Excludes married individuals, but divorcées without children are acceptable. Never married status is not strictly required.",
+        "personality_observations": [],
+        "provenance": {
+          "input_hash": "e196ae68a19f03999db0ca6c1fc5bc5738f256857e83b64290f20285e05dce07",
+          "mode": "provider",
+          "model": "gemini-3.5-flash-lite",
+          "processed_at": "2026-11-15T11:53:24.785499736+00:00",
+          "request_id": "Mp35asiCHKDE-sAP0_yiiQY",
+          "schema_version": "personality-v1"
+        },
+        "self_summary": "QA Matching Check is a 29-year-old female living in Bangkok, Thailand, who enjoys coffee and running.",
+        "unknowns": [
+          "Education background",
+          "Occupation details",
+          "MBTI personality type"
+        ]
+      },
+      "follow_up_questions": [
+        "What is your occupation and education background?",
+        "Do you have any specific preferences for your partner's personality or lifestyle?"
+      ],
+      "lifestyle_aspect_preview": null,
+      "partner_preferences": {
+        "criteria": [
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "age",
+            "csajbok_factor": null,
+            "evidence": "อายุ28ถึง40ปี",
+            "ism_category": null,
+            "kind": "soft",
+            "max": 40,
+            "min": 28,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "28-40",
+            "weight": 0.8
+          }
+        ],
+        "dealbreakers": [],
+        "dealmakers": [],
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "relationship_goal",
+            "evidence": "ต้องการความสัมพันธ์จริงจัง",
+            "filter_type": "soft_preference",
+            "label": "Relationship Goal",
+            "ontology_path": "relationship_goal",
+            "research_tag": null,
+            "value": "serious relationship",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "marital_status",
+            "evidence": "ไม่เอาคนที่ยังแต่งงานอยู่",
+            "filter_type": "dealbreaker",
+            "label": "Marital Status",
+            "ontology_path": "marital_status",
+            "research_tag": null,
+            "value": "avoid:married",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "marital_status",
+            "evidence": "แต่คนหย่าร้างที่ไม่มีลูกคุยได้",
+            "filter_type": "flexible",
+            "label": "Divorced Status",
+            "ontology_path": "marital_status",
+            "research_tag": null,
+            "value": "divorced without children accepted",
+            "vibe_vector": null
+          }
+        ],
+        "hard_filters": null,
+        "ism_criteria": []
+      },
+      "personality_aspect_preview": null,
+      "schema_version": 3,
+      "self_profile": {
+        "age": 29,
+        "country": "thailand",
+        "cultural_capital": null,
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "location",
+            "evidence": "กรุงเทพมหานคร",
+            "filter_type": "flexible",
+            "label": "City",
+            "ontology_path": "location",
+            "research_tag": null,
+            "value": "กรุงเทพมหานคร",
+            "vibe_vector": null
+          }
+        ],
+        "display_name": "QA Matching Check",
+        "education": null,
+        "gender": "female",
+        "gumo_triples": [],
+        "lifestyle_aio": [],
+        "mbti": null,
+        "occupation": null,
+        "psychometrics": null,
+        "schwartz_values": [],
+        "traits": [
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ชอบกาแฟและวิ่ง",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "FoodAndDining",
+              "Beverages",
+              "NonAlcohol",
+              "Coffee"
+            ],
+            "taste_vibe": null,
+            "value": "coffee"
+          },
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ชอบกาแฟและวิ่ง",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "Sports",
+              "Endurance",
+              "Running"
+            ],
+            "taste_vibe": null,
+            "value": "running"
+          }
+        ],
+        "visual_archetypes": [],
+        "visual_confidence": null,
+        "visual_skin_confidence": null,
+        "visual_skin_tone": null,
+        "visual_summary": null
+      }
+    }
+  }
+}

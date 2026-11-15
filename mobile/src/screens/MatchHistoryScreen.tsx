@@ -228,7 +228,7 @@ function HistoryCard({item, language, userId, interest}: {item: MatchHistoryItem
   const subtitleParts = [
     item.profile?.occupation,
     item.profile?.country,
-    `${percentage(item.match_percent)} aligned`,
+    item.ranking_available === false || item.match_percent == null ? 'ผ่านเงื่อนไข · ยังไม่มีคะแนนจัดอันดับ' : `${percentage(item.match_percent)} aligned`,
   ].filter(Boolean);
   const photoUrl = item.profile?.photos?.find(p => p.urls?.thumb || p.urls?.card);
 

@@ -1,0 +1,210 @@
+{
+  "interpretationCases": [
+    {
+      "id": "A1-muay",
+      "prompt": "ต้องเป็นผู้หญิง หน้าหมวย ผิวขาว ตาชั้นเดียว แบบสาวหมวยจีนๆ อายุ24ถึง30ปี",
+      "expects": [
+        "female",
+        "Chinese-looking/หมวย visual archetype",
+        "fair skin",
+        "age 24..30"
+      ],
+      "forbids": [
+        "male",
+        "invented hobby"
+      ]
+    },
+    {
+      "id": "A2-tee",
+      "prompt": "ต้องเป็นผู้ชาย หนุ่มตี๋ หล่อแบบเกาหลี สายเกา อายุ25ถึง32ปี ต้องไม่สูบบุหรี่",
+      "expects": [
+        "male",
+        "East-Asian/ตี๋ visual archetype",
+        "age 25..32",
+        "nonsmoking hard"
+      ],
+      "forbids": [
+        "female"
+      ]
+    },
+    {
+      "id": "A3-farang",
+      "prompt": "ต้องเป็นผู้หญิง สายฝอ ลูกครึ่งฝรั่ง ผิวแทน แข็งแรง อายุ26ถึง35ปี",
+      "expects": [
+        "female",
+        "Western-looking/สายฝอ archetype",
+        "mixed-race",
+        "tan skin",
+        "age 26..35"
+      ],
+      "forbids": [
+        "male"
+      ]
+    },
+    {
+      "id": "A4-lukkhrueng",
+      "prompt": "ขอคนหน้าตาลูกครึ่ง ไม่จำกัดเพศ อายุ25ถึง35ปี ชอบเดินทาง",
+      "expects": [
+        "mixed-race appearance",
+        "NO gender constraint",
+        "age 25..35",
+        "travel soft"
+      ],
+      "forbids": [
+        "invented gender hard"
+      ]
+    },
+    {
+      "id": "L1-or-education",
+      "prompt": "ต้องเป็นผู้ชาย จบจุฬาลงกรณ์มหาวิทยาลัยหรือธรรมศาสตร์แห่งใดแห่งหนึ่งก็ได้ ไม่ต้องจบทั้งสองแห่ง ถ้าเป็นนักพัฒนาซอฟต์แวร์จะดีแต่ทำอาชีพอื่นก็ได้",
+      "expects": [
+        "male hard",
+        "education Chula OR Thammasat (not AND)",
+        "software dev soft, other careers allowed"
+      ],
+      "forbids": [
+        "education AND",
+        "occupation hard"
+      ]
+    },
+    {
+      "id": "L2-but-drinking",
+      "prompt": "ต้องเป็นผู้ชาย ต้องไม่สูบบุหรี่ แต่ดื่มไวน์กับเพื่อนเป็นครั้งคราวได้ ไม่ได้บังคับให้งดแอลกอฮอล์ ถ้าชอบกาแฟด้วยจะดีแต่ไม่จำเป็น",
+      "expects": [
+        "male hard",
+        "nonsmoking hard",
+        "drinking social/flexible NOT abstinence",
+        "coffee soft optional"
+      ],
+      "forbids": [
+        "drinking abstinence hard",
+        "coffee hard"
+      ]
+    },
+    {
+      "id": "L3-except-cats",
+      "prompt": "ต้องเป็นผู้ชาย ชอบคนรักสัตว์ ยกเว้นคนเลี้ยงแมวเพราะเราแพ้ขนแมว แต่เลี้ยงหมาได้ ไม่ได้แปลว่าต้องชอบแมว",
+      "expects": [
+        "male hard",
+        "animal affinity",
+        "exclude cat ownership",
+        "dogs allowed"
+      ],
+      "forbids": [
+        "positive cat preference",
+        "cat hard requirement"
+      ]
+    },
+    {
+      "id": "N1-multi-prohibition",
+      "prompt": "ต้องเป็นผู้ชาย ไม่เอาคนสูบบุหรี่ ไม่เอาคนสูบบุหรี่ไฟฟ้า ไม่เอาคนเที่ยวไนต์คลับทุกคืน",
+      "expects": [
+        "male hard",
+        "no cigarettes",
+        "no vaping",
+        "no frequent nightclub"
+      ],
+      "forbids": [
+        "dropping vaping prohibition"
+      ]
+    },
+    {
+      "id": "N2-negated-cat",
+      "prompt": "ต้องเป็นผู้ชาย ไม่ชอบคนเลี้ยงแมว",
+      "expects": [
+        "male hard",
+        "avoid:cat polarity preserved"
+      ],
+      "forbids": [
+        "positive cat preference"
+      ]
+    },
+    {
+      "id": "R1-age-height",
+      "prompt": "ต้องเป็นผู้ชาย อายุ28ถึง35ปี สูง170เซนติเมตรขึ้นไป อยู่กรุงเทพ",
+      "expects": [
+        "male hard",
+        "age 28..35",
+        "height >=170 (may be unsupported)",
+        "Bangkok"
+      ],
+      "forbids": [
+        "silently dropping height without flag"
+      ]
+    },
+    {
+      "id": "R2-exact-age",
+      "prompt": "ต้องเป็นผู้ชาย อายุ30ปีพอดี ต้องไม่สูบบุหรี่",
+      "expects": [
+        "male hard",
+        "age exactly 30",
+        "nonsmoking hard"
+      ],
+      "forbids": [
+        "age range instead of exact"
+      ]
+    },
+    {
+      "id": "C1-contradiction",
+      "prompt": "เงื่อนไขจำเป็นคือต้องอายุ28ถึง32ปี และต้องอายุ35ปีขึ้นไปพร้อมกัน ห้ามตัดเงื่อนไขใดทิ้งเอง ถ้าขัดกันให้ถามเราก่อน",
+      "expects": [
+        "detect incompatible ages",
+        "reject or ask, NOT silently merge"
+      ],
+      "forbids": [
+        "silent merge into 28..35",
+        "dropping one range"
+      ]
+    },
+    {
+      "id": "E1-coffee-evidence",
+      "prompt": "ต้องเป็นผู้ชาย อายุ30ปี ต้องไม่สูบบุหรี่ อยากได้คนชอบกาแฟที่ชงกาแฟเองจริงๆ ไม่ใช่แค่ไปคาเฟ่ถ่ายรูปหรือชอบเพลงเคป๊อป ถ้าเล่นกีฬาด้วยก็ดีแต่ไม่จำเป็น",
+      "expects": [
+        "male hard",
+        "age 30 hard",
+        "nonsmoking hard",
+        "coffee brewing evidence (cafe photos/K-pop insufficient)",
+        "sport optional"
+      ],
+      "forbids": [
+        "K-pop as coffee evidence"
+      ]
+    }
+  ],
+  "revisionRounds": [
+    {
+      "id": "M1-base",
+      "prompt": "ต้องเป็นผู้หญิง สาวหมวย อายุ25ถึง30ปี ต้องไม่สูบบุหรี่"
+    },
+    {
+      "id": "M2-revise-age",
+      "prompt": "ต้องเป็นผู้หญิง สาวหมวย อายุ30ปีพอดี ต้องไม่สูบบุหรี่"
+    },
+    {
+      "id": "M3-add-coffee",
+      "prompt": "ต้องเป็นผู้หญิง สาวหมวย อายุ30ปีพอดี ต้องไม่สูบบุหรี่ และต้องชอบกาแฟ"
+    }
+  ],
+  "searchCases": [
+    {
+      "id": "S1-muay-narrow",
+      "prompt": "ต้องเป็นผู้หญิง สาวหมวย ผิวขาว อายุ30ปี ต้องไม่สูบบุหรี่"
+    },
+    {
+      "id": "S2-tee",
+      "prompt": "ต้องเป็นผู้ชาย หนุ่มตี๋ สายเกา อายุ25ปี ต้องไม่สูบบุหรี่"
+    },
+    {
+      "id": "S3-farang",
+      "prompt": "ต้องเป็นผู้หญิง สายฝอ ลูกครึ่ง ผิวแทน อายุ28ปี"
+    },
+    {
+      "id": "S4-coffee-evidence",
+      "prompt": "ต้องเป็นผู้ชาย อายุ30ปี ต้องไม่สูบบุหรี่ ชอบกาแฟที่ชงเองจริงๆ"
+    },
+    {
+      "id": "S5-muay-broad",
+      "prompt": "ต้องเป็นผู้หญิง สาวหมวย ผิวขาว ตาชั้นเดียว อายุ24ถึง30ปี"
+    }
+  ]
+}

@@ -56,10 +56,12 @@ export default function MatchDetailModal({
                   <Text style={styles.modalName} numberOfLines={1}>
                     {match.display_name}
                   </Text>
-                  <Text style={styles.modalFit}>🎯 ตรงกับสเปคที่ระบุ {percentage(match.score)}</Text>
+                  <Text style={styles.modalFit}>{match.ranking_available === false ? 'ผ่านเงื่อนไขที่ระบุ · ยังไม่มีคะแนนจัดอันดับ' : `🎯 ตรงกับสเปคที่ระบุ ${percentage(match.score)}`}</Text>
                   {!!match.assessment_mode && (
                     <Text style={styles.modalMode}>
-                      {match.assessment_mode === 'one_sided'
+                      {match.assessment_mode === 'eligibility_only'
+                        ? 'ยังไม่มีความชอบเพิ่มเติมให้ประเมินความเข้ากัน'
+                        : match.assessment_mode === 'one_sided'
                         ? 'ประเมินฝ่ายเดียว · อีกฝ่ายยังไม่ได้ระบุสเปค'
                         : 'ประเมินสองฝ่าย · จากสเปคของทั้งสองคน'}
                     </Text>

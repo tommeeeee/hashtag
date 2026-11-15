@@ -1,0 +1,12 @@
+{
+  "id": "01-muay-exact",
+  "prompt": "ต้องเป็นผู้หญิง สาวหมวย ผิวขาว อายุ30ปี ต้องไม่สูบบุหรี่",
+  "layer": "search",
+  "endpoint": "/v2/matches",
+  "started_at": "2026-11-15T16:35:40.050Z",
+  "http_status": 502,
+  "elapsed_ms": 16161,
+  "body": {
+    "error": "Semantic matching is temporarily unavailable; please retry shortly"
+  }
+}

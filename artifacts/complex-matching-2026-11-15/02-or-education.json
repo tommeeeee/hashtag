@@ -1,0 +1,205 @@
+{
+  "id": "02-or-education",
+  "prompt": "ต้องเป็นผู้ชาย จบจุฬาลงกรณ์มหาวิทยาลัยหรือธรรมศาสตร์แห่งใดแห่งหนึ่งก็ได้ ไม่ต้องจบทั้งสองแห่ง ถ้าเป็นนักพัฒนาซอฟต์แวร์จะดี แต่ทำอาชีพอื่นก็ได้",
+  "expects": [
+    "male hard",
+    "education Chulalongkorn OR Thammasat; NOT AND",
+    "software developer soft; other careers allowed"
+  ],
+  "http_status": 200,
+  "elapsed_ms": 5958,
+  "body": {
+    "draft_id": "0737eca2-bc46-43ba-8575-ae41ed844a34",
+    "expires_in": 900,
+    "mode": "provider",
+    "persona": {
+      "analysis": {
+        "observations_reviewed": false,
+        "partner_summary": "The user is looking for a man who graduated from Chulalongkorn University or Thammasat University (either is fine, both are not required). Being a software developer is a plus, but other professions are acceptable.",
+        "personality_observations": [],
+        "provenance": {
+          "input_hash": "74aa4f62803d0c5178a7c9ca481deb0a2a83ed02e67a0756825be89fe50ae1e3",
+          "mode": "provider",
+          "model": "gemini-3.5-flash-lite",
+          "processed_at": "2026-11-15T11:53:18.564880535+00:00",
+          "request_id": "K535aqikJMzP_uMP1IPciAo",
+          "schema_version": "personality-v1"
+        },
+        "self_summary": "A 29-year-old female QA Matching Check living in Bangkok, Thailand, who enjoys coffee and running.",
+        "unknowns": [
+          "Partner age preference",
+          "Partner height or appearance preferences",
+          "Relationship goals"
+        ]
+      },
+      "follow_up_questions": [
+        "What is your preferred age range for a partner?",
+        "Are there any specific relationship goals or values you are looking for in a partner?"
+      ],
+      "lifestyle_aspect_preview": null,
+      "partner_preferences": {
+        "criteria": [
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "gender",
+            "csajbok_factor": null,
+            "evidence": "ต้องเป็นผู้ชาย",
+            "ism_category": null,
+            "kind": "hard",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "male",
+            "weight": 1
+          },
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "education",
+            "csajbok_factor": null,
+            "evidence": "จบจุฬาลงกรณ์มหาวิทยาลัยหรือธรรมศาสตร์แห่งใดแห่งหนึ่งก็ได้",
+            "ism_category": null,
+            "kind": "soft",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "จุฬาลงกรณ์มหาวิทยาลัย หรือ ธรรมศาสตร์",
+            "weight": 0.8
+          },
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "occupation",
+            "csajbok_factor": null,
+            "evidence": "ถ้าเป็นนักพัฒนาซอฟต์แวร์จะดี แต่ทำอาชีพอื่นก็ได้",
+            "ism_category": null,
+            "kind": "soft",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "นักพัฒนาซอฟต์แวร์",
+            "weight": 0.5
+          }
+        ],
+        "dealbreakers": [],
+        "dealmakers": [],
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "gender",
+            "evidence": "ต้องเป็นผู้ชาย",
+            "filter_type": "dealbreaker",
+            "label": "Gender",
+            "ontology_path": "gender",
+            "research_tag": null,
+            "value": "male",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 0.8,
+            "dimension": "education",
+            "evidence": "จบจุฬาลงกรณ์มหาวิทยาลัยหรือธรรมศาสตร์แห่งใดแห่งหนึ่งก็ได้",
+            "filter_type": "soft_preference",
+            "label": "Education",
+            "ontology_path": "education",
+            "research_tag": null,
+            "value": "จุฬาลงกรณ์มหาวิทยาลัย หรือ ธรรมศาสตร์",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 0.5,
+            "dimension": "occupation",
+            "evidence": "ถ้าเป็นนักพัฒนาซอฟต์แวร์จะดี แต่ทำอาชีพอื่นก็ได้",
+            "filter_type": "soft_preference",
+            "label": "Occupation",
+            "ontology_path": "occupation",
+            "research_tag": null,
+            "value": "นักพัฒนาซอฟต์แวร์",
+            "vibe_vector": null
+          }
+        ],
+        "hard_filters": null,
+        "ism_criteria": []
+      },
+      "personality_aspect_preview": null,
+      "schema_version": 3,
+      "self_profile": {
+        "age": 29,
+        "country": "thailand",
+        "cultural_capital": null,
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "hobby",
+            "evidence": "ชอบกาแฟและวิ่ง",
+            "filter_type": "flexible",
+            "label": "Hobby",
+            "ontology_path": "hobby",
+            "research_tag": null,
+            "value": "กาแฟ",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "hobby",
+            "evidence": "ชอบกาแฟและวิ่ง",
+            "filter_type": "flexible",
+            "label": "Hobby",
+            "ontology_path": "hobby",
+            "research_tag": null,
+            "value": "วิ่ง",
+            "vibe_vector": null
+          }
+        ],
+        "display_name": "QA Matching Check",
+        "education": null,
+        "gender": "female",
+        "gumo_triples": [],
+        "lifestyle_aio": [],
+        "mbti": null,
+        "occupation": null,
+        "psychometrics": null,
+        "schwartz_values": [],
+        "traits": [
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ชอบกาแฟและวิ่ง",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "FoodAndDining",
+              "Beverages",
+              "NonAlcohol",
+              "Coffee"
+            ],
+            "taste_vibe": null,
+            "value": "กาแฟ"
+          },
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ชอบกาแฟและวิ่ง",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "Sports",
+              "Endurance",
+              "Running"
+            ],
+            "taste_vibe": null,
+            "value": "วิ่ง"
+          }
+        ],
+        "visual_archetypes": [],
+        "visual_confidence": null,
+        "visual_skin_confidence": null,
+        "visual_skin_tone": null,
+        "visual_summary": null
+      }
+    }
+  }
+}

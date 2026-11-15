@@ -1,0 +1,176 @@
+{
+  "id": "R2-exact-age",
+  "prompt": "ต้องเป็นผู้ชาย อายุ30ปีพอดี ต้องไม่สูบบุหรี่",
+  "expects": [
+    "male hard",
+    "age exactly 30",
+    "nonsmoking hard"
+  ],
+  "forbids": [
+    "age range instead of exact"
+  ],
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 200,
+  "elapsed_ms": 10009,
+  "body": {
+    "draft_id": "58e9d288-0055-4105-95c8-4e373cbb33ed",
+    "expires_in": 900,
+    "mode": "provider",
+    "persona": {
+      "analysis": {
+        "observations_reviewed": false,
+        "partner_summary": "Looking for a 30-year-old male who does not smoke.",
+        "personality_observations": [],
+        "provenance": {
+          "input_hash": "c970453c6e90aac01b297c61ecdb4a8f4eca142debe5f6a56826316a10105950",
+          "mode": "provider",
+          "model": "gemini-3.5-flash-lite",
+          "processed_at": "2026-11-15T16:14:53.999452145+00:00",
+          "request_id": "e9r5aqaRNpW5sOIP5efhwQ8",
+          "schema_version": "personality-v1"
+        },
+        "self_summary": "QA Matching Check is a 29-year-old female living in Bangkok, Thailand, who enjoys coffee and running.",
+        "unknowns": [
+          "Education level",
+          "Occupation",
+          "MBTI personality type"
+        ]
+      },
+      "follow_up_questions": [
+        "What is your occupation?",
+        "What kind of relationship are you looking for?"
+      ],
+      "lifestyle_aspect_preview": null,
+      "partner_preferences": {
+        "criteria": [
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "gender",
+            "csajbok_factor": null,
+            "evidence": "ต้องเป็นผู้ชาย",
+            "ism_category": null,
+            "kind": "hard",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "male",
+            "weight": 1
+          },
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "age",
+            "csajbok_factor": null,
+            "evidence": "อายุ30ปีพอดี",
+            "ism_category": null,
+            "kind": "hard",
+            "max": 30,
+            "min": 30,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "30",
+            "weight": 1
+          },
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "smoking",
+            "csajbok_factor": null,
+            "evidence": "ต้องไม่สูบบุหรี่",
+            "ism_category": null,
+            "kind": "hard",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "never",
+            "weight": 1
+          }
+        ],
+        "dealbreakers": [],
+        "dealmakers": [],
+        "discovered_attributes": [],
+        "hard_filters": null,
+        "ism_criteria": []
+      },
+      "personality_aspect_preview": null,
+      "schema_version": 3,
+      "self_profile": {
+        "age": 29,
+        "country": "thailand",
+        "cultural_capital": null,
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "hobby",
+            "evidence": "ชอบกาแฟ",
+            "filter_type": "flexible",
+            "label": "Coffee",
+            "ontology_path": "hobby/coffee",
+            "research_tag": null,
+            "value": "coffee",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "hobby",
+            "evidence": "และวิ่ง",
+            "filter_type": "flexible",
+            "label": "Running",
+            "ontology_path": "hobby/running",
+            "research_tag": null,
+            "value": "running",
+            "vibe_vector": null
+          }
+        ],
+        "display_name": "QA Matching Check",
+        "education": null,
+        "gender": "female",
+        "gumo_triples": [],
+        "lifestyle_aio": [],
+        "mbti": null,
+        "occupation": null,
+        "psychometrics": null,
+        "schwartz_values": [],
+        "traits": [
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ชอบกาแฟ",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "FoodAndDining",
+              "Beverages",
+              "NonAlcohol",
+              "Coffee"
+            ],
+            "taste_vibe": null,
+            "value": "coffee"
+          },
+          {
+            "attribute": "hobby",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "และวิ่ง",
+            "inference_type": null,
+            "ontology_path": [
+              "Lifestyle",
+              "Sports",
+              "Endurance",
+              "Running"
+            ],
+            "taste_vibe": null,
+            "value": "running"
+          }
+        ],
+        "visual_archetypes": [],
+        "visual_confidence": null,
+        "visual_skin_confidence": null,
+        "visual_skin_tone": null,
+        "visual_summary": null
+      }
+    }
+  }
+}

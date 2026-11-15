@@ -323,7 +323,7 @@ export default function DashboardScreen({
                 <View style={s.activityBody}>
                   <Text style={s.activityTitle}>You matched with {name}</Text>
                   <Text style={s.activityMeta}>
-                    {percentage(item.match_percent)} alignment · {item.tier}
+                    {item.ranking_available === false || item.match_percent == null ? 'ผ่านเงื่อนไข · ยังไม่มีคะแนนจัดอันดับ' : `${percentage(item.match_percent)} alignment · ${item.tier}`}
                   </Text>
                 </View>
                 <View style={s.chevronCircle}>

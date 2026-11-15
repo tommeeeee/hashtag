@@ -1,0 +1,11 @@
+{
+  "id": "S1-muay-narrow-quota-retry",
+  "prompt": "ต้องเป็นผู้หญิง สาวหมวย ผิวขาว อายุ30ปี ต้องไม่สูบบุหรี่",
+  "layer": "search",
+  "endpoint": "/v2/matches",
+  "http_status": 502,
+  "elapsed_ms": 16086,
+  "body": {
+    "error": "Semantic matching is temporarily unavailable; please retry shortly"
+  }
+}

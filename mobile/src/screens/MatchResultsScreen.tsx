@@ -96,9 +96,9 @@ export default function MatchResultsScreen({
             ...batches,
           ]);
         } else if (batches.length === 0) {
-          setError('ยังหาคนที่ตรงสเปคไม่ได้ ลองคุยกับ Hashtag เพื่อปรับสเปคอีกนิดนะ');
+          setError(res.search_limited ? 'ยังค้นหาคนไม่ครบ ลองค้นหาใหม่อีกครั้งนะ' : 'ยังหาคนที่ตรงสเปคไม่ได้ ลองคุยกับ Hashtag เพื่อปรับสเปคอีกนิดนะ');
         } else {
-          setNotice('คนในสเปคนี้หมดแล้วแก ลองปรับสเปคกับ Hashtag ดูนะ');
+          setNotice(res.search_limited ? 'ยังค้นหาคนไม่ครบ ลองค้นหาใหม่อีกครั้งนะ' : 'ยังไม่พบคนเพิ่มที่ผ่านเงื่อนไข ลองปรับสเปคกับ Hashtag ดูนะ');
         }
       } catch {
         if (batches.length === 0) setError('โหลดรายชื่อไม่สำเร็จ ลองใหม่อีกครั้งนะ');
@@ -132,7 +132,7 @@ export default function MatchResultsScreen({
     try {
       const response = await api<Interest>('/v1/interests', 'POST', {
         recipient_id: match.user_id,
-        note: `AI Match (${percentage(match.score)})`,
+        note: match.ranking_available === false ? 'ผ่านเงื่อนไขที่ระบุ' : `AI Match (${percentage(match.score)})`,
       });
       recordInterest(response);
       setNoticedById((prev) => ({ ...prev, [match.user_id]: true }));
@@ -255,7 +255,7 @@ export default function MatchResultsScreen({
                             {match.display_name}
                           </Text>
                           <View style={styles.rowFitBadge}>
-                            <Text style={styles.rowFitText}>{percentage(match.score)}</Text>
+                            <Text style={styles.rowFitText}>{match.ranking_available === false ? 'ผ่านเงื่อนไข' : percentage(match.score)}</Text>
                           </View>
                         </View>
                         <Text style={styles.rowBio} numberOfLines={1}>

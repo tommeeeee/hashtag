@@ -1,0 +1,2 @@
+{"case":"real_provider_refinement","prompt_updated":true,"partner_prompt":"ต้องเป็นผู้ชาย อายุ30ปี ต้องไม่สูบบุหรี่ ชอบกาแฟ"}
+{"case":"real_provider_refined_matches","http_status":200,"returned":4,"hard_constraints_verified":4,"search_limited":false}

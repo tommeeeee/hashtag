@@ -1,0 +1,11 @@
+{
+  "id": "M3-add-coffee",
+  "prompt": "ต้องเป็นผู้หญิง สาวหมวย อายุ30ปีพอดี ต้องไม่สูบบุหรี่ และต้องชอบกาแฟ",
+  "layer": "revision",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 502,
+  "elapsed_ms": 17931,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

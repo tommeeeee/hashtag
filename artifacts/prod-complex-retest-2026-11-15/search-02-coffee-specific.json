@@ -1,0 +1,12 @@
+{
+  "id": "02-coffee-specific",
+  "prompt": "ต้องเป็นผู้ชาย อายุ30ปี ต้องไม่สูบบุหรี่ ชอบกาแฟที่ชงเองจริงๆ",
+  "layer": "search",
+  "endpoint": "/v2/matches",
+  "started_at": "2026-11-15T16:35:57.720Z",
+  "http_status": 502,
+  "elapsed_ms": 31577,
+  "body": {
+    "error": "Semantic matching is temporarily unavailable; please retry shortly"
+  }
+}

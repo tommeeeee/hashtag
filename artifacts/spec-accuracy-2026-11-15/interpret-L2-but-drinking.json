@@ -1,0 +1,197 @@
+{
+  "id": "L2-but-drinking",
+  "prompt": "ต้องเป็นผู้ชาย ต้องไม่สูบบุหรี่ แต่ดื่มไวน์กับเพื่อนเป็นครั้งคราวได้ ไม่ได้บังคับให้งดแอลกอฮอล์ ถ้าชอบกาแฟด้วยจะดีแต่ไม่จำเป็น",
+  "expects": [
+    "male hard",
+    "nonsmoking hard",
+    "drinking social/flexible NOT abstinence",
+    "coffee soft optional"
+  ],
+  "forbids": [
+    "drinking abstinence hard",
+    "coffee hard"
+  ],
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 200,
+  "elapsed_ms": 4344,
+  "body": {
+    "draft_id": "6e12ecca-bd72-4ed3-a31b-0eef5e715edf",
+    "expires_in": 900,
+    "mode": "provider",
+    "persona": {
+      "analysis": {
+        "observations_reviewed": false,
+        "partner_summary": "The user is looking for a male partner who does not smoke, allows occasional wine with friends without strictly banning alcohol, and ideally likes coffee.",
+        "personality_observations": [],
+        "provenance": {
+          "input_hash": "c7997c35f3676c563da2f4f167515a05d4f5c6ff6cfd4fc78d89a96509bcf0ea",
+          "mode": "provider",
+          "model": "gemini-3.5-flash-lite",
+          "processed_at": "2026-11-15T16:13:30.522121492+00:00",
+          "request_id": "KNr5aqPZAqW01MkPgtelsQQ",
+          "schema_version": "personality-v1"
+        },
+        "self_summary": "QA Matching Check is a 29-year-old female living in Bangkok, Thailand, who enjoys coffee and running.",
+        "unknowns": [
+          "Education level",
+          "Occupation",
+          "MBTI personality type"
+        ]
+      },
+      "follow_up_questions": [
+        "What is your current occupation and educational background?",
+        "Do you have any preferences regarding your partner's age range or location?"
+      ],
+      "lifestyle_aspect_preview": null,
+      "partner_preferences": {
+        "criteria": [
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "gender",
+            "csajbok_factor": null,
+            "evidence": "ต้องเป็นผู้ชาย",
+            "ism_category": null,
+            "kind": "hard",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "male",
+            "weight": 1
+          },
+          {
+            "asymmetric_penalty_multiplier": null,
+            "attribute": "smoking",
+            "csajbok_factor": null,
+            "evidence": "ต้องไม่สูบบุหรี่",
+            "ism_category": null,
+            "kind": "hard",
+            "max": null,
+            "min": null,
+            "ontology_path": [],
+            "preferred_vibe": null,
+            "value": "never",
+            "weight": 1
+          }
+        ],
+        "dealbreakers": [],
+        "dealmakers": [],
+        "discovered_attributes": [
+          {
+            "confidence": 0.9,
+            "dimension": "drinking",
+            "evidence": "แต่ดื่มไวน์กับเพื่อนเป็นครั้งคราวได้ ไม่ได้บังคับให้งดแอลกอฮอล์",
+            "filter_type": "flexible",
+            "label": "Drinking",
+            "ontology_path": "lifestyle/drinking",
+            "research_tag": null,
+            "value": "occasional",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 0.8,
+            "dimension": "hobby",
+            "evidence": "ถ้าชอบกาแฟด้วยจะดีแต่ไม่จำเป็น",
+            "filter_type": "soft_preference",
+            "label": "Coffee",
+            "ontology_path": "interests/coffee",
+            "research_tag": null,
+            "value": "coffee",
+            "vibe_vector": null
+          }
+        ],
+        "hard_filters": null,
+        "ism_criteria": []
+      },
+      "personality_aspect_preview": null,
+      "schema_version": 3,
+      "self_profile": {
+        "age": 29,
+        "country": "thailand",
+        "cultural_capital": null,
+        "discovered_attributes": [
+          {
+            "confidence": 1,
+            "dimension": "hobby",
+            "evidence": "ชอบกาแฟและวิ่ง",
+            "filter_type": "flexible",
+            "label": "Coffee",
+            "ontology_path": "interests/coffee",
+            "research_tag": null,
+            "value": "coffee",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "hobby",
+            "evidence": "ชอบกาแฟและวิ่ง",
+            "filter_type": "flexible",
+            "label": "Running",
+            "ontology_path": "interests/running",
+            "research_tag": null,
+            "value": "running",
+            "vibe_vector": null
+          },
+          {
+            "confidence": 1,
+            "dimension": "location",
+            "evidence": "กรุงเทพมหานคร",
+            "filter_type": "flexible",
+            "label": "Location",
+            "ontology_path": "demographics/location",
+            "research_tag": null,
+            "value": "กรุงเทพมหานคร",
+            "vibe_vector": null
+          }
+        ],
+        "display_name": "QA Matching Check",
+        "education": null,
+        "gender": "female",
+        "gumo_triples": [],
+        "lifestyle_aio": [],
+        "mbti": null,
+        "occupation": null,
+        "psychometrics": null,
+        "schwartz_values": [],
+        "traits": [
+          {
+            "attribute": "age",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "อายุ29",
+            "inference_type": null,
+            "ontology_path": [],
+            "taste_vibe": null,
+            "value": "29"
+          },
+          {
+            "attribute": "gender",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ผู้หญิง",
+            "inference_type": null,
+            "ontology_path": [],
+            "taste_vibe": null,
+            "value": "ผู้หญิง"
+          },
+          {
+            "attribute": "country",
+            "confidence": 1,
+            "durability": null,
+            "evidence": "ประเทศไทย",
+            "inference_type": null,
+            "ontology_path": [],
+            "taste_vibe": null,
+            "value": "ประเทศไทย"
+          }
+        ],
+        "visual_archetypes": [],
+        "visual_confidence": null,
+        "visual_skin_confidence": null,
+        "visual_skin_tone": null,
+        "visual_summary": null
+      }
+    }
+  }
+}

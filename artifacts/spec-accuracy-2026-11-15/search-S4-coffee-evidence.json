@@ -1,0 +1,11 @@
+{
+  "id": "S4-coffee-evidence",
+  "prompt": "ต้องเป็นผู้ชาย อายุ30ปี ต้องไม่สูบบุหรี่ ชอบกาแฟที่ชงเองจริงๆ",
+  "layer": "search",
+  "endpoint": "/v2/matches",
+  "http_status": 502,
+  "elapsed_ms": 33789,
+  "body": {
+    "error": "Semantic search is temporarily unavailable; please retry shortly"
+  }
+}

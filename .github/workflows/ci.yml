@@ -11,12 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install Kafka build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake build-essential libssl-dev zlib1g-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
-      - run: cargo test --manifest-path backend/Cargo.toml --lib
-      - run: cargo test --manifest-path backend/Cargo.toml --tests
+      - run: cargo test --manifest-path backend/Cargo.toml --locked --no-default-features --features vendored-kafka --lib
+      - run: cargo test --manifest-path backend/Cargo.toml --locked --no-default-features --features vendored-kafka --tests
 
   mobile:
     name: Mobile (typecheck + unit tests)
@@ -31,4 +33,4 @@ jobs:
       - name: Typecheck
         run: npm run typecheck --prefix mobile
       - name: JS unit tests
-        run: node --test --test-isolation=none "mobile/src/lib/__tests__/*.test.mjs" infra/media-cdn/worker.test.mjs
+        run: node --test "mobile/src/lib/__tests__/*.test.mjs" infra/media-cdn/worker.test.mjs

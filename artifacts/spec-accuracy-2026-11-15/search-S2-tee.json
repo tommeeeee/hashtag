@@ -1,0 +1,11 @@
+{
+  "id": "S2-tee",
+  "prompt": "ต้องเป็นผู้ชาย หนุ่มตี๋ สายเกา อายุ25ปี ต้องไม่สูบบุหรี่",
+  "layer": "search",
+  "endpoint": "/v2/matches",
+  "http_status": 502,
+  "elapsed_ms": 21293,
+  "body": {
+    "error": "Semantic matching is temporarily unavailable; please retry shortly"
+  }
+}

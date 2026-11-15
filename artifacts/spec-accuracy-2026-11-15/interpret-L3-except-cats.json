@@ -1,0 +1,21 @@
+{
+  "id": "L3-except-cats",
+  "prompt": "ต้องเป็นผู้ชาย ชอบคนรักสัตว์ ยกเว้นคนเลี้ยงแมวเพราะเราแพ้ขนแมว แต่เลี้ยงหมาได้ ไม่ได้แปลว่าต้องชอบแมว",
+  "expects": [
+    "male hard",
+    "animal affinity",
+    "exclude cat ownership",
+    "dogs allowed"
+  ],
+  "forbids": [
+    "positive cat preference",
+    "cat hard requirement"
+  ],
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 502,
+  "elapsed_ms": 18186,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

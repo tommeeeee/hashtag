@@ -16,7 +16,8 @@ import { resolve } from 'node:path';
 const { resolveApiBase } = await import('./lib/api-target.mjs');
 const API_BASE = resolveApiBase();
 const ADMIN_KEY = process.env.ADMIN_API_KEY || '';
-const RESULTS_PATH = resolve(process.cwd(), 'data/thai200/seed-results.json');
+const DATA_DIR = process.env.DATA_DIR || 'data/thai200';
+const RESULTS_PATH = resolve(process.cwd(), DATA_DIR, 'seed-results.json');
 const CHUNK = 50;
 
 const opposite = (g) => (g === 'male' ? 'female' : g === 'female' ? 'male' : 'both');
@@ -51,7 +52,7 @@ async function main() {
   }
   console.log(`\nTotal updated: ${updated}/${items.length}, skipped: ${skipped}, errors: ${errors.length}`);
   if (errors.length) console.log(JSON.stringify(errors, null, 2));
-  await writeFile(resolve(process.cwd(), 'data/thai200/interest-results.json'), JSON.stringify({ updated, skipped, errors }, null, 2) + '\n');
+  await writeFile(resolve(process.cwd(), DATA_DIR, 'interest-results.json'), JSON.stringify({ updated, skipped, errors }, null, 2) + '\n');
 }
 
 main().catch((e) => { console.error('Fatal:', e); process.exit(1); });

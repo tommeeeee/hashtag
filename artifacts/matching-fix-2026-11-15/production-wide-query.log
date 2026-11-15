@@ -1,0 +1,10 @@
+file:///private/tmp/hastag-production-match-check.mjs:8
+ const v=await r.json();if(!r.ok)throw new Error(`HTTP ${r.status}: ${JSON.stringify(v)}`);return v;
+                                       ^
+
+Error: HTTP 502: {"error":"Semantic matching is temporarily unavailable; please retry shortly"}
+    at search (file:///private/tmp/hastag-production-match-check.mjs:8:40)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async file:///private/tmp/hastag-production-match-check.mjs:11:14
+
+Node.js v22.23.4

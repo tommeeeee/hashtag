@@ -1,0 +1,11 @@
+{
+  "id": "S5-muay-broad",
+  "prompt": "ต้องเป็นผู้หญิง สาวหมวย ผิวขาว ตาชั้นเดียว อายุ24ถึง30ปี",
+  "layer": "search",
+  "endpoint": "/v2/matches",
+  "http_status": 502,
+  "elapsed_ms": 18044,
+  "body": {
+    "error": "Semantic search is temporarily unavailable; please retry shortly"
+  }
+}

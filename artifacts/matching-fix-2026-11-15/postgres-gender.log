@@ -1,0 +1,9 @@
+   Compiling hastag-api v0.1.0 (/Users/nammon/dev/hastag/backend)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.97s
+     Running tests/persona_false_empty_pg.rs (backend/target/debug/deps/persona_false_empty_pg-6aeba9827b23de3b)
+
+running 1 test
+MEASURE total_candidates=320 pool_size=60 scored_candidates=60 excluded_by_criteria=Object {"dealbreaker_violation": Number(0), "hard_conflict": Number(0), "invalid_criteria": Number(0), "unknown_hard_requirement": Number(0)} matches=20 also_like=0
+test false_empty_refill_with_structured_gender_filter_before_ann_limit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.11s

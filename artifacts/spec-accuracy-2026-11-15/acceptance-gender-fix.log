@@ -1,0 +1,35 @@
+warning: value assigned to `interpreted_preferences` is never read
+   --> src/application/usecases/persona.rs:237:39
+    |
+237 |       let mut interpreted_preferences = serde_json::to_value(&viewer.partner_preferences)
+    |  _______________________________________^
+238 | |         .map_err(|_| internal("Invalid stored preferences"))?;
+    | |_____________________________________________________________^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `interpreted_preferences` is never read
+   --> src/application/usecases/persona.rs:258:9
+    |
+258 |         interpreted_preferences = serde_json::to_value(&viewer.partner_preferences)
+    |         ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+
+warning: `hastag-api` (lib) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
+     Running tests/matching_review_acceptance.rs (target/debug/deps/matching_review_acceptance-d368356273e539f0)
+
+running 9 tests
+test demo_negated_cat_preference_must_not_reward_cat_lovers ... ok
+test demo_incremental_chat_must_preserve_existing_spec ... ok
+test nonsmoker_requirement_excludes_smokers_and_unknowns ... ok
+test demo_must_not_silently_drop_explicit_nonsmoker_requirement ... ok
+test gender_requirement_as_discovered_dealbreaker_must_exclude_opposite_gender ... ok
+test hard_only_request_should_surface_eligible_people_without_inventing_a_score ... ok
+test private_dynamic_preference_label_must_not_escape_through_public_response ... ok
+test refined_search_changes_results_without_mutating_saved_preferences ... ok
+test reverse_zero_must_not_be_reported_as_a_successful_mutual_match ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.23s

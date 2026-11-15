@@ -1,0 +1,21 @@
+{
+  "id": "E1-coffee-evidence",
+  "prompt": "ต้องเป็นผู้ชาย อายุ30ปี ต้องไม่สูบบุหรี่ อยากได้คนชอบกาแฟที่ชงกาแฟเองจริงๆ ไม่ใช่แค่ไปคาเฟ่ถ่ายรูปหรือชอบเพลงเคป๊อป ถ้าเล่นกีฬาด้วยก็ดีแต่ไม่จำเป็น",
+  "expects": [
+    "male hard",
+    "age 30 hard",
+    "nonsmoking hard",
+    "coffee brewing evidence (cafe photos/K-pop insufficient)",
+    "sport optional"
+  ],
+  "forbids": [
+    "K-pop as coffee evidence"
+  ],
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 502,
+  "elapsed_ms": 18601,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

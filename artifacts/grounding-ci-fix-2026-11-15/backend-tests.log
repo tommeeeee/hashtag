@@ -1,0 +1,408 @@
+   Compiling hastag-api v0.1.0 (/Users/nammon/dev/hastag/backend)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.35s
+     Running unittests src/lib.rs (backend/target/debug/deps/hastag_api-07a99314e1585aae)
+
+running 188 tests
+test application::tests::test_normalize_query_prompt ... ok
+test application::tests::test_phone_normalization ... ok
+test application::ports::tests::test_ports_contract ... ok
+test application::query_planner::tests::test_two_way_aspect_queries ... ok
+test application::query_planner::tests::test_english_filter_and_tag_extraction ... ok
+test application::query_planner::tests::test_thai_filter_and_tag_extraction ... ok
+test application::tests::test_prompt_criteria_extraction ... ok
+test application::usecases::match_history::tests::supports_only_thai_and_english ... ok
+test application::query_planner::tests::test_dynamic_persona_query_planning_without_hardcoded_maps ... ok
+test application::tests::test_profile_fingerprint_deterministic_and_selective ... ok
+test application::tests::test_prompt_match_strict_filtering ... ok
+test application::tests::test_search_results_caching_via_service ... ok
+test application::tests::test_notification_and_outbox_orchestration ... ok
+test application::tests::test_profile_put_fingerprint_skips_reindexing ... ok
+test application::usecases::match_history::tests::thai_summary_is_localized ... ok
+test application::usecases::match_history::tests::weekly_counts_distinct_people_and_all_impressions ... ok
+test application::tests::test_phone_otp_request_and_verify_flow ... ok
+test application::usecases::media::tests::endpoints_report_unwired_media_ports ... ok
+test application::usecases::media::tests::finalize_accepts_real_bytes_and_queues_exactly_one_job ... ok
+test application::usecases::media::tests::intents_reserve_slots_and_hand_back_put_targets ... ok
+test application::usecases::media::tests::media_calls_stay_inside_the_owning_profile ... ok
+test application::usecases::media::tests::intents_enforce_the_photo_quota_and_accepted_types ... ok
+test application::usecases::persona::tests::agent_reply_json_is_extracted_from_prose_and_fences ... ok
+test application::usecases::persona::tests::shared_attributes_are_normalized_and_deduplicated ... ok
+test application::usecases::persona::tests::unparseable_model_output_never_leaks_raw_json_into_reply ... ok
+test composition::match_history_worker::tests::mismatched_envelope_is_rejected_before_write ... ok
+test application::usecases::media::tests::concurrent_intents_cannot_overbook_five_slots ... ok
+test composition::match_history_worker::tests::valid_payload_is_persisted ... ok
+test application::usecases::media::tests::finalize_rejects_missing_empty_and_disguised_uploads ... ok
+test application::usecases::media::tests::delete_frees_the_slot_and_removes_every_object ... ok
+test application::usecases::media::tests::ordering_replaces_the_whole_ladder_or_fails ... ok
+test composition::tests::test_kafka_producer_and_consumer_production_configs ... ok
+test composition::tests::test_kafka_publish_with_headers_and_flush_in_offline_mode ... ok
+test composition::tests::test_map_event_to_kafka_topic ... ok
+test composition::tests::test_mock_kafka_and_redis_adapters ... ok
+test composition::tests::closed_shutdown_channel_exits_without_a_busy_loop ... ok
+test composition::tests::direct_realtime_success_skips_duplicate_outbox_fanout ... ok
+test domain::entities::tests::adulthood_uses_exact_birthday ... ok
+test application::usecases::media::tests::processing_failure_releases_the_slot_and_the_bytes ... ok
+test domain::entities::tests::candidate_projection_excludes_private_fields ... ok
+test domain::entities::tests::test_notification_item_read_state ... ok
+test domain::entities::tests::test_phone_otp_entities ... ok
+test domain::entities::tests::test_outbox_event_lifecycle ... ok
+test domain::entities::tests::test_prompt_criteria_evaluation ... ok
+test domain::entities::tests::test_user_entity_lifecycle ... ok
+test domain::error::tests::test_app_to_domain_error_conversion ... ok
+test domain::error::tests::test_domain_error_display ... ok
+test domain::error::tests::test_domain_to_app_error_conversion ... ok
+test domain::media::tests::declaration_rejects_unsupported_types_and_oversize ... ok
+test domain::media::tests::asset_json_exposes_variant_urls_not_bucket_keys ... ok
+test domain::media::tests::limits_allow_five_photos_by_default ... ok
+test domain::media::tests::order_must_be_complete_and_unique ... ok
+test domain::media::tests::position_fills_first_gap ... ok
+test domain::media::tests::rejected_reason_names_heic_and_svg ... ok
+test domain::media::tests::sniffing_uses_magic_bytes_not_extensions ... ok
+test domain::media::tests::status_machine_gates_quota_and_visibility ... ok
+test domain::media::tests::variant_ladder_covers_three_render_sizes ... ok
+test domain::persona::semantic::tests::cosine_bounds ... ok
+test domain::persona::semantic::tests::lexical_matches_substrings_without_aliases ... ok
+test domain::persona::semantic::tests::dense_adds_cross_language_recall ... ok
+test domain::persona::semantic::tests::negation_polarity_blocks_false_substring_match ... ok
+test domain::persona::semantic::tests::soft_gate_boundary ... ok
+test domain::persona::semantic::tests::soft_gate_keeps_strong_paraphrase ... ok
+test domain::persona::semantic::tests::soft_gate_blocks_cross_dimension_dense_noise ... ok
+test application::usecases::media::tests::stale_intents_expire_and_release_their_slots ... ok
+test domain::persona::semantic::tests::soft_gate_trusts_lexical_overlap ... ok
+test domain::persona::tests::discovered_face_axis_rejects_typed_skin_node ... ok
+test domain::persona::tests::discovered_soft_nodes_use_relevance_gate ... ok
+test application::usecases::media::tests::processing_publishes_variants_and_deletes_the_original ... ok
+test domain::persona::tests::face_archetype_spec_is_not_misread_as_skin_tone ... ok
+test domain::persona::tests::exact_age_and_aliases_need_evidence ... ok
+test domain::persona::tests::eligibility_alone_does_not_create_compatibility ... ok
+test domain::persona::tests::cross_language_trait_grounding_uses_semantics_not_aliases ... ok
+test domain::persona::tests::hard_failure_and_unknown_apply_in_both_directions ... ok
+test domain::persona::tests::match_explanation_flags_unknowns_without_fabrication ... ok
+test domain::persona::tests::match_explanation_shared_entries_are_deterministic ... ok
+test domain::persona::tests::missing_soft_evidence_lowers_score_and_coverage ... ok
+test domain::persona::tests::negation_is_not_positive_affinity ... ok
+test domain::persona::tests::observable_dealbreakers_are_asymmetric_and_hard_filters_exclude ... ok
+test domain::persona::tests::private_reverse_preferences_are_redacted_from_serialized_score ... ok
+test domain::persona::tests::reciprocal_is_symmetric_and_harmonic ... ok
+test domain::persona::tests::related_interests_are_explained_and_thresholded ... ok
+test domain::persona::tests::match_explanation_uses_only_scored_evidence ... ok
+test domain::persona::tests::gender_dealbreaker_must_not_pass_opposite_gender ... ok
+test domain::persona::tests::scoring_policy_two_sided_harmonic_one_sided_forward_and_zero_stays_zero ... ok
+test domain::persona::tests::sensitive_inference_and_nonfinite_confidence_rejected ... ok
+test domain::persona::tests::taste_vibe_refines_related_interest_scores ... ok
+test domain::persona::tests::skin_tone_axis_matches_structurally_and_separates_axes ... ok
+test domain::persona::tests::soft_gate_ignores_low_relevance_visual_noise ... ok
+test domain::persona::tests::test_mate_selection_criteria_and_asymmetric_penalty ... ok
+test domain::persona::tests::test_gumo_triples_durability_and_serde ... ok
+test domain::persona::tests::test_schwartz_19_values_angles_distance_and_stance ... ok
+test domain::persona::tests::test_strict_preference_ownership_isolation ... ok
+test domain::persona::tests::test_taste_vibe_vector_and_dual_layer_relatedness ... ok
+test domain::persona::tests::typed_body_axis_rejects_face_evidence ... ok
+test domain::persona::tests::typed_face_axis_rejects_skin_tone_evidence ... ok
+test domain::persona::tests::validation_enforces_source_ownership_and_replaces_graph_paths ... ok
+test domain::persona::tests::validation_preserves_grounded_literal_across_repeated_passes ... ok
+test composition::tests::test_process_single_outbox_event ... ok
+test domain::persona::tests::values_cannot_be_invented_from_unrelated_evidence ... ok
+test domain::rag_chunks::tests::test_contextual_prefix_format ... ok
+test domain::rag_chunks::tests::test_hashtag_extraction_and_normalization ... ok
+test domain::rag_chunks::tests::test_parse_gender_and_habit_status_bilingual ... ok
+test domain::rag_chunks::tests::test_profile_decomposition_produces_four_aspects ... ok
+test domain::visual_profile::tests::test_aggregate_multiple_photos_averaging ... ok
+test domain::persona::tests::test_persona_to_user_profile_input_and_profile_chunks ... ok
+test domain::rag_chunks::tests::test_extract_hard_filter_metadata_and_decompose_persona ... ok
+test domain::visual_profile::tests::test_tone_from_luma_buckets ... ok
+test domain::persona::tests::test_psychometrics_neo_pi_r_30_facets_and_hexaco ... ok
+test infrastructure::adapters::tests::test_precompiled_redis_lua_scripts_have_deterministic_sha1_hashes ... ok
+test infrastructure::adapters::tests::test_redis_adapter_lockout_after_5_attempts ... ok
+test infrastructure::adapters::tests::test_redis_adapter_otp_lifecycle_in_memory ... ok
+test infrastructure::adapters::tests::test_redis_adapter_query_embedding_cache ... ok
+test infrastructure::adapters::tests::test_redis_adapter_search_results_cache ... ok
+test infrastructure::adapters::tests::test_redis_fanout_mock ... ok
+test infrastructure::hybrid_rag::tests::test_cosine_similarity ... ok
+test infrastructure::hybrid_rag::tests::test_hard_filter_exclusion ... ok
+test domain::persona::tests::test_backward_compatibility_v1_and_v2_json ... ok
+test infrastructure::hybrid_rag::tests::test_lexical_and_hashtag_scoring ... ok
+test infrastructure::image_pipeline::tests::fit_within_only_downsamples ... ok
+test infrastructure::image_pipeline::tests::orientation_transforms_are_applied ... ok
+test infrastructure::image_pipeline::tests::parses_orientation_from_a_synthetic_exif_block ... ok
+test infrastructure::hybrid_rag::tests::test_hybrid_retrieval_and_rrf ... ok
+test infrastructure::adapters::tests::test_provider_matcher_fingerprint_guard ... ok
+test infrastructure::image_pipeline::tests::rejects_undersized_and_non_image_payloads ... ok
+test infrastructure::image_pipeline::tests::rejects_mismatched_declared_format ... ok
+test infrastructure::image_pipeline::tests::published_variants_strip_source_metadata_and_keep_orientation ... ok
+test infrastructure::match_history::tests::records_idempotently_and_scopes_owner_ranges ... ok
+test infrastructure::matching::tests::candidate_age_preference_mutual_constraint_failure ... ok
+test infrastructure::matching::tests::conflicting_intent_hard_rejection ... ok
+test infrastructure::matching::tests::gender_parser_has_word_boundaries ... ok
+test infrastructure::matching::tests::hard_filter_excludes_candidate_lacking_mandatory_tags ... ok
+test infrastructure::matching::tests::hard_filter_excludes_candidate_with_excluded_tag ... ok
+test infrastructure::matching::tests::hard_filter_mutual_constraints_enforced ... ok
+test infrastructure::matching::tests::hyphenated_and_prefixed_exclusions ... ok
+test infrastructure::matching::tests::invalid_birthdays_are_excluded ... ok
+test infrastructure::matching::tests::parse_prompt_criteria_extracts_all_fields ... ok
+test infrastructure::matching::tests::scoring_breakdown_and_vector_ranking_100_percent_gate ... ok
+test infrastructure::matching::tests::semantic_demo_is_deterministic_and_ranked ... ok
+test infrastructure::matching::tests::test_deterministic_explain_matches_hybrid_rag ... ok
+test infrastructure::matching::tests::test_multi_aspect_chunking_and_hybrid_scoring ... ok
+test infrastructure::matching::tests::test_query_planner_deterministic_criteria_extraction ... ok
+test infrastructure::matching::tests::thai_language_criteria_extraction ... ok
+test infrastructure::matching::tests::vectors_reject_invalid_provider_data ... ok
+test composition::tests::test_outbox_relay_cancellation ... ok
+test infrastructure::media_store::tests::attempts_counter_increments ... ok
+test infrastructure::media_store::tests::inserts_reads_and_orders_by_position ... ok
+test infrastructure::media_store::tests::processing_claim_survives_queue_restart_and_prevents_double_claim ... ok
+test infrastructure::media_store::tests::positions_are_replaced_and_delete_is_owner_scoped ... ok
+test infrastructure::media_store::tests::stale_pending_sweep_only_returns_expired_rows ... ok
+test infrastructure::media_store::tests::unreadable_variant_json_degrades_to_empty ... ok
+test infrastructure::media_store::tests::status_transitions_round_trip_metadata ... ok
+test infrastructure::image_pipeline::tests::renders_small_source_at_native_size ... ok
+test infrastructure::sigv4::tests::canonical_headers_lowercase_and_collapse_whitespace ... ok
+test infrastructure::sigv4::tests::canonical_query_is_sorted_and_encoded ... ok
+test infrastructure::sigv4::tests::endpoint_splitting_accepts_only_http_schemes ... ok
+test infrastructure::sigv4::tests::keys_keep_path_separators_and_lead_with_one_slash ... ok
+test infrastructure::sigv4::tests::matches_aws_published_signature_vector ... ok
+test infrastructure::sigv4::tests::payload_hash_participates_in_the_signature ... ok
+test infrastructure::sigv4::tests::percent_encoding_follows_the_unreserved_set ... ok
+test infrastructure::sigv4::tests::presigned_url_carries_the_full_signing_shape ... ok
+test infrastructure::sigv4::tests::presigned_url_is_deterministic_per_timestamp ... ok
+test infrastructure::sigv4::tests::sha256_and_hmac_helpers_are_stable ... ok
+test infrastructure::sigv4::tests::signed_request_headers_authorize_the_signed_header_set ... ok
+test infrastructure::sigv4::tests::timestamp_format_matches_the_spec ... ok
+test infrastructure::storage::tests::presigned_put_is_short_but_bounded ... ok
+test infrastructure::storage::tests::s3_config_needs_credentials_and_defaults_to_the_bucket_path_origin ... ok
+test infrastructure::storage::tests::sandbox_base_derives_from_bind_addr ... ok
+test infrastructure::storage::tests::sandbox_storage_follows_the_presigned_contract ... ok
+test infrastructure::storage::tests::unconfigured_sandbox_has_no_dev_route_base ... ok
+test infrastructure::storage::tests::unreachable_bucket_fails_fast_in_a_visible_way ... ok
+test infrastructure::store::tests::ensure_user_preserves_existing_identity_and_rejects_conflicts ... ok
+test infrastructure::store::tests::test_notification_persistence_and_read_tracking ... ok
+test infrastructure::store::tests::test_outbox_events_lifecycle ... ok
+test infrastructure::store::tests::test_profile_chunk_embedding_persistence ... ok
+test infrastructure::store::tests::test_profile_chunk_upsert_behavior ... ok
+test infrastructure::store::tests::test_profile_chunks_crud_lifecycle ... ok
+test infrastructure::store::tests::test_save_notification_with_outbox_transactional ... ok
+test infrastructure::store::tests::test_user_persistence_by_phone ... ok
+test infrastructure::store::tests::uniqueness_and_compare_swap_are_database_atomic ... ok
+test presentation::http::middleware::tests::test_per_user_rate_limit_enforces_quota_and_retry_after ... ok
+test composition::tests::application_router_keeps_outbox_relay_alive ... ok
+test composition::tests::test_app_starts_with_outbox_relay ... ok
+test domain::visual_profile::tests::test_in_process_onnx_model_loading_and_inference ... ok
+test infrastructure::image_pipeline::tests::renders_three_jpeg_variants_without_upscaling ... ok
+test domain::visual_profile::tests::test_segment_skin_rejects_non_person_images ... ok
+test infrastructure::persona::ai_provider::grounding_repair_tests::rejects_and_does_not_cache_a_failed_repair ... ok
+test infrastructure::persona::ai_provider::grounding_repair_tests::repairs_cross_language_grounding_when_embeddings_are_unavailable ... ok
+
+test result: ok. 188 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.30s
+
+     Running unittests src/main.rs (backend/target/debug/deps/hastag_api-8d6d7c9e4cdbb482)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/api_media_flow.rs (backend/target/debug/deps/api_media_flow-de26b1bb72df68ca)
+
+running 1 test
+test photo_routes_process_hide_originals_enforce_ownership_and_free_slots ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.41s
+
+     Running tests/api_v1_social_flow.rs (backend/target/debug/deps/api_v1_social_flow-c6f49a7fb7a94eac)
+
+running 7 tests
+test strict_prompt_matching_hard_criteria_and_similarity_ranking ... ok
+test agent_to_agent_natal_chart_vision_discovery_ping_relogin_notification_and_bottleneck_profile ... ok
+test rejection_never_unlocks_chat ... ok
+test registration_login_and_profile_validation ... ok
+test matching_consent_notifications_private_chat_and_blocking ... ok
+test phone_otp_authentication_flow_rate_limit_lockout_and_single_use ... ok
+test notification_and_outbox_flow_persistence_and_read_state ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.23s
+
+     Running tests/api_v2_persona_flow.rs (backend/target/debug/deps/api_v2_persona_flow-0738e330bace1ab1)
+
+running 4 tests
+test review_publication_primary_also_like_and_privacy ... ok
+test authentication_adulthood_and_owner_bound_drafts ... ok
+test hard_requirements_are_reciprocal_unknown_excluding_and_never_relaxed ... ok
+test persona_only_interest_acceptance_private_chat_and_bidirectional_blocks ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.19s
+
+     Running tests/challenger_dyn_backend_tests.rs (backend/target/debug/deps/challenger_dyn_backend_tests-4425259aa7be5e29)
+
+running 14 tests
+test test_adversarial_dynamic_dealbreaker_extraction ... ok
+test test_adversarial_dynamic_dealbreaker_enforcement_in_hybrid_rag ... ok
+test test_adversarial_ontology_path_to_hashtags ... ok
+test test_adversarial_non_finite_confidence_in_discovered_attributes ... ok
+test test_adversarial_thai_diacritics_and_combining_characters ... ok
+test test_adversarial_query_planner_zero_synonym_maps ... ok
+test test_adversarial_schema_v3_omits_fixed_demographics ... ok
+test test_adversarial_zero_width_and_special_unicode ... ok
+test test_oracle_dynamic_dealbreaker_must_exclude_conflicting_candidate ... ok
+test test_adversarial_sensitive_attributes_in_discovered_attributes ... ok
+test test_adversarial_schema_v3_json_roundtrip ... ok
+test test_oracle_prohibited_sensitive_attributes_must_be_rejected_by_validate_persona ... ok
+test test_adversarial_score_pair_with_schema_v3_discovered_attributes ... ok
+test test_debug_search_scoring ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/challenger_m1_2_stress_tests.rs (backend/target/debug/deps/challenger_m1_2_stress_tests-4cffe1195791e2fe)
+
+running 9 tests
+test test_hard_filter_metadata_age_ranges_and_dealmaker_fallback ... ok
+test test_transient_triples_leakage_into_hard_filter_metadata_audit ... ok
+test test_hard_filter_intent_mapping_across_mating_contexts ... ok
+test test_hard_filter_metadata_bilingual_gender_and_precedence ... ok
+test test_contextual_prefix_behavior_on_minimal_stub_profile ... ok
+test test_contextual_prefix_ratio_on_realistic_6_layer_persona ... ok
+test test_transient_triples_strictly_omitted_from_all_four_chunks ... ok
+test test_chunk_decomposition_invariant_empty_and_default_persona ... ok
+test test_chunk_decomposition_invariant_under_extreme_payloads ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/challenger_m2_2_stress_tests.rs (backend/target/debug/deps/challenger_m2_2_stress_tests-72a3bd47230cc790)
+
+running 7 tests
+test explicit_hashtags_preserve_unknown_tags_without_inventing_synonyms ... ok
+test test_adversarial_minimal_persona ... ok
+test test_adversarial_highly_restrictive_persona ... ok
+test test_adversarial_reverse_reciprocal_probe_mirroring ... ok
+test test_adversarial_nl_age_range_extraction ... ok
+test test_adversarial_hard_filter_consistency ... ok
+test test_adversarial_dynamic_weight_matrix_balance ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/chat_pagination.rs (backend/target/debug/deps/chat_pagination-27895f813113c995)
+
+running 1 test
+test history_cursor_has_no_gaps_or_duplicates_and_read_marker_clears_unread ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.05s
+
+     Running tests/identity_policy.rs (backend/target/debug/deps/identity_policy-cb11819ff31d8100)
+
+running 4 tests
+test legacy_missing_last_name_can_be_set_once_without_changing_locked_fields ... ok
+test clearing_saved_values_cannot_reset_a_lock ... ok
+test initial_save_locks_names_and_age_but_not_location_or_activity ... ok
+test extracted_identity_cannot_avoid_the_lock_by_leaving_form_fields_empty ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/matching_review_acceptance.rs (backend/target/debug/deps/matching_review_acceptance-d368356273e539f0)
+
+running 9 tests
+test demo_must_not_silently_drop_explicit_nonsmoker_requirement ... ok
+test gender_requirement_as_discovered_dealbreaker_must_exclude_opposite_gender ... ok
+test hard_only_request_should_surface_eligible_people_without_inventing_a_score ... ok
+test refined_search_changes_results_without_mutating_saved_preferences ... ok
+test demo_incremental_chat_must_preserve_existing_spec ... ok
+test private_dynamic_preference_label_must_not_escape_through_public_response ... ok
+test nonsmoker_requirement_excludes_smokers_and_unknowns ... ok
+test demo_negated_cat_preference_must_not_reward_cat_lovers ... ok
+test reverse_zero_must_not_be_reported_as_a_successful_mutual_match ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.04s
+
+     Running tests/matching_review_false_empty_pg.rs (backend/target/debug/deps/matching_review_false_empty_pg-3cf6e1915a0df040)
+
+running 2 tests
+test hard_age_search_must_find_eligible_person_beyond_ineligible_ann_neighbors ... ignored, audit reproducer: requires a new disposable PostgreSQL database
+test semantic_hard_filter_refills_beyond_the_first_ann_pool ... ignored, requires a disposable PostgreSQL database
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/outbox_realtime.rs (backend/target/debug/deps/outbox_realtime-1c0667abf907e328)
+
+running 1 test
+test redis_failure_keeps_the_outbox_pending_and_retry_targets_only_the_two_participants ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/persona_false_empty_pg.rs (backend/target/debug/deps/persona_false_empty_pg-6aeba9827b23de3b)
+
+running 1 test
+test false_empty_refill_with_structured_gender_filter_before_ann_limit ... ignored, requires POSTGRES_TEST_DATABASE_URL pointing to a disposable PostgreSQL database
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/personality_contract.rs (backend/target/debug/deps/personality_contract-893975e85edbe972)
+
+running 3 tests
+test empty_preferences_cannot_receive_an_invented_summary ... ok
+test observations_require_literal_self_evidence_and_explicit_uncertainty ... ok
+test old_personas_deserialize_without_fabricated_analysis ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/postgres_identity.rs (backend/target/debug/deps/postgres_identity-4fbb74b92b1db840)
+
+running 1 test
+test postgres_publication_enforces_identity_locks_and_concurrent_initial_saves ... ignored, requires POSTGRES_TEST_DATABASE_URL for a disposable database
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/postgres_notifications.rs (backend/target/debug/deps/postgres_notifications-a49c13bba660e9b3)
+
+running 1 test
+test postgres_notifications_handle_existing_and_legacy_users_and_rollback_failures ... ignored, requires POSTGRES_TEST_DATABASE_URL pointing to a disposable PostgreSQL database
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/provider_personality.rs (backend/target/debug/deps/provider_personality-ea3b676a00b8282a)
+
+running 2 tests
+test real_provider_handles_rich_seed_profiles ... ignored, calls the configured real LLM with synthetic seed stories
+test real_provider_summarizes_identity_and_evidence_backed_personality ... ignored, calls the configured real LLM and embedding provider
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/rag_recall_benchmark.rs (backend/target/debug/deps/rag_recall_benchmark-800695d238cfb4c3)
+
+running 1 test
+test test_rag_recall_benchmark_exceeds_90_percent ... ignored, benchmark suite: run via npm run test:benchmark
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/realtime_isolation.rs (backend/target/debug/deps/realtime_isolation-e44492ada11b7d9e)
+
+running 2 tests
+test a_slow_session_is_closed_for_recovery_without_dropping_other_sessions ... ok
+test user_topics_reach_only_that_users_sessions_and_never_a_third_party ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/skin_segment_validation.rs (backend/target/debug/deps/skin_segment_validation-6d7076518981a6cd)
+
+running 1 test
+test multiclass_segmenter_runs_in_tract_on_real_photos ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.13s
+
+     Running tests/spec_search_benchmark.rs (backend/target/debug/deps/spec_search_benchmark-e4e0af70c0caa0f9)
+
+running 9 tests
+test benchmark_closed_enum_matrix ... ok
+test benchmark_hard_spec_exclusion ... ok
+test benchmark_filter_type_matrix ... ok
+test benchmark_visual_confidence_gate_and_skin_tone ... ok
+test benchmark_visual_signal_matrix ... ok
+test benchmark_combined_specs_matrix ... ok
+test benchmark_spec_search_precision_recall ... ok
+test benchmark_full_spec_coverage_matrix ... ok
+test benchmark_end_to_end_demo_spec_search ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.09s
+
+     Running tests/websocket_chat.rs (backend/target/debug/deps/websocket_chat-1b1e6e87be94858a)
+
+running 1 test
+test chat_uses_socket_commands_with_durable_ids_authorization_read_receipts_and_recovery ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.05s

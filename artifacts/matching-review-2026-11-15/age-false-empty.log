@@ -1,0 +1,20 @@
+   Compiling hastag-api v0.1.0 (/Users/nammon/dev/hastag/backend)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.65s
+     Running tests/matching_review_false_empty_pg.rs (backend/target/debug/deps/matching_review_false_empty_pg-3cf6e1915a0df040)
+
+running 1 test
+AGE_FALSE_EMPTY eligible_hero_forward=100 response={"also_like":[],"excluded_by_criteria":{"dealbreaker_violation":0,"hard_conflict":150,"invalid_criteria":0,"unknown_hard_requirement":0},"interpreted_preferences":{"criteria":[{"asymmetric_penalty_multiplier":null,"attribute":"gender","csajbok_factor":null,"evidence":"ต้องเป็นผู้ชาย","ism_category":null,"kind":"hard","max":null,"min":null,"ontology_path":[],"preferred_vibe":null,"value":"male","weight":1.0},{"asymmetric_penalty_multiplier":null,"attribute":"age","csajbok_factor":null,"evidence":"อายุ25ถึง35","ism_category":null,"kind":"hard","max":35.0,"min":25.0,"ontology_path":[],"preferred_vibe":null,"value":"","weight":1.0},{"asymmetric_penalty_multiplier":null,"attribute":"hobby","csajbok_factor":null,"evidence":"กาแฟ","ism_category":null,"kind":"soft","max":null,"min":null,"ontology_path":[],"preferred_vibe":null,"value":"กาแฟ","weight":1.0}],"dealbreakers":[],"dealmakers":[],"discovered_attributes":[],"hard_filters":null,"ism_criteria":[]},"match_history_queued":true,"matches":[],"mode":"deterministic_demo","pool_size":150,"score_label":"Criteria alignment from stated evidence, not a probability of relationship success","scored_candidates":0,"search_id":"905b47e8-aabb-4927-b710-a5428de96891","search_persisted":false,"thresholds":{"also_like":40,"primary":70},"warnings":["Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.","Scores are a transparent ranking heuristic, not validated psychological compatibility."]}
+
+thread 'hard_age_search_must_find_eligible_person_beyond_ineligible_ann_neighbors' (7762859) panicked at tests/matching_review_false_empty_pg.rs:61:5:
+eligible 30-year-old was lost behind 320 ineligible 60-year-olds: {"also_like":[],"excluded_by_criteria":{"dealbreaker_violation":0,"hard_conflict":150,"invalid_criteria":0,"unknown_hard_requirement":0},"interpreted_preferences":{"criteria":[{"asymmetric_penalty_multiplier":null,"attribute":"gender","csajbok_factor":null,"evidence":"ต้องเป็นผู้ชาย","ism_category":null,"kind":"hard","max":null,"min":null,"ontology_path":[],"preferred_vibe":null,"value":"male","weight":1.0},{"asymmetric_penalty_multiplier":null,"attribute":"age","csajbok_factor":null,"evidence":"อายุ25ถึง35","ism_category":null,"kind":"hard","max":35.0,"min":25.0,"ontology_path":[],"preferred_vibe":null,"value":"","weight":1.0},{"asymmetric_penalty_multiplier":null,"attribute":"hobby","csajbok_factor":null,"evidence":"กาแฟ","ism_category":null,"kind":"soft","max":null,"min":null,"ontology_path":[],"preferred_vibe":null,"value":"กาแฟ","weight":1.0}],"dealbreakers":[],"dealmakers":[],"discovered_attributes":[],"hard_filters":null,"ism_criteria":[]},"match_history_queued":true,"matches":[],"mode":"deterministic_demo","pool_size":150,"score_label":"Criteria alignment from stated evidence, not a probability of relationship success","scored_candidates":0,"search_id":"905b47e8-aabb-4927-b710-a5428de96891","search_persisted":false,"thresholds":{"also_like":40,"primary":70},"warnings":["Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.","Scores are a transparent ranking heuristic, not validated psychological compatibility."]}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test hard_age_search_must_find_eligible_person_beyond_ineligible_ann_neighbors ... FAILED
+
+failures:
+
+failures:
+    hard_age_search_must_find_eligible_person_beyond_ineligible_ann_neighbors
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.59s
+
+error: test failed, to rerun pass `--test matching_review_false_empty_pg`

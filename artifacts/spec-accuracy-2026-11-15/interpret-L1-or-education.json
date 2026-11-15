@@ -1,0 +1,20 @@
+{
+  "id": "L1-or-education",
+  "prompt": "ต้องเป็นผู้ชาย จบจุฬาลงกรณ์มหาวิทยาลัยหรือธรรมศาสตร์แห่งใดแห่งหนึ่งก็ได้ ไม่ต้องจบทั้งสองแห่ง ถ้าเป็นนักพัฒนาซอฟต์แวร์จะดีแต่ทำอาชีพอื่นก็ได้",
+  "expects": [
+    "male hard",
+    "education Chula OR Thammasat (not AND)",
+    "software dev soft, other careers allowed"
+  ],
+  "forbids": [
+    "education AND",
+    "occupation hard"
+  ],
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 502,
+  "elapsed_ms": 4208,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

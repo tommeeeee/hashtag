@@ -1,0 +1,14 @@
+{
+  "base_commit": "6b8e9e6",
+  "api_deployment": "105b4f50-fdca-43d0-bf2c-b8bb05d21f58",
+  "chat_deployment": "1239f212-e508-44f6-bb10-39bbafbbebd9",
+  "backend_sha256": {
+    "backend/src/application/services/persona.rs": "b73c978eaab08739f87afb8ec22d67a6137e1fb319d2b04cbd468938a5451633",
+    "backend/src/application/usecases/persona.rs": "72c6bbfe345847294f28e691fd0beb3cf98a9ed676c982dbdeb1d28895fe3d46",
+    "backend/src/domain/persona/scoring.rs": "dd7924c889ec2d55265493d0048064cb2b2615391394486c31185ed97c00cbfc",
+    "backend/src/infrastructure/persona/ai_provider.rs": "d01ec3b3216f7f2cd0194d1d32384b0aaf795659be9dd80857be6c87776be596",
+    "backend/src/infrastructure/persona/store.rs": "eab1b5866c091204d8637fa2754f56a7755f79e65697385cf3b81ffb2f6b98cb"
+  },
+  "frontend": "local exported build connected to production API and chat",
+  "notices_sent": 0
+}

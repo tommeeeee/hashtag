@@ -1,0 +1,18 @@
+{
+  "id": "05-bilingual-specificity",
+  "prompt": "ต้องเป็นผู้ชาย อายุ26ถึง36ปี เป็น software engineer หรือ UX designer ก็ได้ ชอบ hiking หรือ trail running ไม่จำเป็นต้องวิ่งมาราธอน เป็น introvert ได้แต่ต้องสื่อสารกันรู้เรื่อง ไม่ชอบเที่ยว nightclub แต่ไปคอนเสิร์ตได้",
+  "expects": [
+    "male hard",
+    "age 26..36",
+    "software engineer OR UX designer",
+    "hiking OR trail running",
+    "marathon not mandatory",
+    "introvert allowed; communication required",
+    "no nightclub; concerts allowed"
+  ],
+  "http_status": 502,
+  "elapsed_ms": 3113,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

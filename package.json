@@ -8,7 +8,7 @@
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "cargo test --manifest-path backend/Cargo.toml --lib && npm run test:unit:js",
     "test:unit:backend": "cargo test --manifest-path backend/Cargo.toml --lib",
-    "test:unit:js": "node --test --test-isolation=none \"mobile/src/lib/__tests__/*.test.mjs\" infra/media-cdn/worker.test.mjs",
+    "test:unit:js": "node --test \"mobile/src/lib/__tests__/*.test.mjs\" infra/media-cdn/worker.test.mjs",
     "test:scripts": "node --test scripts/tests/*.mjs",
     "test:integration": "cargo test --manifest-path backend/Cargo.toml --tests",
     "test:benchmark": "cargo test --manifest-path backend/Cargo.toml --test rag_recall_benchmark -- --ignored --nocapture",

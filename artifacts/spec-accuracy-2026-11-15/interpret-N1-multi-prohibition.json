@@ -1,0 +1,20 @@
+{
+  "id": "N1-multi-prohibition",
+  "prompt": "ต้องเป็นผู้ชาย ไม่เอาคนสูบบุหรี่ ไม่เอาคนสูบบุหรี่ไฟฟ้า ไม่เอาคนเที่ยวไนต์คลับทุกคืน",
+  "expects": [
+    "male hard",
+    "no cigarettes",
+    "no vaping",
+    "no frequent nightclub"
+  ],
+  "forbids": [
+    "dropping vaping prohibition"
+  ],
+  "layer": "interpret",
+  "endpoint": "/v2/persona/extract",
+  "http_status": 502,
+  "elapsed_ms": 18109,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}

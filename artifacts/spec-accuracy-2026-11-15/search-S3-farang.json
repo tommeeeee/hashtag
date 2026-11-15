@@ -1,0 +1,11 @@
+{
+  "id": "S3-farang",
+  "prompt": "ต้องเป็นผู้หญิง สายฝอ ลูกครึ่ง ผิวแทน อายุ28ปี",
+  "layer": "search",
+  "endpoint": "/v2/matches",
+  "http_status": 502,
+  "elapsed_ms": 18220,
+  "body": {
+    "error": "Could not interpret your partner spec from what you wrote; please rephrase and retry"
+  }
+}
