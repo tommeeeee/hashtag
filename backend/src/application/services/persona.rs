@@ -17,6 +17,14 @@ use std::sync::Arc;
 #[async_trait]
 pub trait PersonaAI: Send + Sync {
     async fn extract(&self, self_prompt: &str, partner_prompt: &str) -> Result<Persona, AppError>;
+    /// Partner-only interpretation; the published self story is read-only context.
+    async fn extract_partner(
+        &self,
+        self_prompt: &str,
+        partner_prompt: &str,
+    ) -> Result<Persona, AppError> {
+        self.extract(self_prompt, partner_prompt).await
+    }
     async fn embeddings(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, AppError>;
     fn mode(&self) -> &str;
     fn embedding_model(&self) -> &str {

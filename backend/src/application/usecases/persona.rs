@@ -243,7 +243,7 @@ pub async fn search(
         let self_prompt = record["self_prompt"]
             .as_str()
             .ok_or_else(|| internal("Missing self narrative"))?;
-        let mut extracted = service.ai.extract(self_prompt, prompt).await?;
+        let mut extracted = service.ai.extract_partner(self_prompt, prompt).await?;
         let matcher = service.ai.grounding_matcher(&extracted).await;
         // Validate this extraction against its own sources. Published self facts were
         // already validated and must not be reinterpreted to change partner desires.
@@ -954,7 +954,10 @@ async fn publish_partner_prompt(
     let self_prompt = record["self_prompt"].as_str().unwrap_or("");
     let mut persona: Persona = serde_json::from_value(record["persona"].clone())
         .map_err(|_| internal("Invalid stored persona"))?;
-    let mut extracted = service.ai.extract(self_prompt, partner_prompt).await?;
+    let mut extracted = service
+        .ai
+        .extract_partner(self_prompt, partner_prompt)
+        .await?;
     let matcher = service.ai.grounding_matcher(&extracted).await;
     validate_persona_with_matcher(&mut extracted, self_prompt, partner_prompt, matcher.as_ref())
         .map_err(|e| {

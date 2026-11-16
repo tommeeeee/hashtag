@@ -718,22 +718,7 @@ async fn send_provider(request: reqwest::RequestBuilder) -> Result<reqwest::Resp
     Err(unavailable("AI provider unavailable; please retry"))
 }
 
-#[async_trait]
-impl PersonaAI for ProviderPersonaAI {
-    fn mode(&self) -> &str {
-        if self.is_mock {
-            "deterministic_demo"
-        } else {
-            "provider"
-        }
-    }
-    fn embedding_model(&self) -> &str {
-        if self.is_mock {
-            "deterministic-persona-demo-v1"
-        } else {
-            &self.embedding_model
-        }
-    }
+impl ProviderPersonaAI {
     #[tracing::instrument(
         skip(self, self_prompt, partner_prompt),
         fields(
@@ -743,13 +728,19 @@ impl PersonaAI for ProviderPersonaAI {
             partner_chars = partner_prompt.chars().count(),
         )
     )]
-    async fn extract(&self, self_prompt: &str, partner_prompt: &str) -> Result<Persona, AppError> {
+    async fn extract_scoped(
+        &self,
+        self_prompt: &str,
+        partner_prompt: &str,
+        partner_only: bool,
+    ) -> Result<Persona, AppError> {
         if self.is_mock {
             return self.mock_extract(self_prompt, partner_prompt);
         }
         let cache_key = format!(
-            "{}\0{}\0{}",
+            "{}\0{}\0{}\0{}",
             self.agent_model,
+            partner_only,
             self_prompt.trim(),
             partner_prompt.trim()
         );
@@ -818,6 +809,11 @@ impl PersonaAI for ProviderPersonaAI {
             Consider performative/self-presentation tendencies ONLY if described motivations or behavior support them; CEO, wealth claims, matcha, running and content creation alone do not establish performative behavior. When insufficient, say so in unknowns and ask a followup instead of inventing a label. \
             Never infer self personality from desired partner traits. Preserve all explicit interests, age, occupation and location. For a city such as Bangkok, keep its literal name in location nodes and leave country null unless the country is explicitly stated. Current activity is separate from occupation: never turn a temporary activity into a job. \
             Keep output concise: at most20 self nodes,16 preference nodes,12 unknowns and2 followup questions. Return a single JSON object.");
+        let system = if partner_only {
+            format!("{system}\nExtraction scope is PARTNER PREFERENCES ONLY. The self story is read-only context for references; do not re-extract it. Return all self_profile scalar fields null and its lists empty. Set analysis.self_summary to 'Published self profile is unchanged.' and personality_observations to an empty list. Interpret every requested partner constraint normally with verbatim evidence from partner_prompt. Preserve partner summaries and follow-up questions.")
+        } else {
+            system
+        };
         let req_format = json!({"type":"json_schema","json_schema":{"name":"persona_v3_analysis_v1","strict":true,"schema":schema}});
 
         let mut messages = vec![
@@ -880,6 +876,15 @@ impl PersonaAI for ProviderPersonaAI {
                     "Extraction did not match the persona schema: {error}"
                 ))
             })?;
+            if partner_only {
+                // Self output is outside this operation's scope. Never let unrelated
+                // self extraction block a preference query or replace published facts.
+                persona.self_profile = Default::default();
+                if let Some(analysis) = &mut persona.analysis {
+                    analysis.self_summary = "Published self profile is unchanged.".into();
+                    analysis.personality_observations.clear();
+                }
+            }
             let analysis = persona
                 .analysis
                 .as_mut()
@@ -936,6 +941,35 @@ impl PersonaAI for ProviderPersonaAI {
             return Ok(persona);
         }
         unreachable!("bounded extraction loop always returns")
+    }
+}
+
+#[async_trait]
+impl PersonaAI for ProviderPersonaAI {
+    fn mode(&self) -> &str {
+        if self.is_mock {
+            "deterministic_demo"
+        } else {
+            "provider"
+        }
+    }
+    fn embedding_model(&self) -> &str {
+        if self.is_mock {
+            "deterministic-persona-demo-v1"
+        } else {
+            &self.embedding_model
+        }
+    }
+    async fn extract(&self, self_prompt: &str, partner_prompt: &str) -> Result<Persona, AppError> {
+        self.extract_scoped(self_prompt, partner_prompt, false)
+            .await
+    }
+    async fn extract_partner(
+        &self,
+        self_prompt: &str,
+        partner_prompt: &str,
+    ) -> Result<Persona, AppError> {
+        self.extract_scoped(self_prompt, partner_prompt, true).await
     }
     async fn semantic_complete(&self, system: &str, pairs: &str) -> Result<String, AppError> {
         if self.is_mock {
@@ -1326,6 +1360,9 @@ mod grounding_repair_tests {
             .as_str()
             .unwrap()
             .contains("Trait value needs explicit support"));
+        drop(requests);
+        let scoped = ai.extract_partner("ชอบกาแฟ", "").await.unwrap();
+        assert!(scoped.self_profile.traits.is_empty(), "partner-only queries must not regenerate self traits or reuse the full-extraction cache");
         server.abort();
     }
 

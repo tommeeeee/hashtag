@@ -2,7 +2,7 @@
 
 The production embedding provider exhausted its Free Tier daily quota. New partner searches failed both when legacy self traits were revalidated and when query/scoring vectors could not be generated.
 
-- Validate the new extraction against its own source stories, then copy only its preferences onto the published viewer. Never rewrite the saved self profile to make a new search pass.
+- Searches and preference edits use partner-only extraction. The published self story is read-only context; its facts are not regenerated. Validate the new preferences against their source, then copy only those preferences onto the published viewer. Never rewrite the saved self profile to make a new search pass.
 - Literal grounding does not call embedding APIs. For unresolved cross-language pairs, retain semantic validation using embeddings or bounded LLM judgments.
 - Without a fresh query vector, scan up to 600 eligible candidates with gender/age, block, model-version and seen-profile filters applied before the limit. Do not silently rank with an old saved query vector.
 - When scoring vectors are unavailable, run a comparison-collection pass, ask the LLM for the required multilingual semantic judgments in batches of 128 (at most 2 concurrent), using structured JSON output and cached judgments, then run the existing domain scorer with those judgments. Provisional collection scores never leave the service.
