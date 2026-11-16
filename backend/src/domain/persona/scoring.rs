@@ -621,8 +621,12 @@ fn discovered_attribute_similarity(
 ) -> f64 {
     let p_axis = appearance_axis(&pref.dimension).or_else(|| appearance_axis(&pref.label));
     let c_axis = appearance_axis(&cand.dimension).or_else(|| appearance_axis(&cand.label));
-    if matches!((p_axis, c_axis), (Some(a), Some(b)) if a != b) {
-        return 0.0;
+    if let Some(axis) = p_axis {
+        let generic_appearance = cand.dimension.eq_ignore_ascii_case("appearance")
+            || cand.label.eq_ignore_ascii_case("appearance");
+        if c_axis != Some(axis) && !generic_appearance {
+            return 0.0;
+        }
     }
 
     let p_val = clean(&pref.value);
@@ -785,22 +789,37 @@ fn direction(
         let fallback_match = if best_node_match.is_none()
             || best_node_match.map(|(_, s)| s <= 0.0).unwrap_or(true)
         {
-            let mut actuals = actual_values(profile, &pref.label);
+            let physical_axis =
+                appearance_axis(&pref.dimension).or_else(|| appearance_axis(&pref.label));
+            let attribute = match physical_axis {
+                Some(AppearanceAxis::FaceArchetype) => "face_archetype",
+                Some(AppearanceAxis::SkinTone) => "skin_tone",
+                Some(AppearanceAxis::BodyBuild) => "body_build",
+                None => pref.label.as_str(),
+            };
+            let mut actuals = actual_values(profile, attribute);
             if actuals.is_empty() {
                 actuals = actual_values(profile, &pref.dimension);
             }
             let p_val = clean(&pref.value);
-            // Offer the education scalar as evidence for any spec; semantic
-            // similarity decides relevance (no university hardcoding).
-            if let Some(ref edu) = profile.education {
-                actuals.push(Actual {
-                    value: edu.clone(),
-                    confidence: 1.0,
-                    evidence: Some(edu.clone()),
-                    vibe: None,
-                });
+            if physical_axis.is_none() {
+                if let Some(ref edu) = profile.education {
+                    actuals.push(Actual {
+                        value: edu.clone(),
+                        confidence: 1.0,
+                        evidence: Some(edu.clone()),
+                        vibe: None,
+                    });
+                }
             }
             for t in &profile.traits {
+                if let Some(axis) = physical_axis {
+                    if appearance_axis(&t.attribute) != Some(axis)
+                        && !t.attribute.eq_ignore_ascii_case("appearance")
+                    {
+                        continue;
+                    }
+                }
                 let t_val = clean(&t.value);
                 let t_ev = clean(&t.evidence);
                 if !p_val.is_empty()

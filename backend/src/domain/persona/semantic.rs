@@ -316,16 +316,10 @@ mod tests {
     }
 }
 
-/// Collect semantic comparisons during a dry run; no scores from this pass are exposed.
+/// Collect a first comparison pass; provisional scores never leave the service.
 #[derive(Default)]
-pub struct SemanticComparisons(
-    std::sync::Mutex<HashSet<(String, String)>>,
-    std::sync::atomic::AtomicBool,
-);
+pub struct SemanticComparisons(std::sync::Mutex<HashSet<(String, String)>>);
 impl SemanticComparisons {
-    pub fn collect_rejections(&self) {
-        self.1.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
     pub fn pairs(&self) -> Vec<(String, String)> {
         let mut pairs: Vec<_> = self.0.lock().unwrap().iter().cloned().collect();
         pairs.sort();
@@ -335,15 +329,10 @@ impl SemanticComparisons {
 impl SemanticMatcher for SemanticComparisons {
     fn similarity(&self, a: &str, b: &str) -> f64 {
         self.0.lock().unwrap().insert((text_key(a), text_key(b)));
-        if self.1.load(std::sync::atomic::Ordering::Relaxed) {
-            0.0
-        } else {
-            1.0
-        }
+        1.0
     }
 }
 
-/// LLM judgments retain the same scorer and hard gates when vectors are unavailable.
 pub struct JudgedMatcher(pub HashMap<(String, String), f64>);
 impl SemanticMatcher for JudgedMatcher {
     fn similarity(&self, a: &str, b: &str) -> f64 {
@@ -353,5 +342,39 @@ impl SemanticMatcher for JudgedMatcher {
             return 1.0;
         }
         self.0.get(&(a, b)).copied().unwrap_or(0.0)
+    }
+}
+
+/// Observe only unknown comparisons reached under actual LLM judgments. This avoids
+/// exploring every hypothetical rejection branch and exhausting the model quota.
+pub struct UnresolvedComparisons<'a> {
+    known: &'a JudgedMatcher,
+    missing: std::sync::Mutex<HashSet<(String, String)>>,
+}
+impl<'a> UnresolvedComparisons<'a> {
+    pub fn new(known: &'a JudgedMatcher) -> Self {
+        Self {
+            known,
+            missing: Default::default(),
+        }
+    }
+    pub fn pairs(&self) -> Vec<(String, String)> {
+        let mut pairs: Vec<_> = self.missing.lock().unwrap().iter().cloned().collect();
+        pairs.sort();
+        pairs
+    }
+}
+impl SemanticMatcher for UnresolvedComparisons<'_> {
+    fn similarity(&self, a: &str, b: &str) -> f64 {
+        let a = text_key(a);
+        let b = text_key(b);
+        if a == b && !a.is_empty() {
+            return 1.0;
+        }
+        if let Some(score) = self.known.0.get(&(a.clone(), b.clone())) {
+            return *score;
+        }
+        self.missing.lock().unwrap().insert((a, b));
+        0.0
     }
 }

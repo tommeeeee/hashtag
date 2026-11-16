@@ -10,8 +10,9 @@ use crate::{
         match_history::MatchImpression,
         persona::{
             apply_identity_policy, score_pair_with_matcher, text_key,
-            validate_persona_with_matcher, Criterion, HybridMatcher, PairExclusion, Persona,
-            ProfileIdentity, SelfProfile, SemanticComparisons, SemanticMatcher,
+            validate_persona_with_matcher, Criterion, HybridMatcher, JudgedMatcher, PairExclusion,
+            Persona, ProfileIdentity, SelfProfile, SemanticComparisons, SemanticMatcher,
+            UnresolvedComparisons,
         },
     },
 };
@@ -540,6 +541,42 @@ pub async fn search(
     )
 }
 
+async fn llm_pool_matcher(
+    service: &PersonaServices,
+    viewer: &Persona,
+    candidates: &[(String, Persona)],
+) -> Result<Box<dyn SemanticMatcher>, AppError> {
+    let initial = SemanticComparisons::default();
+    for (_, candidate) in candidates {
+        let _ = score_pair_with_matcher(viewer, candidate, &initial);
+    }
+    let mut pending = initial.pairs();
+    let mut known = JudgedMatcher(HashMap::new());
+    for round in 0..4 {
+        tracing::info!(
+            round,
+            pairs = pending.len(),
+            "Resolving necessary semantic comparisons"
+        );
+        let oracle = service.ai.judge_pairs(&pending).await?;
+        for (a, b) in pending {
+            let score = oracle.similarity(&a, &b);
+            known.0.insert((a, b), score);
+        }
+        let unresolved = UnresolvedComparisons::new(&known);
+        for (_, candidate) in candidates {
+            let _ = score_pair_with_matcher(viewer, candidate, &unresolved);
+        }
+        pending = unresolved.pairs();
+        if pending.is_empty() {
+            return Ok(Box::new(known));
+        }
+    }
+    Err(unavailable(
+        "Semantic evidence could not be completely evaluated",
+    ))
+}
+
 async fn score_pool(
     service: &PersonaServices,
     viewer: Persona,
@@ -694,17 +731,7 @@ async fn score_pool(
                 (Box::new(HybridMatcher::new(map, 0.9)), "embedding")
             }
             _ => {
-                let comparisons = SemanticComparisons::default();
-                for (_, candidate) in &candidates {
-                    let _ = score_pair_with_matcher(&viewer, candidate, &comparisons);
-                }
-                // Also visit fallback branches reached when unrelated nodes score zero.
-                // Neither comparison-collection pass contributes a returned score.
-                comparisons.collect_rejections();
-                for (_, candidate) in &candidates {
-                    let _ = score_pair_with_matcher(&viewer, candidate, &comparisons);
-                }
-                let matcher = service.ai.judge_pairs(&comparisons.pairs()).await?;
+                let matcher = llm_pool_matcher(service, &viewer, &candidates).await?;
                 (matcher, "llm")
             }
         };
