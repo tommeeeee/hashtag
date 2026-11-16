@@ -1358,3 +1358,42 @@ fn discovered_soft_nodes_use_relevance_gate() {
     assert_eq!(component_score(&matcher(0.58)), 0.0);
     assert!(component_score(&matcher(0.85)) > 0.0);
 }
+
+#[test]
+fn shared_extractor_ontology_path_cannot_turn_status_into_appearance_evidence() {
+    let viewer = Persona {
+        partner_preferences: PartnerPreferences {
+            discovered_attributes: vec![DiscoveredAttribute {
+                dimension: "face_archetype".into(),
+                label: "หมวย".into(),
+                value: "หมวย".into(),
+                evidence: "สาวหมวย".into(),
+                ontology_path: Some("appearance/face_archetype".into()),
+                filter_type: AttributeFilterType::SoftPreference,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let candidate = Persona {
+        self_profile: SelfProfile {
+            discovered_attributes: vec![DiscoveredAttribute {
+                dimension: "relationship_status".into(),
+                label: "Relationship status".into(),
+                value: "single".into(),
+                evidence: "โสด".into(),
+                ontology_path: Some("appearance/face_archetype".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let matcher = JudgedMatcher(std::collections::HashMap::new());
+    let score = score_pair_with_matcher(&viewer, &candidate, &matcher).unwrap();
+    assert_eq!(
+        score.forward_percent, 0.0,
+        "a shared path must not defeat a zero semantic score"
+    );
+}

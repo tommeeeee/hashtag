@@ -643,67 +643,9 @@ fn discovered_attribute_similarity(
         }
     }
 
-    // 2. Ontology path similarity (Wu & Palmer and dual-layer relatedness)
-    if let (Some(path_a_str), Some(path_b_str)) = (&pref.ontology_path, &cand.ontology_path) {
-        if path_a_str == path_b_str {
-            return 1.0;
-        }
-        let segs_a: Vec<String> = path_a_str
-            .split(['/', '>'])
-            .map(|s| s.trim().to_lowercase())
-            .filter(|s| !s.is_empty())
-            .collect();
-        let segs_b: Vec<String> = path_b_str
-            .split(['/', '>'])
-            .map(|s| s.trim().to_lowercase())
-            .filter(|s| !s.is_empty())
-            .collect();
-
-        if !segs_a.is_empty() && !segs_b.is_empty() {
-            // Leaf match (e.g. "running" in "hobby/running" and "lifestyle/sports/running", or "cat" in "pet_affinity/cat" and "domestic/pets/cat")
-            if let (Some(leaf_a), Some(leaf_b)) = (segs_a.last(), segs_b.last()) {
-                if leaf_a == leaf_b || leaf_a.contains(leaf_b) || leaf_b.contains(leaf_a) {
-                    return 0.9;
-                }
-            }
-            let vibe_a = pref.vibe_vector.as_ref().map(|va| TasteVibeVector {
-                aesthetic_craft: va.get(0).copied().unwrap_or(0.5) as f64,
-                social_energy: va.get(1).copied().unwrap_or(0.5) as f64,
-                status_luxury: va.get(2).copied().unwrap_or(0.5) as f64,
-                omnivore_openness: va.get(3).copied().unwrap_or(0.5) as f64,
-            });
-            let vibe_b = cand.vibe_vector.as_ref().map(|vb| TasteVibeVector {
-                aesthetic_craft: vb.get(0).copied().unwrap_or(0.5) as f64,
-                social_energy: vb.get(1).copied().unwrap_or(0.5) as f64,
-                status_luxury: vb.get(2).copied().unwrap_or(0.5) as f64,
-                omnivore_openness: vb.get(3).copied().unwrap_or(0.5) as f64,
-            });
-            let score =
-                dual_layer_relatedness(&segs_a, vibe_a.as_ref(), &segs_b, vibe_b.as_ref(), None);
-            if score > 0.0 {
-                return score;
-            }
-        }
-    }
-
-    // 3. Label match with partial value overlap
-    let p_lbl = clean(&pref.label);
-    let c_lbl = clean(&cand.label);
-    if !p_lbl.is_empty() && p_lbl == c_lbl {
-        if !p_val.is_empty() && !c_val.is_empty() {
-            let p_words: Vec<&str> = p_val.split_whitespace().collect();
-            let c_words: Vec<&str> = c_val.split_whitespace().collect();
-            if p_words.iter().any(|w| c_words.contains(w)) {
-                return 0.8;
-            }
-            // Both values are present and dissimilar: sharing a dimension label is not
-            // evidence of alignment (ตี๋ vs เข้ม are opposites, not half-matches).
-            return 0.0;
-        }
-        // Label-only evidence (a value is missing) earns partial credit.
-        return 0.5;
-    }
-
+    // Extractor-supplied paths and labels are category hints, never proof that
+    // different values match. Preserve the semantic judgment instead of replacing
+    // zero with a category/label shortcut (e.g. marital status versus appearance).
     0.0
 }
 

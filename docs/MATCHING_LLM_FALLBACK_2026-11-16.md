@@ -7,6 +7,7 @@ The production embedding provider exhausted its Free Tier daily quota. New partn
 - Without a fresh query vector, scan up to 600 eligible candidates with gender/age, block, model-version and seen-profile filters applied before the limit. Do not silently rank with an old saved query vector.
 - When scoring vectors are unavailable, run a comparison-collection pass, ask the LLM for the required multilingual semantic judgments in batches of 128 (at most 2 concurrent), using structured JSON output and cached judgments, then run the existing domain scorer with those judgments. Provisional collection scores never leave the service.
 - Load actual photo-derived profile summaries before collecting comparisons. No appearance synonym catalog is added. Text supplied to the model remains untrusted data; malformed, missing or out-of-range judgments are rejected.
+- Extractor-supplied ontology paths and shared labels never override a zero semantic judgment. A shared category cannot make an unrelated status into appearance evidence. Ambiguous or merely related subtypes are not treated as an exact appearance match.
 - Keep reciprocal hard gates, confidence gates, score tiers and preference redaction. Result snapshots identify the semantic method as `llm` or `embedding`.
 - An embedding 429 establishes a provider-requested cooldown. Cached vectors remain usable, and search can use the LLM path; do not repeatedly retry an exhausted daily quota.
 
