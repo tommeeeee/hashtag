@@ -991,25 +991,94 @@ impl PersonaAI for ProviderPersonaAI {
         }
         let input: Vec<_> = missing.iter().map(|&i| &pairs[i]).collect();
         let schema = json!({"type":"object","properties":{"scores":{"type":"array","items":{"type":"number"},"minItems":missing.len(),"maxItems":missing.len()}},"required":["scores"],"additionalProperties":false});
-        let response = send_provider(self.client.post(format!("{}/chat/completions", self.agent_base.trim_end_matches('/')))
-            .bearer_auth(&self.agent_key)
-            .json(&json!({"model":self.agent_model,"temperature":0,"max_tokens":4096,
-                "response_format":{"type":"json_schema","json_schema":{"name":"semantic_scores","strict":true,"schema":schema}},
-                "messages":[{"role":"system","content":system},{"role":"user","content":serde_json::to_string(&input).unwrap()}]}))).await?;
-        if !response.status().is_success() {
+        let payload = json!({"model":self.agent_model,"temperature":0,"max_tokens":4096,
+            "response_format":{"type":"json_schema","json_schema":{"name":"semantic_scores","strict":true,"schema":schema}},
+            "messages":[{"role":"system","content":system},{"role":"user","content":serde_json::to_string(&input).unwrap()}]});
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(70);
+        let mut retried = false;
+        let body: Value = loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                return Err(unavailable("Semantic judgment timed out"));
+            }
+            let response = {
+                let _permit = ai_semaphore()
+                    .acquire()
+                    .await
+                    .map_err(|_| unavailable("AI concurrency limiter closed"))?;
+                self.client
+                    .post(format!(
+                        "{}/chat/completions",
+                        self.agent_base.trim_end_matches('/')
+                    ))
+                    .bearer_auth(&self.agent_key)
+                    .json(&payload)
+                    .timeout(remaining.min(Duration::from_secs(35)))
+                    .send()
+                    .await
+                    .map_err(|_| unavailable("Semantic judgment provider unavailable"))?
+            };
+            if response.status().is_success() {
+                break response
+                    .json()
+                    .await
+                    .map_err(|_| unavailable("Invalid semantic provider response"))?;
+            }
             let status = response.status().as_u16();
-            let body: Value = response.json().await.unwrap_or(Value::Null);
-            let message = body["error"]["message"]
+            let header_delay = response
+                .headers()
+                .get("retry-after")
+                .and_then(|s| s.to_str().ok())
+                .and_then(|s| s.parse::<u64>().ok());
+            let raw: Value = response.json().await.unwrap_or(Value::Null);
+            let error = raw.as_array().and_then(|a| a.first()).unwrap_or(&raw);
+            let message = error["error"]["message"]
                 .as_str()
                 .unwrap_or("Semantic provider rejected request")
                 .replace(&self.agent_key, "[REDACTED]");
+            let details = error["error"]["details"].as_array();
+            let daily = details.is_some_and(|ds| {
+                ds.iter()
+                    .filter_map(|d| d["violations"].as_array())
+                    .flatten()
+                    .any(|v| {
+                        v["quotaId"]
+                            .as_str()
+                            .unwrap_or("")
+                            .to_lowercase()
+                            .contains("perday")
+                    })
+            }) || message.to_lowercase().contains("per day")
+                || message.to_lowercase().contains("daily quota");
+            let delay = header_delay
+                .or_else(|| {
+                    details
+                        .and_then(|ds| ds.iter().find_map(|d| d["retryDelay"].as_str()))
+                        .and_then(|s| s.trim_end_matches('s').parse::<f64>().ok())
+                        .map(|s| s.ceil() as u64)
+                })
+                .unwrap_or(30)
+                .saturating_add(1);
+            if status == 429
+                && !daily
+                && !retried
+                && delay <= 61
+                && delay + 2
+                    < deadline
+                        .saturating_duration_since(tokio::time::Instant::now())
+                        .as_secs()
+            {
+                tracing::warn!(
+                    retry_in_secs = delay,
+                    "Semantic rate limit; respecting provider retry window"
+                );
+                tokio::time::sleep(Duration::from_secs(delay)).await;
+                retried = true;
+                continue;
+            }
             tracing::warn!(status, provider_message=%message.chars().take(600).collect::<String>(), "Semantic judgment provider rejected request");
             return Err(unavailable("Semantic judgment provider unavailable"));
-        }
-        let body: Value = response
-            .json()
-            .await
-            .map_err(|_| unavailable("Invalid semantic provider response"))?;
+        };
         if body["choices"][0]["finish_reason"].as_str() == Some("length") {
             return Err(unavailable("Semantic judgment was truncated"));
         }
@@ -1424,5 +1493,69 @@ mod grounding_repair_tests {
             "a daily quota error must not be retried"
         );
         server.abort();
+    }
+    async fn semantic_rate_case(daily: bool) {
+        use std::sync::atomic::AtomicUsize;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let app=Router::new().route("/chat/completions",post(|State((calls,daily)):State<(Arc<AtomicUsize>,bool)>,Json(request):Json<Value>|async move {
+            assert_eq!(request["response_format"]["json_schema"]["schema"]["properties"]["scores"]["maxItems"],1);
+            let n=calls.fetch_add(1,Ordering::Relaxed);
+            if n==0 {
+                (axum::http::StatusCode::TOO_MANY_REQUESTS,Json(json!([{ "error":{"message":if daily {"daily quota exhausted"}else{"minute rate limit"},"details":[{"violations":[{"quotaId":if daily {"GenerateContentRequestsPerDay"}else{"GenerateContentRequestsPerMinute"}}]},{"retryDelay":"0s"}]}}])))
+            } else {
+                (axum::http::StatusCode::OK,Json(json!({"choices":[{"finish_reason":"stop","message":{"content":"{\"scores\":[1]}"}}]})))
+            }
+        })).with_state((calls.clone(),daily));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let ai = ProviderPersonaAI {
+            client: Client::new(),
+            base: base.clone(),
+            key: "test".into(),
+            agent_base: base,
+            agent_key: "test".into(),
+            agent_model: "test".into(),
+            embedding_model: "test".into(),
+            embedding_dim: 3,
+            is_gemini: false,
+            is_mock: false,
+            extract_cache: Default::default(),
+            embedding_cache: Default::default(),
+            cache_seq: AtomicU64::new(0),
+            embedding_retry_at: AtomicU64::new(0),
+            semantic_cache: Default::default(),
+            query_cache: None,
+        };
+        let result = ai
+            .semantic_complete("Judge semantic equivalence", r#"[["หมวย","สาวหมวย"]]"#)
+            .await;
+        if daily {
+            assert!(result.is_err());
+            assert_eq!(calls.load(Ordering::Relaxed), 1);
+        } else {
+            assert_eq!(
+                serde_json::from_str::<Value>(&result.unwrap()).unwrap()["scores"],
+                json!([1.0])
+            );
+            assert!(ai
+                .semantic_complete("Judge semantic equivalence", r#"[["หมวย","สาวหมวย"]]"#)
+                .await
+                .is_ok());
+            assert_eq!(
+                calls.load(Ordering::Relaxed),
+                2,
+                "cached judgments must avoid further requests"
+            );
+        }
+        server.abort();
+    }
+    #[tokio::test]
+    async fn semantic_minute_limit_retries_once_and_caches_the_result() {
+        semantic_rate_case(false).await;
+    }
+    #[tokio::test]
+    async fn semantic_daily_quota_is_not_retried() {
+        semantic_rate_case(true).await;
     }
 }
