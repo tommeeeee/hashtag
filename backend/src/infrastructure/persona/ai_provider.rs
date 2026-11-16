@@ -4,7 +4,9 @@ use crate::{
     application::{ports::QueryCachePort, services::persona::PersonaAI},
     domain::{
         error::AppError,
-        persona::{validate_persona, validate_persona_with_matcher, AnalysisProvenance, Persona},
+        persona::{
+            text_key, validate_persona, validate_persona_with_matcher, AnalysisProvenance, Persona,
+        },
     },
 };
 use async_trait::async_trait;
@@ -61,6 +63,7 @@ pub struct ProviderPersonaAI {
     embedding_cache: RwLock<HashMap<String, (u64, Vec<f32>)>>,
     cache_seq: AtomicU64,
     embedding_retry_at: AtomicU64,
+    semantic_cache: RwLock<HashMap<(String, String), f64>>,
     /// Shared (Redis) L2 for embeddings so replicas stop paying for identical vectors.
     query_cache: Option<Arc<dyn QueryCachePort>>,
 }
@@ -142,6 +145,7 @@ impl ProviderPersonaAI {
             embedding_cache: RwLock::new(HashMap::new()),
             cache_seq: AtomicU64::new(0),
             embedding_retry_at: AtomicU64::new(0),
+            semantic_cache: RwLock::new(HashMap::new()),
             query_cache: None,
         })
     }
@@ -933,6 +937,79 @@ impl PersonaAI for ProviderPersonaAI {
         }
         unreachable!("bounded extraction loop always returns")
     }
+    async fn semantic_complete(&self, system: &str, pairs: &str) -> Result<String, AppError> {
+        if self.is_mock {
+            return self.chat_complete(system, pairs, &[]).await;
+        }
+        let pairs: Vec<(String, String)> = serde_json::from_str(pairs)
+            .map_err(|_| unavailable("Invalid semantic comparison input"))?;
+        let mut output = vec![None; pairs.len()];
+        if let Ok(cache) = self.semantic_cache.read() {
+            for (i, (a, b)) in pairs.iter().enumerate() {
+                output[i] = cache.get(&(text_key(a), text_key(b))).copied();
+            }
+        }
+        let missing: Vec<usize> = (0..pairs.len()).filter(|&i| output[i].is_none()).collect();
+        if missing.is_empty() {
+            return Ok(
+                json!({"scores":output.into_iter().flatten().collect::<Vec<_>>()} ).to_string(),
+            );
+        }
+        let input: Vec<_> = missing.iter().map(|&i| &pairs[i]).collect();
+        let schema = json!({"type":"object","properties":{"scores":{"type":"array","items":{"type":"number"},"minItems":missing.len(),"maxItems":missing.len()}},"required":["scores"],"additionalProperties":false});
+        let response = send_provider(self.client.post(format!("{}/chat/completions", self.agent_base.trim_end_matches('/')))
+            .bearer_auth(&self.agent_key)
+            .json(&json!({"model":self.agent_model,"temperature":0,"max_tokens":4096,
+                "response_format":{"type":"json_schema","json_schema":{"name":"semantic_scores","strict":true,"schema":schema}},
+                "messages":[{"role":"system","content":system},{"role":"user","content":serde_json::to_string(&input).unwrap()}]}))).await?;
+        if !response.status().is_success() {
+            let status = response.status().as_u16();
+            let body: Value = response.json().await.unwrap_or(Value::Null);
+            let message = body["error"]["message"]
+                .as_str()
+                .unwrap_or("Semantic provider rejected request")
+                .replace(&self.agent_key, "[REDACTED]");
+            tracing::warn!(status, provider_message=%message.chars().take(600).collect::<String>(), "Semantic judgment provider rejected request");
+            return Err(unavailable("Semantic judgment provider unavailable"));
+        }
+        let body: Value = response
+            .json()
+            .await
+            .map_err(|_| unavailable("Invalid semantic provider response"))?;
+        if body["choices"][0]["finish_reason"].as_str() == Some("length") {
+            return Err(unavailable("Semantic judgment was truncated"));
+        }
+        let content = body["choices"][0]["message"]["content"]
+            .as_str()
+            .ok_or_else(|| unavailable("Missing semantic judgment content"))?;
+        let verdict: Value = serde_json::from_str(content)
+            .map_err(|_| unavailable("Invalid semantic judgment JSON"))?;
+        let scores = verdict["scores"]
+            .as_array()
+            .filter(|s| s.len() == missing.len())
+            .ok_or_else(|| unavailable("Incomplete semantic judgment"))?;
+        let mut valid = Vec::new();
+        for score in scores {
+            valid.push(
+                score
+                    .as_f64()
+                    .filter(|s| s.is_finite() && (0.0..=1.0).contains(s))
+                    .ok_or_else(|| unavailable("Invalid semantic score"))?,
+            );
+        }
+        if let Ok(mut cache) = self.semantic_cache.write() {
+            if cache.len() + valid.len() > 8192 {
+                cache.clear();
+            }
+            for (&i, score) in missing.iter().zip(&valid) {
+                cache.insert((text_key(&pairs[i].0), text_key(&pairs[i].1)), *score);
+            }
+        }
+        for (i, score) in missing.into_iter().zip(valid) {
+            output[i] = Some(score);
+        }
+        Ok(json!({"scores":output.into_iter().flatten().collect::<Vec<_>>()} ).to_string())
+    }
     #[tracing::instrument(
         skip(self, texts),
         fields(model = %self.embedding_model, count = texts.len(), dim = self.embedding_dim)
@@ -1227,6 +1304,7 @@ mod grounding_repair_tests {
             embedding_cache: RwLock::new(HashMap::new()),
             cache_seq: AtomicU64::new(0),
             embedding_retry_at: AtomicU64::new(0),
+            semantic_cache: RwLock::new(HashMap::new()),
             query_cache: None,
         };
         let result = ai.extract("ชอบกาแฟ", "").await;
@@ -1286,6 +1364,7 @@ mod grounding_repair_tests {
             embedding_cache: RwLock::new(HashMap::new()),
             cache_seq: AtomicU64::new(0),
             embedding_retry_at: AtomicU64::new(0),
+            semantic_cache: RwLock::new(HashMap::new()),
             query_cache: None,
         };
         ai.embedding_cache
