@@ -315,3 +315,33 @@ mod tests {
         assert!(above.soft_similarity("ccc", "ddd") > 0.0);
     }
 }
+
+/// Collect semantic comparisons during a dry run; no scores from this pass are exposed.
+#[derive(Default)]
+pub struct SemanticComparisons(std::sync::Mutex<HashSet<(String, String)>>);
+impl SemanticComparisons {
+    pub fn pairs(&self) -> Vec<(String, String)> {
+        let mut pairs: Vec<_> = self.0.lock().unwrap().iter().cloned().collect();
+        pairs.sort();
+        pairs
+    }
+}
+impl SemanticMatcher for SemanticComparisons {
+    fn similarity(&self, a: &str, b: &str) -> f64 {
+        self.0.lock().unwrap().insert((text_key(a), text_key(b)));
+        1.0
+    }
+}
+
+/// LLM judgments retain the same scorer and hard gates when vectors are unavailable.
+pub struct JudgedMatcher(pub HashMap<(String, String), f64>);
+impl SemanticMatcher for JudgedMatcher {
+    fn similarity(&self, a: &str, b: &str) -> f64 {
+        let a = text_key(a);
+        let b = text_key(b);
+        if a == b && !a.is_empty() {
+            return 1.0;
+        }
+        self.0.get(&(a, b)).copied().unwrap_or(0.0)
+    }
+}

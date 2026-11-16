@@ -1,0 +1,15 @@
+# LLM semantics during embedding outages
+
+The production embedding provider exhausted its Free Tier daily quota. New partner searches failed both when legacy self traits were revalidated and when query/scoring vectors could not be generated.
+
+- Validate the new extraction against its own source stories, then copy only its preferences onto the published viewer. Never rewrite the saved self profile to make a new search pass.
+- Literal grounding does not call embedding APIs. For unresolved cross-language pairs, retain semantic validation using embeddings or bounded LLM judgments.
+- Without a fresh query vector, scan up to 600 eligible candidates with gender/age, block, model-version and seen-profile filters applied before the limit. Do not silently rank with an old saved query vector.
+- When scoring vectors are unavailable, run a comparison-collection pass, ask the LLM for the required multilingual semantic judgments in batches of 16 (at most 4 concurrent), then run the existing domain scorer with those judgments. Provisional collection scores never leave the service.
+- Load actual photo-derived profile summaries before collecting comparisons. No appearance synonym catalog is added. Text supplied to the model remains untrusted data; malformed, missing or out-of-range judgments are rejected.
+- Keep reciprocal hard gates, confidence gates, score tiers and preference redaction. Result snapshots identify the semantic method as `llm` or `embedding`.
+- An embedding 429 establishes a provider-requested cooldown. Cached vectors remain usable, and search can use the LLM path; do not repeatedly retry an exhausted daily quota.
+
+Tests cover LLM selection during an embedding outage, old-profile preservation, gender/age gates, blocks/seen exclusions, malformed judgments and quota cooldown with cache reuse. Full backend suite: 264 passed, 8 existing opt-in cases ignored.
+
+Limits: the fresh scan is bounded; LLM judgments add completion calls and latency. New persona publication still requires real embeddings and therefore needs provider quota. This change does not fabricate vectors, create a new embedding space or reindex existing profiles. Production acceptance must inspect returned cards/photos, not just HTTP status.

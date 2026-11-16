@@ -60,6 +60,7 @@ pub struct ProviderPersonaAI {
     extract_cache: RwLock<HashMap<String, (u64, Persona)>>,
     embedding_cache: RwLock<HashMap<String, (u64, Vec<f32>)>>,
     cache_seq: AtomicU64,
+    embedding_retry_at: AtomicU64,
     /// Shared (Redis) L2 for embeddings so replicas stop paying for identical vectors.
     query_cache: Option<Arc<dyn QueryCachePort>>,
 }
@@ -140,6 +141,7 @@ impl ProviderPersonaAI {
             extract_cache: RwLock::new(HashMap::new()),
             embedding_cache: RwLock::new(HashMap::new()),
             cache_seq: AtomicU64::new(0),
+            embedding_retry_at: AtomicU64::new(0),
             query_cache: None,
         })
     }
@@ -637,6 +639,22 @@ fn demo_hash_embedding(text: &str, dim: usize) -> Vec<f32> {
     vec
 }
 
+// Embedding failures have an independent LLM path. In particular, daily quota 429s
+// must not spend the request deadline on repeated calls that cannot succeed.
+async fn send_embedding_provider(
+    request: reqwest::RequestBuilder,
+) -> Result<reqwest::Response, AppError> {
+    let _permit = ai_semaphore()
+        .acquire()
+        .await
+        .map_err(|_| unavailable("AI concurrency limiter closed"))?;
+    request
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|_| unavailable("Embedding provider unavailable"))
+}
+
 // Retry only transient provider failures. Never substitute fixtures for a live request.
 async fn send_provider(request: reqwest::RequestBuilder) -> Result<reqwest::Response, AppError> {
     let _permit = ai_semaphore()
@@ -784,7 +802,7 @@ impl PersonaAI for ProviderPersonaAI {
             Copy exact source substrings as evidence. Never transfer a desired partner trait to self. Extract all explicitly mentioned demographics, education, work, personality, values, hobbies, pets, appearance and attraction preferences. \
             Labels and flat attribute IDs must use stable canonical keys: age, gender, country, education, occupation, mbti, pet_affinity, hobby, smoking, drinking, relationship_goal, values. Additional attributes may use stable descriptive snake_case IDs. \
             Include facts in scalar fields and traits as well as discovered_attributes. For open-vocabulary traits and preferences, keep values in the source language as literal source substrings, preserving negation in evidence; do not translate Thai hobbies or interests into English. Closed enums such as smoking never/yes and gender remain canonical. \
-            Canonical gender male/female/non-binary, country English names. Education/occupation/display_name must be literal source substrings, not translations. MBTI only if explicitly stated. \
+            Canonical gender male/female/non-binary, country English names. When the requested partner is explicitly described as a woman or man, including an appearance description, emit that gender as a hard criterion even without a mandatory keyword; never infer a gender constraint when gender is unspecified or unrestricted. Education/occupation/display_name must be literal source substrings, not translations. MBTI only if explicitly stated. \
             Missing facts must be null and missing lists empty. If partner_prompt is empty, return no preference criteria/nodes. Never invent a default ideal partner. \
             'hard' and 'dealbreaker' are MUST-HAVE requirements only when explicitly stated mandatory/must/only/never/ต้อง/เท่านั้น/ไม่เอา. Normal likes are soft. \
             For age ranges use min/max and literal evidence; for exclusions use avoid:<value> or smoking=never when explicit. \
@@ -975,23 +993,46 @@ impl PersonaAI for ProviderPersonaAI {
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|&n| n > 0)
             .unwrap_or(64);
+        if self.embedding_retry_at.load(Ordering::Relaxed) > chrono::Utc::now().timestamp() as u64 {
+            return Err(unavailable(
+                "Embedding quota cooling down; use LLM semantic judgments",
+            ));
+        }
         let started = std::time::Instant::now();
         let mut computed: Vec<Vec<f32>> = Vec::with_capacity(pending.len());
         for chunk in pending.chunks(batch_size) {
             let api_texts: Vec<String> = chunk.iter().map(|&i| texts[i].clone()).collect();
-            let response = send_provider(self
+            let response = send_embedding_provider(self
                 .client
                 .post(format!("{}/embeddings", self.base.trim_end_matches('/')))
                 .bearer_auth(&self.key)
                 .json(&json!({"model":self.embedding_model,"input":api_texts,"dimensions":self.embedding_dim}))
                 ).await?;
             if !response.status().is_success() {
-                tracing::warn!(
-                    status = response.status().as_u16(),
-                    batch = api_texts.len(),
-                    latency_ms = started.elapsed().as_millis() as u64,
-                    "Embedding provider rejected the request"
-                );
+                let status = response.status().as_u16();
+                let body: Value = response.json().await.unwrap_or(Value::Null);
+                let body = body
+                    .as_array()
+                    .and_then(|rows| rows.first())
+                    .unwrap_or(&body);
+                let message = body["error"]["message"]
+                    .as_str()
+                    .unwrap_or("Embedding provider rejected request")
+                    .replace(&self.key, "[REDACTED]");
+                if status == 429 {
+                    let delay = body["error"]["details"]
+                        .as_array()
+                        .and_then(|details| details.iter().find_map(|d| d["retryDelay"].as_str()))
+                        .and_then(|s| s.trim_end_matches('s').parse::<f64>().ok())
+                        .map(|s| s.ceil() as u64)
+                        .unwrap_or(60)
+                        .clamp(60, 86400);
+                    self.embedding_retry_at.store(
+                        chrono::Utc::now().timestamp() as u64 + delay,
+                        Ordering::Relaxed,
+                    );
+                }
+                tracing::warn!(status, batch=api_texts.len(), latency_ms=started.elapsed().as_millis() as u64, provider_message=%message.chars().take(600).collect::<String>(), "Embedding provider rejected the request");
                 return Err(unavailable("Embedding provider rejected the request"));
             }
             let body: Value = response
@@ -1152,6 +1193,10 @@ mod grounding_repair_tests {
         let state = (requests.clone(), repair_succeeds);
         let app = Router::new()
             .route("/chat/completions", post(|State((requests, succeeds)): State<(Arc<Mutex<Vec<Value>>>, bool)>, Json(request): Json<Value>| async move {
+                if request["messages"][0]["content"].as_str().unwrap_or("").starts_with("Judge semantic equivalence") {
+                    let pairs: Vec<Value> = serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+                    return Json(json!({"choices":[{"message":{"content":json!({"scores":vec![0.0; pairs.len()]}).to_string()}}]}));
+                }
                 let mut requests = requests.lock().unwrap();
                 requests.push(request);
                 let value = if succeeds && requests.len() > 1 { "กาแฟ" } else { "invented unrelated interest" };
@@ -1181,6 +1226,7 @@ mod grounding_repair_tests {
             extract_cache: RwLock::new(HashMap::new()),
             embedding_cache: RwLock::new(HashMap::new()),
             cache_seq: AtomicU64::new(0),
+            embedding_retry_at: AtomicU64::new(0),
             query_cache: None,
         };
         let result = ai.extract("ชอบกาแฟ", "").await;
@@ -1213,5 +1259,54 @@ mod grounding_repair_tests {
     #[tokio::test]
     async fn rejects_and_does_not_cache_a_failed_repair() {
         run_case(false).await;
+    }
+    #[tokio::test]
+    async fn quota_cooldown_stops_retries_but_keeps_cached_embeddings_available() {
+        use std::sync::atomic::AtomicUsize;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let app = Router::new().route("/embeddings", post(|State(calls): State<Arc<AtomicUsize>>| async move {
+            calls.fetch_add(1, Ordering::Relaxed);
+            (axum::http::StatusCode::TOO_MANY_REQUESTS, Json(json!([{ "error": {"message":"daily quota exhausted", "details":[{"retryDelay":"3600s"}]} }])))
+        })).with_state(calls.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let ai = ProviderPersonaAI {
+            client: Client::new(),
+            base: base.clone(),
+            key: "test-key".into(),
+            agent_base: base,
+            agent_key: "test-key".into(),
+            agent_model: "test".into(),
+            embedding_model: "test".into(),
+            embedding_dim: 3,
+            is_gemini: false,
+            is_mock: false,
+            extract_cache: RwLock::new(HashMap::new()),
+            embedding_cache: RwLock::new(HashMap::new()),
+            cache_seq: AtomicU64::new(0),
+            embedding_retry_at: AtomicU64::new(0),
+            query_cache: None,
+        };
+        ai.embedding_cache
+            .write()
+            .unwrap()
+            .insert(format!("test\0{}\0cached", 3), (0, vec![1.0, 0.0, 0.0]));
+        assert!(ai.embeddings(&["new".into()]).await.is_err());
+        assert!(
+            ai.embedding_retry_at.load(Ordering::Relaxed)
+                >= chrono::Utc::now().timestamp() as u64 + 3590
+        );
+        assert!(ai.embeddings(&["another new text".into()]).await.is_err());
+        assert_eq!(
+            ai.embeddings(&["cached".into()]).await.unwrap(),
+            vec![vec![1.0, 0.0, 0.0]]
+        );
+        assert_eq!(
+            calls.load(Ordering::Relaxed),
+            1,
+            "a daily quota error must not be retried"
+        );
+        server.abort();
     }
 }

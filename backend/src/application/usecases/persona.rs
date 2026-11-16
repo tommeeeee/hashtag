@@ -11,7 +11,7 @@ use crate::{
         persona::{
             apply_identity_policy, score_pair_with_matcher, text_key,
             validate_persona_with_matcher, Criterion, HybridMatcher, PairExclusion, Persona,
-            ProfileIdentity, SelfProfile, SemanticMatcher,
+            ProfileIdentity, SelfProfile, SemanticComparisons, SemanticMatcher,
         },
     },
 };
@@ -234,6 +234,7 @@ pub async fn search(
     let mut viewer: Persona = serde_json::from_value(record["persona"].clone())
         .map_err(|_| internal("Invalid stored persona"))?;
     let mut query_vector = vec![];
+    let mut llm_retrieval = false;
     let interpreted_preferences;
     if let Some(prompt) = input.prompt.as_deref() {
         if !(3..=6000).contains(&prompt.trim().chars().count()) {
@@ -242,35 +243,30 @@ pub async fn search(
         let self_prompt = record["self_prompt"]
             .as_str()
             .ok_or_else(|| internal("Missing self narrative"))?;
-        let extracted = service.ai.extract(self_prompt, prompt).await?;
-        // Searches may change desires, never the user's published identity or embeddings.
-        viewer.partner_preferences = extracted.partner_preferences;
-        let matcher = service.ai.grounding_matcher(&viewer).await;
-        // Never silently relax or rewrite the user's spec to force validation through. If the
-        // new prompt cannot be interpreted, fail honestly: the stored spec stays unchanged and
-        // the user is told to retry instead of getting results for a silently mutated spec.
-        validate_persona_with_matcher(&mut viewer, self_prompt, prompt, matcher.as_ref())
+        let mut extracted = service.ai.extract(self_prompt, prompt).await?;
+        let matcher = service.ai.grounding_matcher(&extracted).await;
+        // Validate this extraction against its own sources. Published self facts were
+        // already validated and must not be reinterpreted to change partner desires.
+        validate_persona_with_matcher(&mut extracted, self_prompt, prompt, matcher.as_ref())
             .map_err(|e| {
                 tracing::warn!(error = %e, "Search prompt could not be interpreted");
                 unavailable("We couldn't interpret your search spec from what you wrote. Your saved spec is unchanged — please rephrase and retry")
             })?;
+        viewer.partner_preferences = extracted.partner_preferences;
         if record["embedding_model"].as_str() != Some(service.ai.embedding_model()) {
             return Err(invalid(
                 "Embedding model changed; reconfirm your story before searching",
             ));
         }
         let texts = embedding_texts(&viewer)?;
-        // An empty query vector makes the store COALESCE to the STORED preference embedding,
-        // i.e. the previous spec. A refined search must never silently fall back to that old
-        // spec, so an unavailable query embedding is a retryable error, not a skipped pre-filter.
+        // Missing vectors must not rank by the old stored preference. Use a fresh bounded
+        // candidate scan and LLM semantic judgments for the new spec instead.
         match service.ai.embeddings(&[texts[1].clone()]).await {
             Ok(mut vectors) if vectors.len() == 1 => query_vector = vectors.remove(0),
             Ok(_) => return Err(internal("Expected one search embedding")),
             Err(e) => {
-                tracing::warn!(error = %e, "Search query embedding unavailable");
-                return Err(unavailable(
-                    "Semantic search is temporarily unavailable; please retry shortly",
-                ));
+                tracing::warn!(error = %e, "Query embedding unavailable; using fresh candidates and LLM semantics");
+                llm_retrieval = true;
             }
         }
     }
@@ -347,7 +343,11 @@ pub async fn search(
         .map(|n| n as u32)
         .min();
     let blocked = blocked_peers(service.repository.as_ref(), &uid).await?;
-    let mut budget = 150;
+    let mut budget = if llm_retrieval {
+        MAX_DIRECTION_POOL
+    } else {
+        150
+    };
     let (mut primary, mut also, exclusions, pool_size, search_limited) = loop {
         let options = PersonaRetrieval {
             required_gender: required_gender.clone(),
@@ -355,10 +355,17 @@ pub async fn search(
             max_age,
             per_direction_limit: budget,
         };
-        let mut pool = service
-            .index
-            .retrieve(&uid, &[], &query_vector, &exclude, &options)
-            .await?;
+        let mut pool = if llm_retrieval {
+            service
+                .index
+                .retrieve_for_llm(&uid, &exclude, &options)
+                .await?
+        } else {
+            service
+                .index
+                .retrieve(&uid, &[], &query_vector, &exclude, &options)
+                .await?
+        };
         let pool_size = pool.len();
         pool.retain(|(id, _)| id != &uid && !blocked.contains(id) && !exclude.contains(id));
         let (primary, also, exclusions) = score_pool(service, viewer.clone(), pool).await?;
@@ -591,11 +598,44 @@ async fn score_pool(
         }
     }
 
-    // Dense-backed semantic matcher (LLM RAG): batch-embed every spec/evidence text so
-    // cross-language synonymy (จุฬา ↔ Chulalongkorn, ตี๋ ↔ Chinese-looking) is understood
-    // by the model rather than a hardcoded table. Matching must stay semantic: if the
-    // embedding provider is unavailable, surface a retryable error instead of silently
-    // degrading to keywords, which mis-grounds hard criteria and drops every candidate.
+    let mut candidates = Vec::new();
+    for (id, record) in pool {
+        let Ok(mut candidate) = serde_json::from_value::<Persona>(record["persona"].clone()) else {
+            continue;
+        };
+        if let Some(v) = visuals.get(&id) {
+            if candidate.self_profile.visual_archetypes.is_empty() {
+                candidate.self_profile.visual_archetypes = v.archetypes.clone();
+            }
+            if candidate.self_profile.visual_summary.is_none() {
+                candidate.self_profile.visual_summary = v.summary.clone();
+            }
+            if candidate.self_profile.visual_skin_tone.is_none() {
+                candidate.self_profile.visual_skin_tone = v.skin_tone.clone();
+            }
+            if candidate.self_profile.visual_skin_confidence.is_none() {
+                candidate.self_profile.visual_skin_confidence = v.skin_confidence;
+            }
+            if candidate.self_profile.visual_confidence.is_none() {
+                candidate.self_profile.visual_confidence = v.confidence;
+            }
+        }
+        if let Ok(uid) = Uuid::parse_str(&id) {
+            if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
+                if candidate.self_profile.visual_archetypes.is_empty() {
+                    candidate.self_profile.visual_archetypes = mock.visual_archetypes.clone();
+                }
+                if candidate.self_profile.visual_summary.is_none()
+                    && !mock.visual_summary.is_empty()
+                {
+                    candidate.self_profile.visual_summary = Some(mock.visual_summary.clone());
+                }
+            }
+        }
+        candidates.push((id, candidate));
+    }
+    // Keep the same domain hard gates and scoring policy. When vectors are unavailable,
+    // use bounded general LLM judgments for the exact comparisons the scorer needs.
     let mut texts: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     fn collect_specs(persona: &Persona, texts: &mut Vec<String>, seen: &mut HashSet<String>) {
@@ -640,64 +680,35 @@ async fn score_pool(
         }
     }
     collect_specs(&viewer, &mut texts, &mut seen);
-    for (_, record) in &pool {
-        if let Ok(p) = serde_json::from_value::<Persona>(record["persona"].clone()) {
-            collect_specs(&p, &mut texts, &mut seen);
-        }
+    for (_, candidate) in &candidates {
+        collect_specs(candidate, &mut texts, &mut seen);
     }
-    let vectors = service.ai.embeddings(&texts).await.map_err(|e| {
-        tracing::warn!(error = %e, "Semantic matching embeddings unavailable");
-        unavailable("Semantic matching is temporarily unavailable; please retry shortly")
-    })?;
-    if vectors.len() != texts.len() {
-        return Err(unavailable(
-            "Semantic matching is temporarily unavailable; please retry shortly",
-        ));
-    }
-    let map = texts
-        .iter()
-        .cloned()
-        .zip(vectors)
-        .map(|(t, v)| (text_key(&t), v))
-        .collect();
-    let matcher: Box<dyn SemanticMatcher> = Box::new(HybridMatcher::new(map, 0.9));
+    let (matcher, semantic_method): (Box<dyn SemanticMatcher>, &str) =
+        match service.ai.embeddings(&texts).await {
+            Ok(vectors) if vectors.len() == texts.len() => {
+                let map = texts
+                    .iter()
+                    .zip(vectors)
+                    .map(|(t, v)| (text_key(t), v))
+                    .collect();
+                (Box::new(HybridMatcher::new(map, 0.9)), "embedding")
+            }
+            _ => {
+                let comparisons = SemanticComparisons::default();
+                for (_, candidate) in &candidates {
+                    let _ = score_pair_with_matcher(&viewer, candidate, &comparisons);
+                }
+                let matcher = service.ai.judge_pairs(&comparisons.pairs()).await?;
+                (matcher, "llm")
+            }
+        };
 
-    // Deserialization + scoring are CPU-bound; keep them off the async executor threads.
+    // Scoring is CPU-bound; keep it off the async executor threads.
     let (primary, also, exclusions) = tokio::task::spawn_blocking(move || {
         let mut primary = Vec::new();
         let mut also = Vec::new();
         let mut exclusions = [0usize; 4];
-        for (id, record) in pool {
-            let Ok(mut candidate) = serde_json::from_value::<Persona>(record["persona"].clone()) else {
-                continue;
-            };
-            if let Some(v) = visuals.get(&id) {
-                if candidate.self_profile.visual_archetypes.is_empty() {
-                    candidate.self_profile.visual_archetypes = v.archetypes.clone();
-                }
-                if candidate.self_profile.visual_summary.is_none() {
-                    candidate.self_profile.visual_summary = v.summary.clone();
-                }
-                if candidate.self_profile.visual_skin_tone.is_none() {
-                    candidate.self_profile.visual_skin_tone = v.skin_tone.clone();
-                }
-                if candidate.self_profile.visual_skin_confidence.is_none() {
-                    candidate.self_profile.visual_skin_confidence = v.skin_confidence;
-                }
-                if candidate.self_profile.visual_confidence.is_none() {
-                    candidate.self_profile.visual_confidence = v.confidence;
-                }
-            }
-            if let Ok(uid) = Uuid::parse_str(&id) {
-                if let Some(mock) = crate::mock_users::find_mock_user_by_id(&uid) {
-                    if candidate.self_profile.visual_archetypes.is_empty() {
-                        candidate.self_profile.visual_archetypes = mock.visual_archetypes.clone();
-                    }
-                    if candidate.self_profile.visual_summary.is_none() && !mock.visual_summary.is_empty() {
-                        candidate.self_profile.visual_summary = Some(mock.visual_summary.clone());
-                    }
-                }
-            }
+        for (id, candidate) in candidates {
             let mut score = match score_pair_with_matcher(&viewer, &candidate, matcher.as_ref()) {
                 Ok(score) => score,
                 Err(reason) => {
@@ -738,6 +749,7 @@ async fn score_pool(
             let Ok(mut value) = serde_json::to_value(score) else {
                 continue;
             };
+            value["semantic_method"] = json!(semantic_method);
             value["ranking_available"] = json!(ranking_available);
             value["assessment_mode"]=json!(if !ranking_available {"eligibility_only"} else if has_reverse {"reciprocal"} else {"one_sided"});
             if !ranking_available { value["match_percent"] = Value::Null; }
@@ -942,17 +954,14 @@ async fn publish_partner_prompt(
     let self_prompt = record["self_prompt"].as_str().unwrap_or("");
     let mut persona: Persona = serde_json::from_value(record["persona"].clone())
         .map_err(|_| internal("Invalid stored persona"))?;
-    let extracted = service.ai.extract(self_prompt, partner_prompt).await?;
-    persona.partner_preferences = extracted.partner_preferences;
-    let matcher = service.ai.grounding_matcher(&persona).await;
-    // On interpretation failure keep the ORIGINAL stored spec: never relax criteria and persist
-    // a mutated spec. Returning Err leaves the published persona untouched so the caller can tell
-    // the user their previous spec is unchanged.
-    validate_persona_with_matcher(&mut persona, self_prompt, partner_prompt, matcher.as_ref())
+    let mut extracted = service.ai.extract(self_prompt, partner_prompt).await?;
+    let matcher = service.ai.grounding_matcher(&extracted).await;
+    validate_persona_with_matcher(&mut extracted, self_prompt, partner_prompt, matcher.as_ref())
         .map_err(|e| {
             tracing::warn!(error = %e, "Agent preference update could not be interpreted; keeping stored spec");
             unavailable("We couldn't interpret the new partner spec. Your previous spec is unchanged — please rephrase and retry")
         })?;
+    persona.partner_preferences = extracted.partner_preferences;
     let texts = embedding_texts(&persona)?;
     let vectors = service.ai.embeddings(&texts).await?;
     if vectors.len() != 2 {

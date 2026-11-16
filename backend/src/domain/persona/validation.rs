@@ -284,6 +284,10 @@ pub fn source_has(source: &str, fragment: &str) -> bool {
         left_ok && right_ok
     })
 }
+/// Whether a value/quote pair can be checked without a translation model.
+pub fn lexically_grounded(attribute: &str, value: &str, evidence: &str) -> bool {
+    value_supported(attribute, value, evidence, &LexicalMatcher)
+}
 pub(super) fn value_supported(
     attribute: &str,
     value: &str,

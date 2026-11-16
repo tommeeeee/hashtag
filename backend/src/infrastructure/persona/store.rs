@@ -174,6 +174,74 @@ impl PersonaIndex for PersonaStore {
         })
         .transpose()
     }
+    async fn retrieve_for_llm(
+        &self,
+        owner: &str,
+        exclude: &[String],
+        options: &crate::application::services::persona::PersonaRetrieval,
+    ) -> Result<Vec<(String, Value)>, AppError> {
+        self.ensure_schema().await?;
+        let backend = self.store.db.get_database_backend();
+        let pg = backend == DatabaseBackend::Postgres;
+        let gender = if pg {
+            "p.data::jsonb #>> '{persona,self_profile,gender}'"
+        } else {
+            "json_extract(p.data, '$.persona.self_profile.gender')"
+        };
+        let age = if pg {
+            "CASE WHEN (p.data::jsonb #>> '{persona,self_profile,age}') ~ '^[0-9]{1,3}$' THEN (p.data::jsonb #>> '{persona,self_profile,age}')::int ELSE NULL END"
+        } else {
+            "CAST(json_extract(p.data, '$.persona.self_profile.age') AS INTEGER)"
+        };
+        let mut values: Vec<sea_orm::Value> = vec![
+            owner.to_owned().into(),
+            options.required_gender.clone().into(),
+            options.min_age.map(|x| x as i32).into(),
+            options.max_age.map(|x| x as i32).into(),
+            (options.per_direction_limit.min(600) as i64).into(),
+        ];
+        let seen = if exclude.is_empty() {
+            String::new()
+        } else {
+            let marks: Vec<_> = exclude
+                .iter()
+                .enumerate()
+                .map(|(i, id)| {
+                    values.push(id.clone().into());
+                    format!("${}", i + 6)
+                })
+                .collect();
+            format!(" AND p.owner NOT IN ({})", marks.join(","))
+        };
+        let gender_arg = if pg { "$2::text" } else { "$2" };
+        let min_arg = if pg { "$3::int" } else { "$3" };
+        let max_arg = if pg { "$4::int" } else { "$4" };
+        let sql = format!("SELECT p.owner,p.data FROM persona_profiles p WHERE p.owner<>$1 AND p.embedding_model=(SELECT embedding_model FROM persona_profiles WHERE owner=$1) AND ({gender_arg} IS NULL OR ({gender})={gender_arg}) AND ({min_arg} IS NULL OR ({age})>={min_arg}) AND ({max_arg} IS NULL OR ({age})<={max_arg}){seen} AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1))) ORDER BY p.owner LIMIT $5");
+        let rows = self
+            .store
+            .db
+            .query_all(Statement::from_sql_and_values(backend, &sql, values))
+            .await
+            .map_err(|e| {
+                tracing::error!(error=%e, "LLM candidate retrieval failed");
+                unavailable("LLM candidate retrieval failed")
+            })?;
+        rows.into_iter()
+            .map(|row| {
+                let id: String = row
+                    .try_get("", "owner")
+                    .map_err(|_| unavailable("Invalid candidate id"))?;
+                let data: String = row
+                    .try_get("", "data")
+                    .map_err(|_| unavailable("Invalid candidate data"))?;
+                Ok((
+                    id,
+                    serde_json::from_str(&data)
+                        .map_err(|_| unavailable("Invalid candidate persona"))?,
+                ))
+            })
+            .collect()
+    }
     async fn retrieve(
         &self,
         owner: &str,
