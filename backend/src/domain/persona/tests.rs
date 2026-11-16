@@ -1397,3 +1397,54 @@ fn shared_extractor_ontology_path_cannot_turn_status_into_appearance_evidence() 
         "a shared path must not defeat a zero semantic score"
     );
 }
+
+#[test]
+fn generic_appearance_criteria_use_typed_evidence_without_category_score_shortcuts() {
+    for parent in ["appearance", "attraction"] {
+        for actual_dimension in ["appearance", "face_archetype", "skin_tone", "body_build"] {
+            let viewer = Persona {
+                partner_preferences: PartnerPreferences {
+                    criteria: vec![Criterion {
+                        attribute: parent.into(),
+                        value: "requested style".into(),
+                        kind: "soft".into(),
+                        evidence: "requested style".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let candidate = Persona {
+                self_profile: SelfProfile {
+                    discovered_attributes: vec![DiscoveredAttribute {
+                        dimension: actual_dimension.into(),
+                        label: actual_dimension.into(),
+                        value: "observed style".into(),
+                        evidence: "observed style".into(),
+                        confidence: 1.0,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let judged = |similarity| {
+                JudgedMatcher(std::collections::HashMap::from([(
+                    (text_key("requested style"), text_key("observed style")),
+                    similarity,
+                )]))
+            };
+            let yes = score_pair_with_matcher(&viewer, &candidate, &judged(1.0)).unwrap();
+            assert_eq!(
+                yes.forward_percent, 100.0,
+                "{parent} should reach {actual_dimension} evidence"
+            );
+            let no = score_pair_with_matcher(&viewer, &candidate, &judged(0.0)).unwrap();
+            assert_eq!(
+                no.forward_percent, 0.0,
+                "sharing a physical category must not imply semantic support"
+            );
+        }
+    }
+}

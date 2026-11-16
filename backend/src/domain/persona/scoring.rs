@@ -333,6 +333,9 @@ struct Actual {
 fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
     let attr_clean = attribute.trim().to_lowercase();
     let query_axis = appearance_axis(attribute);
+    // Legacy/extractor parent categories must still see typed physical evidence.
+    // The semantic matcher decides whether the observed value supports the request.
+    let generic_appearance = matches!(attr_clean.as_str(), "appearance" | "attraction");
     let scalar = match attr_clean.as_str() {
         "age" => p.age.map(|x| x.to_string()),
         "gender" => p.gender.clone(),
@@ -364,7 +367,11 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
                 || (attr_clean == "exercise" && (t_attr == "running" || t_attr == "workout"));
             let axis_match = query_axis.is_some()
                 && (appearance_axis(&t_attr) == query_axis || t_attr == "appearance");
-            (direct_match || axis_match) && t.confidence.is_finite() && t.confidence > 0.0
+            let parent_match = generic_appearance
+                && (appearance_axis(&t_attr).is_some() || t_attr == "appearance");
+            (direct_match || axis_match || parent_match)
+                && t.confidence.is_finite()
+                && t.confidence > 0.0
         })
         .map(|t| Actual {
             value: t.value.clone(),
@@ -384,7 +391,14 @@ fn actual_values(p: &SelfProfile, attribute: &str) -> Vec<Actual> {
                 || appearance_axis(&a.label) == query_axis
                 || a.dimension.eq_ignore_ascii_case("appearance")
                 || a.label.eq_ignore_ascii_case("appearance"));
-        if (direct_match || axis_match) && a.confidence.is_finite() && a.confidence > 0.0 {
+        let parent_match = generic_appearance
+            && (appearance_axis(&a.dimension).is_some()
+                || appearance_axis(&a.label).is_some()
+                || a.dimension.eq_ignore_ascii_case("appearance"));
+        if (direct_match || axis_match || parent_match)
+            && a.confidence.is_finite()
+            && a.confidence > 0.0
+        {
             results.push(Actual {
                 value: a.value.clone(),
                 confidence: a.confidence.clamp(0.0, 1.0),
