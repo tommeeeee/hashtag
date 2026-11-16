@@ -996,6 +996,7 @@ impl PersonaAI for ProviderPersonaAI {
             "messages":[{"role":"system","content":system},{"role":"user","content":serde_json::to_string(&input).unwrap()}]});
         let deadline = tokio::time::Instant::now() + Duration::from_secs(70);
         let mut retried = false;
+        let mut transient_retries = 0u32;
         let body: Value = loop {
             let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             if remaining.is_zero() {
@@ -1050,6 +1051,23 @@ impl PersonaAI for ProviderPersonaAI {
                     })
             }) || message.to_lowercase().contains("per day")
                 || message.to_lowercase().contains("daily quota");
+            if matches!(status, 500 | 502 | 503 | 504) && transient_retries < 2 {
+                let delay = header_delay.unwrap_or(1 << transient_retries).min(10);
+                if delay + 2
+                    < deadline
+                        .saturating_duration_since(tokio::time::Instant::now())
+                        .as_secs()
+                {
+                    tracing::warn!(
+                        status,
+                        retry_in_secs = delay,
+                        "Semantic provider temporarily unavailable; retrying"
+                    );
+                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                    transient_retries += 1;
+                    continue;
+                }
+            }
             let delay = header_delay
                 .or_else(|| {
                     details
@@ -1494,18 +1512,20 @@ mod grounding_repair_tests {
         );
         server.abort();
     }
-    async fn semantic_rate_case(daily: bool) {
+    async fn semantic_rate_case(daily: bool, overloaded: bool) {
         use std::sync::atomic::AtomicUsize;
         let calls = Arc::new(AtomicUsize::new(0));
-        let app=Router::new().route("/chat/completions",post(|State((calls,daily)):State<(Arc<AtomicUsize>,bool)>,Json(request):Json<Value>|async move {
+        let app=Router::new().route("/chat/completions",post(|State((calls,daily,overloaded)):State<(Arc<AtomicUsize>,bool,bool)>,Json(request):Json<Value>|async move {
             assert_eq!(request["response_format"]["json_schema"]["schema"]["properties"]["scores"]["maxItems"],1);
             let n=calls.fetch_add(1,Ordering::Relaxed);
-            if n==0 {
+            if overloaded && n < 2 {
+                (axum::http::StatusCode::SERVICE_UNAVAILABLE,Json(json!({"error":{"message":"Model is experiencing high demand"}})))
+            } else if n==0 {
                 (axum::http::StatusCode::TOO_MANY_REQUESTS,Json(json!([{ "error":{"message":if daily {"daily quota exhausted"}else{"minute rate limit"},"details":[{"violations":[{"quotaId":if daily {"GenerateContentRequestsPerDay"}else{"GenerateContentRequestsPerMinute"}}]},{"retryDelay":"0s"}]}}])))
             } else {
                 (axum::http::StatusCode::OK,Json(json!({"choices":[{"finish_reason":"stop","message":{"content":"{\"scores\":[1]}"}}]})))
             }
-        })).with_state((calls.clone(),daily));
+        })).with_state((calls.clone(),daily,overloaded));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -1544,7 +1564,7 @@ mod grounding_repair_tests {
                 .is_ok());
             assert_eq!(
                 calls.load(Ordering::Relaxed),
-                2,
+                if overloaded { 3 } else { 2 },
                 "cached judgments must avoid further requests"
             );
         }
@@ -1552,10 +1572,14 @@ mod grounding_repair_tests {
     }
     #[tokio::test]
     async fn semantic_minute_limit_retries_once_and_caches_the_result() {
-        semantic_rate_case(false).await;
+        semantic_rate_case(false, false).await;
     }
     #[tokio::test]
     async fn semantic_daily_quota_is_not_retried() {
-        semantic_rate_case(true).await;
+        semantic_rate_case(true, false).await;
+    }
+    #[tokio::test]
+    async fn semantic_overload_retries_are_bounded_and_cache_success() {
+        semantic_rate_case(false, true).await;
     }
 }
