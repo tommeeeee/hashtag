@@ -318,8 +318,14 @@ mod tests {
 
 /// Collect semantic comparisons during a dry run; no scores from this pass are exposed.
 #[derive(Default)]
-pub struct SemanticComparisons(std::sync::Mutex<HashSet<(String, String)>>);
+pub struct SemanticComparisons(
+    std::sync::Mutex<HashSet<(String, String)>>,
+    std::sync::atomic::AtomicBool,
+);
 impl SemanticComparisons {
+    pub fn collect_rejections(&self) {
+        self.1.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     pub fn pairs(&self) -> Vec<(String, String)> {
         let mut pairs: Vec<_> = self.0.lock().unwrap().iter().cloned().collect();
         pairs.sort();
@@ -329,7 +335,11 @@ impl SemanticComparisons {
 impl SemanticMatcher for SemanticComparisons {
     fn similarity(&self, a: &str, b: &str) -> f64 {
         self.0.lock().unwrap().insert((text_key(a), text_key(b)));
-        1.0
+        if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+            0.0
+        } else {
+            1.0
+        }
     }
 }
 

@@ -698,6 +698,12 @@ async fn score_pool(
                 for (_, candidate) in &candidates {
                     let _ = score_pair_with_matcher(&viewer, candidate, &comparisons);
                 }
+                // Also visit fallback branches reached when unrelated nodes score zero.
+                // Neither comparison-collection pass contributes a returned score.
+                comparisons.collect_rejections();
+                for (_, candidate) in &candidates {
+                    let _ = score_pair_with_matcher(&viewer, candidate, &comparisons);
+                }
                 let matcher = service.ai.judge_pairs(&comparisons.pairs()).await?;
                 (matcher, "llm")
             }

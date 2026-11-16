@@ -146,6 +146,24 @@ async fn quota_failure_uses_fresh_candidates_and_real_judgments_without_mutating
         )
         .await
         .unwrap();
+    let visual_only = Persona {
+        self_profile: SelfProfile {
+            gender: Some("female".into()),
+            age: Some(30),
+            visual_archetypes: vec!["east asian look".into()],
+            visual_confidence: Some(1.0),
+            discovered_attributes: vec![DiscoveredAttribute {
+                dimension: "relationship_status".into(),
+                label: "Status".into(),
+                value: "single".into(),
+                evidence: "single".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    publish(&index, "visual-only", &visual_only).await;
     let ai = Arc::new(LlmOnly {
         calls: AtomicUsize::new(0),
         embedding_calls: AtomicUsize::new(0),
@@ -176,7 +194,7 @@ async fn quota_failure_uses_fresh_candidates_and_real_judgments_without_mutating
         .chain(result["also_like"].as_array().unwrap())
         .map(|m| m["profile"]["id"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, vec!["match"], "{result}");
+    assert_eq!(ids, vec!["match", "visual-only"], "{result}");
     assert_eq!(result["matches"][0]["semantic_method"], "llm");
     assert!(ai.calls.load(Ordering::Relaxed) > 0);
     assert_eq!(
