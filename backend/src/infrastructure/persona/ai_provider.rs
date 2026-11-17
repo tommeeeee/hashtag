@@ -643,6 +643,38 @@ fn demo_hash_embedding(text: &str, dim: usize) -> Vec<f32> {
     vec
 }
 
+// Validate all groups before any result enters the cache. Missing/duplicate IDs
+// are provider errors, never implied zero scores or shifted evidence assignments.
+fn decode_semantic_groups(verdict: &Value, expected: usize) -> Result<Vec<f64>, AppError> {
+    let groups = verdict["groups"]
+        .as_array()
+        .ok_or_else(|| unavailable("Missing semantic score groups"))?;
+    let mut scores = vec![None; expected];
+    for group in groups {
+        let score = group["score"]
+            .as_f64()
+            .filter(|s| s.is_finite() && (0.0..=1.0).contains(s))
+            .ok_or_else(|| unavailable("Invalid semantic score"))?;
+        let ids = group["ids"]
+            .as_array()
+            .ok_or_else(|| unavailable("Missing semantic comparison IDs"))?;
+        for id in ids {
+            let id = id
+                .as_u64()
+                .and_then(|i| usize::try_from(i).ok())
+                .filter(|i| *i < expected)
+                .ok_or_else(|| unavailable("Invalid semantic comparison ID"))?;
+            if scores[id].replace(score).is_some() {
+                return Err(unavailable("Duplicate semantic comparison ID"));
+            }
+        }
+    }
+    scores
+        .into_iter()
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| unavailable("Incomplete semantic judgment"))
+}
+
 // Embedding failures have an independent LLM path. In particular, daily quota 429s
 // must not spend the request deadline on repeated calls that cannot succeed.
 async fn send_embedding_provider(
@@ -1001,11 +1033,24 @@ impl PersonaAI for ProviderPersonaAI {
                 json!({"scores":output.into_iter().flatten().collect::<Vec<_>>()} ).to_string(),
             );
         }
-        let input: Vec<_> = missing.iter().map(|&i| &pairs[i]).collect();
-        let schema = json!({"type":"object","properties":{"scores":{"type":"array","items":{"type":"number"},"minItems":missing.len(),"maxItems":missing.len()}},"required":["scores"],"additionalProperties":false});
-        let payload = json!({"model":self.agent_model,"temperature":0,"max_tokens":4096,
+        let input: Vec<_> = missing
+            .iter()
+            .enumerate()
+            .map(|(id, &i)| json!({"id":id,"requested":pairs[i].0,"evidence":pairs[i].1}))
+            .collect();
+        // IDs make output order irrelevant. Grouping equal scores avoids emitting a
+        // verbose object for every pair; every ID, including unsupported pairs, is required.
+        let schema = json!({"type":"object","properties":{"groups":{"type":"array","items":{"type":"object","properties":{"score":{"type":"number"},"ids":{"type":"array","items":{"type":"integer"}}},"required":["score","ids"],"additionalProperties":false}}},"required":["groups"],"additionalProperties":false});
+        let protocol = format!("{system}\nReturn JSON {{\"groups\":[{{\"score\":number,\"ids\":[input_id,...]}},...]}}. Group input IDs by their semantic score. Include EVERY input ID exactly once across all groups, including zero scores; never omit unsupported inputs. Keep each ID attached to its own requested property and observed evidence. Output order is irrelevant.");
+        let semantic_model =
+            setting("PERSONA_SEMANTIC_MODEL").unwrap_or_else(|| self.agent_model.clone());
+        tracing::info!(model=%semantic_model, pairs=missing.len(), "Requesting ID-bound semantic judgments");
+        let mut payload = json!({"model":semantic_model,"temperature":0,"max_tokens":4096,
             "response_format":{"type":"json_schema","json_schema":{"name":"semantic_scores","strict":true,"schema":schema}},
-            "messages":[{"role":"system","content":system},{"role":"user","content":serde_json::to_string(&input).unwrap()}]});
+            "messages":[{"role":"system","content":protocol},{"role":"user","content":serde_json::to_string(&input).unwrap()}]});
+        if let Some(effort) = setting("PERSONA_SEMANTIC_REASONING_EFFORT") {
+            payload["reasoning_effort"] = json!(effort);
+        }
         let deadline = tokio::time::Instant::now() + Duration::from_secs(70);
         let mut retried = false;
         let mut transient_retries = 0u32;
@@ -1117,19 +1162,7 @@ impl PersonaAI for ProviderPersonaAI {
             .ok_or_else(|| unavailable("Missing semantic judgment content"))?;
         let verdict: Value = serde_json::from_str(content)
             .map_err(|_| unavailable("Invalid semantic judgment JSON"))?;
-        let scores = verdict["scores"]
-            .as_array()
-            .filter(|s| s.len() == missing.len())
-            .ok_or_else(|| unavailable("Incomplete semantic judgment"))?;
-        let mut valid = Vec::new();
-        for score in scores {
-            valid.push(
-                score
-                    .as_f64()
-                    .filter(|s| s.is_finite() && (0.0..=1.0).contains(s))
-                    .ok_or_else(|| unavailable("Invalid semantic score"))?,
-            );
-        }
+        let valid = decode_semantic_groups(&verdict, missing.len())?;
         if let Ok(mut cache) = self.semantic_cache.write() {
             if cache.len() + valid.len() > 8192 {
                 cache.clear();
@@ -1398,6 +1431,30 @@ mod grounding_repair_tests {
     use axum::{extract::State, routing::post, Json, Router};
     use std::sync::Mutex;
 
+    #[test]
+    fn semantic_groups_follow_ids_rather_than_provider_output_order() {
+        let verdict = json!({"groups":[{"score":0.2,"ids":[2]},{"score":1,"ids":[1,0]}]});
+        assert_eq!(
+            decode_semantic_groups(&verdict, 3).unwrap(),
+            vec![1.0, 1.0, 0.2]
+        );
+    }
+
+    #[test]
+    fn semantic_groups_reject_incomplete_or_ambiguous_evidence_assignments() {
+        for verdict in [
+            json!({"groups":[{"score":1,"ids":[0,0]}]}),
+            json!({"groups":[{"score":1,"ids":[0]}]}),
+            json!({"groups":[{"score":1,"ids":[0,2]}]}),
+            json!({"groups":[{"score":1,"ids":[0,-1]}]}),
+            json!({"groups":[{"score":1,"ids":[0,0.5]}]}),
+            json!({"groups":[{"score":1.1,"ids":[0,1]}]}),
+            json!({"groups":[{"score":null,"ids":[0,1]}]}),
+        ] {
+            assert!(decode_semantic_groups(&verdict, 2).is_err(), "{verdict}");
+        }
+    }
+
     async fn run_case(repair_succeeds: bool) {
         let requests = Arc::new(Mutex::new(Vec::<Value>::new()));
         let state = (requests.clone(), repair_succeeds);
@@ -1405,7 +1462,7 @@ mod grounding_repair_tests {
             .route("/chat/completions", post(|State((requests, succeeds)): State<(Arc<Mutex<Vec<Value>>>, bool)>, Json(request): Json<Value>| async move {
                 if request["response_format"]["json_schema"]["name"] == "semantic_scores" {
                     let pairs: Vec<Value> = serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
-                    return Json(json!({"choices":[{"message":{"content":json!({"scores":vec![0.0; pairs.len()]}).to_string()}}]}));
+                    return Json(json!({"choices":[{"message":{"content":json!({"groups":[{"score":0.0,"ids":(0..pairs.len()).collect::<Vec<_>>()}]}).to_string()}}]}));
                 }
                 let mut requests = requests.lock().unwrap();
                 requests.push(request);
@@ -1528,14 +1585,14 @@ mod grounding_repair_tests {
         use std::sync::atomic::AtomicUsize;
         let calls = Arc::new(AtomicUsize::new(0));
         let app=Router::new().route("/chat/completions",post(|State((calls,daily,overloaded)):State<(Arc<AtomicUsize>,bool,bool)>,Json(request):Json<Value>|async move {
-            assert_eq!(request["response_format"]["json_schema"]["schema"]["properties"]["scores"]["maxItems"],1);
+            assert_eq!(request["response_format"]["json_schema"]["schema"]["properties"]["groups"]["type"],"array");
             let n=calls.fetch_add(1,Ordering::Relaxed);
             if overloaded && n < 2 {
                 (axum::http::StatusCode::SERVICE_UNAVAILABLE,Json(json!({"error":{"message":"Model is experiencing high demand"}})))
             } else if n==0 {
                 (axum::http::StatusCode::TOO_MANY_REQUESTS,Json(json!([{ "error":{"message":if daily {"daily quota exhausted"}else{"minute rate limit"},"details":[{"violations":[{"quotaId":if daily {"GenerateContentRequestsPerDay"}else{"GenerateContentRequestsPerMinute"}}]},{"retryDelay":"0s"}]}}])))
             } else {
-                (axum::http::StatusCode::OK,Json(json!({"choices":[{"finish_reason":"stop","message":{"content":"{\"scores\":[1]}"}}]})))
+                (axum::http::StatusCode::OK,Json(json!({"choices":[{"finish_reason":"stop","message":{"content":"{\"groups\":[{\"score\":1,\"ids\":[0]}]}"}}]})))
             }
         })).with_state((calls.clone(),daily,overloaded));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
