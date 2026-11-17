@@ -884,6 +884,16 @@ impl ProviderPersonaAI {
         // One bounded model repair; never manufacture quotes or discard constraints locally.
         for attempt in 0..2 {
             let started = std::time::Instant::now();
+            let mut request_body = json!({
+                "model": extraction_model,
+                "temperature": 0,
+                "max_tokens": 10000,
+                "response_format": req_format,
+                "messages": messages
+            });
+            if let Some(effort) = setting("PERSONA_EXTRACTION_REASONING_EFFORT") {
+                request_body["reasoning_effort"] = json!(effort);
+            }
             let response = send_provider(
                 self.client
                     .post(format!(
@@ -891,13 +901,7 @@ impl ProviderPersonaAI {
                         self.agent_base.trim_end_matches('/')
                     ))
                     .bearer_auth(&self.agent_key)
-                    .json(&json!({
-                        "model": extraction_model,
-                        "temperature": 0,
-                        "max_tokens": 10000,
-                        "response_format": req_format,
-                        "messages": messages
-                    })),
+                    .json(&request_body),
             )
             .await?;
 
@@ -1171,7 +1175,7 @@ impl PersonaAI for ProviderPersonaAI {
             let semantic_model =
                 setting("PERSONA_SEMANTIC_MODEL").unwrap_or_else(|| self.agent_model.clone());
             tracing::info!(model=%semantic_model,pairs=missing.len(),round,"Requesting ID-bound semantic judgments");
-            let mut payload = json!({"model":semantic_model,"temperature":0,"max_tokens":4096,"response_format":{"type":"json_schema","json_schema":{"name":"semantic_scores","strict":true,"schema":schema}},"messages":[{"role":"system","content":protocol},{"role":"user","content":serde_json::to_string(&input).unwrap()}]});
+            let mut payload = json!({"model":semantic_model,"temperature":0,"max_tokens":8192,"response_format":{"type":"json_schema","json_schema":{"name":"semantic_scores","strict":true,"schema":schema}},"messages":[{"role":"system","content":protocol},{"role":"user","content":serde_json::to_string(&input).unwrap()}]});
             if let Some(effort) = setting("PERSONA_SEMANTIC_REASONING_EFFORT") {
                 payload["reasoning_effort"] = json!(effort);
             }
