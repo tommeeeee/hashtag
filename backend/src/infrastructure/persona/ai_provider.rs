@@ -645,11 +645,23 @@ fn demo_hash_embedding(text: &str, dim: usize) -> Vec<f32> {
 
 // Validate all groups before any result enters the cache. Missing/duplicate IDs
 // are provider errors, never implied zero scores or shifted evidence assignments.
+#[cfg(test)]
 fn decode_semantic_groups(verdict: &Value, expected: usize) -> Result<Vec<f64>, AppError> {
+    decode_partial_semantic_groups(verdict, expected)?
+        .into_iter()
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| unavailable("Incomplete semantic judgment"))
+}
+fn decode_partial_semantic_groups(
+    verdict: &Value,
+    expected: usize,
+) -> Result<Vec<Option<f64>>, AppError> {
     let groups = verdict["groups"]
         .as_array()
         .ok_or_else(|| unavailable("Missing semantic score groups"))?;
     let mut scores = vec![None; expected];
+    let mut seen = vec![false; expected];
+    let mut ambiguous = vec![false; expected];
     for group in groups {
         let score = group["score"]
             .as_f64()
@@ -664,15 +676,20 @@ fn decode_semantic_groups(verdict: &Value, expected: usize) -> Result<Vec<f64>, 
                 .and_then(|i| usize::try_from(i).ok())
                 .filter(|i| *i < expected)
                 .ok_or_else(|| unavailable("Invalid semantic comparison ID"))?;
-            if scores[id].replace(score).is_some() {
-                return Err(unavailable("Duplicate semantic comparison ID"));
+            if seen[id] {
+                ambiguous[id] = true;
+            } else {
+                seen[id] = true;
+                scores[id] = Some(score);
             }
         }
     }
-    scores
-        .into_iter()
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| unavailable("Incomplete semantic judgment"))
+    for (id, ambiguous) in ambiguous.into_iter().enumerate() {
+        if ambiguous {
+            scores[id] = None;
+        }
+    }
+    Ok(scores)
 }
 
 // Embedding failures have an independent LLM path. In particular, daily quota 429s
@@ -986,72 +1003,11 @@ impl ProviderPersonaAI {
         }
         unreachable!("bounded extraction loop always returns")
     }
-}
-
-#[async_trait]
-impl PersonaAI for ProviderPersonaAI {
-    fn mode(&self) -> &str {
-        if self.is_mock {
-            "deterministic_demo"
-        } else {
-            "provider"
-        }
-    }
-    fn embedding_model(&self) -> &str {
-        if self.is_mock {
-            "deterministic-persona-demo-v1"
-        } else {
-            &self.embedding_model
-        }
-    }
-    async fn extract(&self, self_prompt: &str, partner_prompt: &str) -> Result<Persona, AppError> {
-        self.extract_scoped(self_prompt, partner_prompt, false)
-            .await
-    }
-    async fn extract_partner(
+    async fn semantic_provider_body(
         &self,
-        self_prompt: &str,
-        partner_prompt: &str,
-    ) -> Result<Persona, AppError> {
-        self.extract_scoped(self_prompt, partner_prompt, true).await
-    }
-    async fn semantic_complete(&self, system: &str, pairs: &str) -> Result<String, AppError> {
-        if self.is_mock {
-            return self.chat_complete(system, pairs, &[]).await;
-        }
-        let pairs: Vec<(String, String)> = serde_json::from_str(pairs)
-            .map_err(|_| unavailable("Invalid semantic comparison input"))?;
-        let mut output = vec![None; pairs.len()];
-        if let Ok(cache) = self.semantic_cache.read() {
-            for (i, (a, b)) in pairs.iter().enumerate() {
-                output[i] = cache.get(&(text_key(a), text_key(b))).copied();
-            }
-        }
-        let missing: Vec<usize> = (0..pairs.len()).filter(|&i| output[i].is_none()).collect();
-        if missing.is_empty() {
-            return Ok(
-                json!({"scores":output.into_iter().flatten().collect::<Vec<_>>()} ).to_string(),
-            );
-        }
-        let input: Vec<_> = missing
-            .iter()
-            .enumerate()
-            .map(|(id, &i)| json!({"id":id,"requested":pairs[i].0,"evidence":pairs[i].1}))
-            .collect();
-        // IDs make output order irrelevant. Grouping equal scores avoids emitting a
-        // verbose object for every pair; every ID, including unsupported pairs, is required.
-        let schema = json!({"type":"object","properties":{"groups":{"type":"array","items":{"type":"object","properties":{"score":{"type":"number"},"ids":{"type":"array","items":{"type":"integer"}}},"required":["score","ids"],"additionalProperties":false}}},"required":["groups"],"additionalProperties":false});
-        let protocol = format!("{system}\nReturn JSON {{\"groups\":[{{\"score\":number,\"ids\":[input_id,...]}},...]}}. Group input IDs by their semantic score. Include EVERY input ID exactly once across all groups, including zero scores; never omit unsupported inputs. Keep each ID attached to its own requested property and observed evidence. Output order is irrelevant.");
-        let semantic_model =
-            setting("PERSONA_SEMANTIC_MODEL").unwrap_or_else(|| self.agent_model.clone());
-        tracing::info!(model=%semantic_model, pairs=missing.len(), "Requesting ID-bound semantic judgments");
-        let mut payload = json!({"model":semantic_model,"temperature":0,"max_tokens":4096,
-            "response_format":{"type":"json_schema","json_schema":{"name":"semantic_scores","strict":true,"schema":schema}},
-            "messages":[{"role":"system","content":protocol},{"role":"user","content":serde_json::to_string(&input).unwrap()}]});
-        if let Some(effort) = setting("PERSONA_SEMANTIC_REASONING_EFFORT") {
-            payload["reasoning_effort"] = json!(effort);
-        }
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(70);
+        payload: &Value,
+        deadline: tokio::time::Instant,
+    ) -> Result<Value, AppError> {
         let mut retried = false;
         let mut transient_retries = 0u32;
         let body: Value = loop {
@@ -1070,7 +1026,7 @@ impl PersonaAI for ProviderPersonaAI {
                         self.agent_base.trim_end_matches('/')
                     ))
                     .bearer_auth(&self.agent_key)
-                    .json(&payload)
+                    .json(payload)
                     .timeout(remaining.min(Duration::from_secs(35)))
                     .send()
                     .await
@@ -1154,27 +1110,108 @@ impl PersonaAI for ProviderPersonaAI {
             tracing::warn!(status, provider_message=%message.chars().take(600).collect::<String>(), "Semantic judgment provider rejected request");
             return Err(unavailable("Semantic judgment provider unavailable"));
         };
-        if body["choices"][0]["finish_reason"].as_str() == Some("length") {
-            return Err(unavailable("Semantic judgment was truncated"));
+        Ok(body)
+    }
+}
+
+#[async_trait]
+impl PersonaAI for ProviderPersonaAI {
+    fn mode(&self) -> &str {
+        if self.is_mock {
+            "deterministic_demo"
+        } else {
+            "provider"
         }
-        let content = body["choices"][0]["message"]["content"]
-            .as_str()
-            .ok_or_else(|| unavailable("Missing semantic judgment content"))?;
-        let verdict: Value = serde_json::from_str(content)
-            .map_err(|_| unavailable("Invalid semantic judgment JSON"))?;
-        let valid = decode_semantic_groups(&verdict, missing.len())?;
+    }
+    fn embedding_model(&self) -> &str {
+        if self.is_mock {
+            "deterministic-persona-demo-v1"
+        } else {
+            &self.embedding_model
+        }
+    }
+    async fn extract(&self, self_prompt: &str, partner_prompt: &str) -> Result<Persona, AppError> {
+        self.extract_scoped(self_prompt, partner_prompt, false)
+            .await
+    }
+    async fn extract_partner(
+        &self,
+        self_prompt: &str,
+        partner_prompt: &str,
+    ) -> Result<Persona, AppError> {
+        self.extract_scoped(self_prompt, partner_prompt, true).await
+    }
+    async fn semantic_complete(&self, system: &str, pairs: &str) -> Result<String, AppError> {
+        if self.is_mock {
+            return self.chat_complete(system, pairs, &[]).await;
+        }
+        let pairs: Vec<(String, String)> = serde_json::from_str(pairs)
+            .map_err(|_| unavailable("Invalid semantic comparison input"))?;
+        let mut output = vec![None; pairs.len()];
+        if let Ok(cache) = self.semantic_cache.read() {
+            for (i, (a, b)) in pairs.iter().enumerate() {
+                output[i] = cache.get(&(text_key(a), text_key(b))).copied();
+            }
+        }
+        let originally_missing: Vec<usize> =
+            (0..pairs.len()).filter(|&i| output[i].is_none()).collect();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(70);
+        for round in 0..3 {
+            let missing: Vec<usize> = (0..pairs.len()).filter(|&i| output[i].is_none()).collect();
+            if missing.is_empty() {
+                break;
+            }
+            let input: Vec<_> = missing
+                .iter()
+                .enumerate()
+                .map(|(id, &i)| json!({"id":id,"requested":pairs[i].0,"evidence":pairs[i].1}))
+                .collect();
+            let schema = json!({"type":"object","properties":{"groups":{"type":"array","items":{"type":"object","properties":{"score":{"type":"number"},"ids":{"type":"array","items":{"type":"integer"}}},"required":["score","ids"],"additionalProperties":false}}},"required":["groups"],"additionalProperties":false});
+            let protocol=format!("{system}\nReturn JSON {{\"groups\":[{{\"score\":number,\"ids\":[input_id,...]}},...]}}. Group input IDs by their semantic score. Include EVERY input ID exactly once across all groups, including zero scores; never omit unsupported inputs. Keep each ID attached to its own requested property and observed evidence. Output order is irrelevant. This request contains only unresolved comparisons; evaluate every provided input.");
+            let semantic_model =
+                setting("PERSONA_SEMANTIC_MODEL").unwrap_or_else(|| self.agent_model.clone());
+            tracing::info!(model=%semantic_model,pairs=missing.len(),round,"Requesting ID-bound semantic judgments");
+            let mut payload = json!({"model":semantic_model,"temperature":0,"max_tokens":4096,"response_format":{"type":"json_schema","json_schema":{"name":"semantic_scores","strict":true,"schema":schema}},"messages":[{"role":"system","content":protocol},{"role":"user","content":serde_json::to_string(&input).unwrap()}]});
+            if let Some(effort) = setting("PERSONA_SEMANTIC_REASONING_EFFORT") {
+                payload["reasoning_effort"] = json!(effort);
+            }
+            let body = self.semantic_provider_body(&payload, deadline).await?;
+            if body["choices"][0]["finish_reason"].as_str() == Some("length") {
+                return Err(unavailable("Semantic judgment was truncated"));
+            }
+            let content = body["choices"][0]["message"]["content"]
+                .as_str()
+                .ok_or_else(|| unavailable("Missing semantic judgment content"))?;
+            let verdict: Value = serde_json::from_str(content)
+                .map_err(|_| unavailable("Invalid semantic judgment JSON"))?;
+            let scores = decode_partial_semantic_groups(&verdict, missing.len())?;
+            let unresolved = scores.iter().filter(|s| s.is_none()).count();
+            for (&i, score) in missing.iter().zip(scores) {
+                if score.is_some() {
+                    output[i] = score;
+                }
+            }
+            if unresolved > 0 {
+                tracing::warn!(
+                    round,
+                    unresolved,
+                    "Repairing only missing or ambiguous semantic comparison IDs"
+                );
+            }
+        }
+        let valid: Vec<f64> = output
+            .into_iter()
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| unavailable("Incomplete semantic judgment after bounded repair"))?;
         if let Ok(mut cache) = self.semantic_cache.write() {
-            if cache.len() + valid.len() > 8192 {
+            if cache.len() + originally_missing.len() > 8192 {
                 cache.clear();
             }
-            for (&i, score) in missing.iter().zip(&valid) {
-                cache.insert((text_key(&pairs[i].0), text_key(&pairs[i].1)), *score);
+            for i in originally_missing {
+                cache.insert((text_key(&pairs[i].0), text_key(&pairs[i].1)), valid[i]);
             }
         }
-        for (i, score) in missing.into_iter().zip(valid) {
-            output[i] = Some(score);
-        }
-        Ok(json!({"scores":output.into_iter().flatten().collect::<Vec<_>>()} ).to_string())
+        Ok(json!({"scores":valid}).to_string())
     }
     #[tracing::instrument(
         skip(self, texts),
@@ -1650,5 +1687,75 @@ mod grounding_repair_tests {
     #[tokio::test]
     async fn semantic_overload_retries_are_bounded_and_cache_success() {
         semantic_rate_case(false, true).await;
+    }
+
+    async fn semantic_id_repair_case(succeeds: bool) {
+        use std::sync::atomic::AtomicUsize;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let app=Router::new().route("/chat/completions",post(|State((calls,succeeds)):State<(Arc<AtomicUsize>,bool)>,Json(request):Json<Value>|async move {
+            let n=calls.fetch_add(1,Ordering::Relaxed);
+            let input:Vec<Value>=serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+            let groups=if !succeeds {json!([])} else if n==0 {
+                assert_eq!(input.len(),3);
+                json!([{"score":0,"ids":[0,1]},{"score":1,"ids":[1]}])
+            } else {
+                assert_eq!(input.len(),2,"only the missing and ambiguous evidence should be requested again");
+                assert_eq!(input[0]["requested"],"b");
+                assert_eq!(input[1]["requested"],"c");
+                json!([{"score":1,"ids":[1]},{"score":0,"ids":[0]}])
+            };
+            Json(json!({"choices":[{"finish_reason":"stop","message":{"content":json!({"groups":groups}).to_string()}}]}))
+        })).with_state((calls.clone(),succeeds));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let ai = ProviderPersonaAI {
+            client: Client::new(),
+            base: base.clone(),
+            key: "test".into(),
+            agent_base: base,
+            agent_key: "test".into(),
+            agent_model: "test".into(),
+            embedding_model: "test".into(),
+            embedding_dim: 3,
+            is_gemini: false,
+            is_mock: false,
+            extract_cache: Default::default(),
+            embedding_cache: Default::default(),
+            cache_seq: AtomicU64::new(0),
+            embedding_retry_at: AtomicU64::new(0),
+            semantic_cache: Default::default(),
+            query_cache: None,
+        };
+        let input = r#"[["a","a evidence"],["b","b evidence"],["c","c evidence"]]"#;
+        let result = ai.semantic_complete("Judge evidence", input).await;
+        if succeeds {
+            assert_eq!(
+                serde_json::from_str::<Value>(&result.unwrap()).unwrap()["scores"],
+                json!([0.0, 0.0, 1.0])
+            );
+            assert_eq!(ai.semantic_cache.read().unwrap().len(), 3);
+            assert!(ai.semantic_complete("Judge evidence", input).await.is_ok());
+            assert_eq!(calls.load(Ordering::Relaxed), 2);
+        } else {
+            assert!(
+                result.is_err(),
+                "missing judgments must never become zero scores"
+            );
+            assert!(
+                ai.semantic_cache.read().unwrap().is_empty(),
+                "an exhausted repair must not cache partial answers"
+            );
+            assert_eq!(calls.load(Ordering::Relaxed), 3, "repair must be bounded");
+        }
+        server.abort();
+    }
+    #[tokio::test]
+    async fn semantic_repair_requests_only_missing_or_duplicated_ids() {
+        semantic_id_repair_case(true).await;
+    }
+    #[tokio::test]
+    async fn semantic_repair_exhaustion_does_not_cache_or_invent_scores() {
+        semantic_id_repair_case(false).await;
     }
 }
