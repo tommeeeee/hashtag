@@ -27,7 +27,8 @@ Native: `npm --prefix mobile run ios` or `npm --prefix mobile run android` with 
 backend/src/
   domain/              # entities, persona scoring/validation, safe projection, errors (no I/O)
   application/
-    ports.rs           # Repository / Matcher / Otp / Cache / RateLimiter / EventBus contracts
+    ports.rs           # Compatibility facade re-exporting application contracts
+    ports/              # auth, cache, events, matching, media, persistence, provider contracts
     services/          # service layer: Services container + shared primitives + persona contracts
     usecases/          # use-case layer: auth, profile, matching, persona, social, notifications
     query_planner.rs   # deterministic, LLM-free criteria fallback
