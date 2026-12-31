@@ -9,22 +9,9 @@ use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
 use serde_json::json;
 use std::collections::HashMap;
 
-pub(super) fn profile_source(p: &Profile) -> String {
-    // Explicitly omit income/status, date of birth and birth chart from external retrieval context.
-    format!(
-        "{} {} {} {} {} {}",
-        p.education,
-        p.gender,
-        p.occupation,
-        p.hobbies.join(" "),
-        p.preferences,
-        p.country
-    )
-}
-
 pub async fn embed_profile(profile: &Profile) -> Result<EmbeddingRecord, String> {
     let provider = Provider::from_env()?;
-    let source = profile_source(profile);
+    let source = profile.searchable_content();
     let mut vectors = provider.embeddings(std::slice::from_ref(&source)).await?;
     Ok(EmbeddingRecord {
         profile_id: profile.id.clone(),
@@ -44,7 +31,7 @@ pub async fn build_embeddings(
     let mut result = Vec::new();
     let mut missing = Vec::new();
     for p in profiles.iter().take(MAX_CANDIDATES) {
-        let source = profile_source(p);
+        let source = p.searchable_content();
         if let Some(record) = cached.get(p.id.as_str()).filter(|r| {
             r.model == provider.embedding_model
                 && r.source == source

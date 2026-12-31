@@ -152,24 +152,26 @@ pub(crate) async fn persona_batch_publish(
     let p_svc = persona_service(&service)?;
     let total = items.len();
     for item in items {
-        let (self_emb, pref_emb) =
-            if item.self_embedding.len() == 1536 && item.preference_embedding.len() == 1536 {
-                (item.self_embedding, item.preference_embedding)
-            } else {
-                let mut vecs = p_svc
-                    .ai
-                    .embeddings(&[item.self_prompt.clone(), item.partner_prompt.clone()])
-                    .await?;
-                if vecs.len() != 2 {
-                    return Err(HttpError::App(AppError(
-                        ErrorKind::Internal,
-                        "Expected 2 embeddings".into(),
-                    )));
-                }
-                let pref = vecs.pop().unwrap();
-                let s = vecs.pop().unwrap();
-                (s, pref)
-            };
+        let (self_emb, pref_emb) = if p_svc.ai.mode() != "local"
+            && item.self_embedding.len() == 1536
+            && item.preference_embedding.len() == 1536
+        {
+            (item.self_embedding, item.preference_embedding)
+        } else {
+            let mut vecs = p_svc
+                .ai
+                .embeddings(&[item.self_prompt.clone(), item.partner_prompt.clone()])
+                .await?;
+            if vecs.len() != 2 {
+                return Err(HttpError::App(AppError(
+                    ErrorKind::Internal,
+                    "Expected 2 embeddings".into(),
+                )));
+            }
+            let pref = vecs.pop().unwrap();
+            let s = vecs.pop().unwrap();
+            (s, pref)
+        };
 
         let record = serde_json::json!({
             "id": item.user_id,
@@ -179,8 +181,8 @@ pub(crate) async fn persona_batch_publish(
             "persona": item.persona,
             "adult_confirmed": true,
             "schema_version": 1,
-            "mode": "provider",
-            "embedding_model": "gemini-embedding-001",
+            "mode": p_svc.ai.mode(),
+            "embedding_model": p_svc.ai.embedding_model(),
             "confirmed_at": chrono::Utc::now().to_rfc3339()
         });
         p_svc
@@ -189,4 +191,71 @@ pub(crate) async fn persona_batch_publish(
             .await?;
     }
     Ok(Json(serde_json::json!({ "published": total })))
+}
+
+pub(crate) async fn save_facts(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<crate::domain::match_spec::MatchFacts>,
+) -> ApiResult {
+    let uid = user(service.repository.as_ref(), token(&headers)).await?;
+    enforce_user_rate_limit(
+        service.repository.as_ref(),
+        service.rate_limiter.as_ref(),
+        &uid,
+        "match_facts",
+        60,
+        10,
+    )
+    .await?;
+    Ok(Json(
+        persona::save_facts(persona_service(&service)?, &uid, input).await?,
+    ))
+}
+
+pub(crate) async fn suggest_look(State(service): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let uid = user(service.repository.as_ref(), token(&headers)).await?;
+    enforce_user_rate_limit(
+        service.repository.as_ref(),
+        service.rate_limiter.as_ref(),
+        &uid,
+        "suggest_look",
+        60,
+        3,
+    )
+    .await?;
+    Ok(Json(
+        crate::application::usecases::media::suggest_look(&service, &uid).await?,
+    ))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChartInput {
+    signs: [String; 5],
+}
+
+pub(crate) async fn save_chart(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<ChartInput>,
+) -> ApiResult {
+    let uid = user(service.repository.as_ref(), token(&headers)).await?;
+    let reading = crate::domain::birth_chart::NatalChartInterpretation::from_signs(input.signs)
+        .map_err(|e| AppError(ErrorKind::Invalid, e))?;
+    service
+        .repository
+        .put("natal_chart", &uid, &uid, "", serde_json::json!(reading))
+        .await?;
+    Ok(Json(
+        serde_json::json!({"birth_chart":reading.summary_text}),
+    ))
+}
+pub(crate) async fn clear_chart(State(service): State<AppState>, headers: HeaderMap) -> ApiResult {
+    let uid = user(service.repository.as_ref(), token(&headers)).await?;
+    service
+        .repository
+        .put("natal_chart", &uid, &uid, "", serde_json::Value::Null)
+        .await?;
+    Ok(Json(serde_json::json!({"cleared":true})))
 }

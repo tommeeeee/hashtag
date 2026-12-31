@@ -301,6 +301,19 @@ impl From<&Profile> for Candidate {
 }
 
 impl Profile {
+    /// Text shared by profile embedding, retrieval and fingerprint generation.
+    pub fn searchable_content(&self) -> String {
+        format!(
+            "{} {} {} {} {} {}",
+            self.education.trim(),
+            self.gender.trim(),
+            self.occupation.trim(),
+            self.hobbies.join(" "),
+            self.preferences.trim(),
+            self.country.trim()
+        )
+    }
+
     /// Validate consent age and required data without a transport or database.
     pub fn validate(&self, today: chrono::NaiveDate) -> Result<(), crate::domain::error::AppError> {
         use crate::domain::error::{AppError, ErrorKind};

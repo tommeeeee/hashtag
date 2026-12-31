@@ -8,3 +8,4 @@ pub mod persona;
 
 pub mod birth_chart;
 pub mod visual_profile;
+pub mod match_spec;

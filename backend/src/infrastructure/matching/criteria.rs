@@ -52,19 +52,12 @@ pub fn evaluate_astrology_and_birth_chart(
     let cand_zodiac = zodiac_sign_and_element(&candidate.birth_date);
     let user_zodiac = user.and_then(|u| zodiac_sign_and_element(&u.birth_date));
 
-    let cand_chart_note = candidate
-        .birth_chart
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or("Standard solar chart");
-
     match (user_zodiac, cand_zodiac) {
         (Some((u_sign, u_thai, u_elem)), Some((c_sign, c_thai, c_elem))) => {
             let u_el_short = u_elem.split_whitespace().next().unwrap_or("");
             let c_el_short = c_elem.split_whitespace().next().unwrap_or("");
 
-            let (synergy_label, mut bonus) = if u_sign == c_sign {
+            let (synergy_label, bonus) = if u_sign == c_sign {
                 (
                     "Soul-Twin Same Sign Resonance (ราศีเดียวกัน สมพงศ์กันสูงมาก)",
                     0.08,
@@ -86,68 +79,7 @@ pub fn evaluate_astrology_and_birth_chart(
                 ("Dynamic Magnetic Attraction (ดวงชะตาดึงดูดและเติมเต็มกัน)", 0.03)
             };
 
-            // Check shared astrological placements in birth_chart if both have birth_chart
-            let mut chart_highlights = Vec::new();
-            if let Some(u) = user {
-                if let (Some(u_bc), Some(c_bc)) =
-                    (u.birth_chart.as_deref(), candidate.birth_chart.as_deref())
-                {
-                    let u_bc_l = u_bc.to_lowercase();
-                    let c_bc_l = c_bc.to_lowercase();
-                    for sign in [
-                        "aries",
-                        "taurus",
-                        "gemini",
-                        "cancer",
-                        "leo",
-                        "virgo",
-                        "libra",
-                        "scorpio",
-                        "sagittarius",
-                        "capricorn",
-                        "aquarius",
-                        "pisces",
-                        "เมษ",
-                        "พฤษภ",
-                        "เมถุน",
-                        "กรกฎ",
-                        "สิงห์",
-                        "กันย์",
-                        "ตุลย์",
-                        "พิจิก",
-                        "ธนู",
-                        "มังกร",
-                        "กุมภ์",
-                        "มีน",
-                        "fire",
-                        "earth",
-                        "air",
-                        "water",
-                        "venus",
-                        "moon",
-                        "rising",
-                        "ascendant",
-                    ] {
-                        if u_bc_l.contains(sign) && c_bc_l.contains(sign) {
-                            chart_highlights.push(sign.to_string());
-                        }
-                    }
-                }
-            }
-            if !chart_highlights.is_empty() {
-                bonus += 0.02;
-            }
-
-            let chart_alignment = if !chart_highlights.is_empty() {
-                format!(
-                    "Shared birth chart placements: [{}] ({})",
-                    chart_highlights.join(", "),
-                    cand_chart_note
-                )
-            } else {
-                format!("Birth chart reading: {}", cand_chart_note)
-            };
-
+            let chart_alignment = "Private chart omitted";
             let summary = format!(
                 "{} ({}, {}) <-> {} ({}, {}): {} | {}",
                 u_sign, u_thai, u_elem, c_sign, c_thai, c_elem, synergy_label, chart_alignment
@@ -155,13 +87,10 @@ pub fn evaluate_astrology_and_birth_chart(
             (bonus, summary)
         }
         (None, Some((c_sign, c_thai, c_elem))) => {
-            let summary = format!(
-                "Candidate Zodiac: {} ({}, {}) | Birth chart: {}",
-                c_sign, c_thai, c_elem, cand_chart_note
-            );
+            let summary = format!("Candidate Zodiac: {} ({}, {})", c_sign, c_thai, c_elem);
             (0.04, summary)
         }
-        _ => (0.0, format!("Birth chart: {}", cand_chart_note)),
+        _ => (0.0, "No zodiac information".into()),
     }
 }
 

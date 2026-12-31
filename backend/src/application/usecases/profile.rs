@@ -174,16 +174,29 @@ pub async fn interpret_birth_chart(
             input.file_name.as_deref(),
         )
         .await?;
-    if let Some(mut profile) = existing {
-        if let Some(object) = profile.as_object_mut() {
-            object.insert("birth_chart".into(), json!(reading.summary_text));
-        }
-        service
-            .repository
-            .put("profile", &uid, &uid, "", profile)
-            .await?;
+    reading
+        .validate()
+        .map_err(|message| AppError(crate::domain::error::ErrorKind::Unavailable, message))?;
+
+    if service
+        .persona
+        .as_ref()
+        .is_some_and(|p| p.ai.mode() == "local")
+    {
+        return Ok(
+            json!({"status":"preview","interpretation":reading,"birth_chart":reading.summary_text}),
+        );
     }
-    Ok(
-        json!({"status": "interpreted", "interpretation": reading, "birth_chart": reading.summary_text}),
-    )
+    // Keep private placements out of general profile embeddings and public evidence.
+    service
+        .repository
+        .put("natal_chart", &uid, &uid, "", json!(reading))
+        .await?;
+
+    Ok(json!({
+        "status": "interpreted",
+        "embedding_indexed": false,
+        "interpretation": reading,
+        "birth_chart": reading.summary_text
+    }))
 }

@@ -107,16 +107,24 @@ fn app_with_storage(
         services = services.with_rate_limiter(limiter);
     }
 
-    match crate::infrastructure::persona::ProviderPersonaAI::from_env() {
-        Ok(ai) => {
-            let mut ai = ai;
+    use crate::application::services::persona::PersonaAI;
+    use crate::infrastructure::persona::{local, ProviderPersonaAI};
+    let adapter: Result<Arc<dyn PersonaAI>, _> = if local::local_mode() {
+        Ok(Arc::new(local::LocalPersonaAI))
+    } else {
+        ProviderPersonaAI::from_env().map(|mut ai| {
             if let Some(cache) = &query_cache {
                 ai = ai.with_query_cache(cache.clone());
             }
+            Arc::new(ai) as Arc<dyn PersonaAI>
+        })
+    };
+    match adapter {
+        Ok(ai) => {
             services = services.with_persona(Arc::new(
                 crate::application::services::persona::PersonaServices {
                     repository: Arc::new(store.clone()),
-                    ai: Arc::new(ai),
+                    ai,
                     index: Arc::new(crate::infrastructure::persona::PersonaStore::new(
                         store.clone(),
                     )),
@@ -162,18 +170,14 @@ fn warm_visual_model() {
         if crate::domain::visual_profile::onnx_model_available() {
             tracing::info!("FairFace ONNX loaded; photo classification runs in-process");
         } else {
-            tracing::warn!(
-                "FairFace ONNX missing; photo classification degrades to the deterministic heuristic"
-            );
+            tracing::warn!("FairFace ONNX missing; photo suggestions disabled");
         }
         if crate::domain::visual_profile::segment_model_available() {
             tracing::info!(
                 "Skin segmenter ONNX loaded; skin tone measured from ML skin pixels (clothes excluded)"
             );
         } else {
-            tracing::warn!(
-                "Skin segmenter ONNX missing; skin tone will not be pixel-measured"
-            );
+            tracing::warn!("Skin segmenter ONNX missing; skin tone will not be pixel-measured");
         }
     });
 }

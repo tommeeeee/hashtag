@@ -4,6 +4,7 @@ use std::env;
 
 mod ai_provider;
 mod store;
+pub mod local;
 
 pub use ai_provider::ProviderPersonaAI;
 pub use store::PersonaStore;

@@ -150,7 +150,7 @@ impl ProviderPersonaAI {
         })
     }
 
-    fn mock_extract(&self, self_prompt: &str, partner_prompt: &str) -> Result<Persona, AppError> {
+    pub(super) fn extract_rules(self_prompt: &str, partner_prompt: &str) -> Result<Persona, AppError> {
         // Explicit deterministic demo parser; never choose a persona fixture by name.
         let mut p = Persona::default();
         p.schema_version = 3;
@@ -179,8 +179,8 @@ impl ProviderPersonaAI {
             }
         }
         for (value, aliases) in [
-            ("female", vec!["ผู้หญิง", "female", "woman"]),
-            ("male", vec!["ผู้ชาย", "male", "man"]),
+            ("female", vec!["ผู้หญิง", "female", "woman","สาว"]),
+            ("male", vec!["ผู้ชาย", "male", "man","หนุ่ม"]),
         ] {
             if aliases
                 .iter()
@@ -216,6 +216,9 @@ impl ProviderPersonaAI {
             ("pet_affinity", vec!["แมว", "cats", "cat"]),
             ("pet_affinity", vec!["สุนัข", "หมา", "dogs", "dog"]),
             ("hobby", vec!["กาแฟ", "coffee"]),
+            ("hobby", vec!["คาเฟ่","cafe"]),
+            ("hobby", vec!["ออกกำลังกาย","exercise"]),
+            ("music", vec!["เพลงป๊อป","pop music"]),
             ("hobby", vec!["วิ่ง", "running"]),
             ("hobby", vec!["อ่านหนังสือ", "reading"]),
             ("hobby", vec!["ทำอาหาร", "cooking"]),
@@ -262,8 +265,8 @@ impl ProviderPersonaAI {
             }
         }
         for (value, aliases) in [
-            ("female", vec!["ผู้หญิง", "female", "woman"]),
-            ("male", vec!["ผู้ชาย", "male", "man"]),
+            ("female", vec!["ผู้หญิง", "female", "woman","สาว"]),
+            ("male", vec!["ผู้ชาย", "male", "man","หนุ่ม"]),
         ] {
             if let Some(evidence) = aliases.iter().find_map(|a| demo_literal(partner_prompt, a)) {
                 let clause = partner_prompt
@@ -620,7 +623,7 @@ fn capture_general_specs(p: &mut Persona, self_prompt: &str, partner_prompt: &st
 /// Hashes general word/character-shingle tokens into signed buckets so cosine
 /// similarity reflects shared vocabulary — unlike random hashes. Cross-language
 /// synonymy still requires the real multilingual model in production.
-fn demo_hash_embedding(text: &str, dim: usize) -> Vec<f32> {
+pub(super) fn feature_embedding(text: &str, dim: usize) -> Vec<f32> {
     let mut vec = vec![0.0f32; dim.max(1)];
     for token in crate::domain::persona::semantic_tokens(text) {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -784,7 +787,7 @@ impl ProviderPersonaAI {
         partner_only: bool,
     ) -> Result<Persona, AppError> {
         if self.is_mock {
-            return self.mock_extract(self_prompt, partner_prompt);
+            return Self::extract_rules(self_prompt, partner_prompt);
         }
         let extraction_model =
             setting("PERSONA_EXTRACTION_MODEL").unwrap_or_else(|| self.agent_model.clone());
@@ -1225,7 +1228,7 @@ impl PersonaAI for ProviderPersonaAI {
         if self.is_mock {
             let mut results = Vec::with_capacity(texts.len());
             for text in texts {
-                let vec = demo_hash_embedding(text, self.embedding_dim);
+                let vec = feature_embedding(text, self.embedding_dim);
                 validate_vector(&vec, self.embedding_dim)?;
                 results.push(vec);
             }

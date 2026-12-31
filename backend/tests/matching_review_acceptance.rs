@@ -331,3 +331,75 @@ async fn gender_requirement_as_discovered_dealbreaker_must_exclude_opposite_gend
         "gender dealbreaker passed a male candidate: {result}"
     );
 }
+
+#[tokio::test]
+async fn structured_search_combines_self_declared_facts_and_optional_private_charts() {
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, viewer_id) = create_session(&store).await;
+    let (candidate, id) = create_session(&store).await;
+    let (unknown, _) = create_session(&store).await;
+    onboard(
+        &app,
+        &viewer,
+        "ชื่อ Mali ผู้หญิง อายุ29",
+        "อยากได้หนุ่มตี๋จบจุฬามาให้สักคนหน่อย",
+    )
+    .await;
+    onboard(&app, &candidate, "ชื่อ Arun ผู้ชาย อายุ30", "").await;
+    onboard(&app, &unknown, "ชื่อ Other ผู้ชาย อายุ30", "").await;
+    let facts = json!({"monthly_thb":64231,"university":"Chulalongkorn University","look":"ตี๋","interests":["แมว","คาเฟ่"]});
+    let (status, body) =
+        request_json(&app, "POST", "/v2/persona/facts", &candidate, Some(facts)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let saved = search(&app, &viewer, None).await;
+    assert_eq!(ids(&saved), [id.as_str()], "{saved}");
+    assert!(saved["matches"][0]["match_percent"].is_null());
+    let prompt = "อยากได้หนุ่มตี๋ราศีดวงชะตาเข้ากันกับฉัน";
+    let (status, body) = request_json(
+        &app,
+        "POST",
+        "/v2/matches",
+        &viewer,
+        Some(json!({"prompt":prompt})),
+    )
+    .await;
+    assert!(
+        status.is_client_error() && body.to_string().contains("Birth Chart"),
+        "{body}"
+    );
+    let chart = json!({"sun_sign":"Leo","moon_sign":"เมษ","rising_sign":"ราศีสิงห์","venus_sign":"Gemini","mars_sign":"Libra","dominant_element":"Fire","compatible_signs":[],"compatible_elements":[],"summary_text":"PRIVATE_CHART_CANARY"});
+    store
+        .put("natal_chart", &viewer_id, &viewer_id, "", chart.clone())
+        .await
+        .unwrap();
+    assert!(ids(&search(&app, &viewer, Some(prompt)).await).is_empty());
+    store.put("natal_chart", &id, &id, "", chart).await.unwrap();
+    let result = search(&app, &viewer, Some(prompt)).await;
+    assert_eq!(ids(&result), [id.as_str()], "{result}");
+    assert!(
+        result["matches"][0]["match_explanation"]["birth_chart"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("100/100")
+    );
+    assert!(!result.to_string().contains("PRIVATE_CHART_CANARY"));
+    let combined = search(
+        &app,
+        &viewer,
+        Some("ขอคนโปรไฟล์ดี เงินเดือน 60,000 ขึ้นไป ชอบแมว ชอบคาเฟ่ ราศีสิงห์"),
+    )
+    .await;
+    assert_eq!(ids(&combined), [id.as_str()], "{combined}");
+    assert!(!combined.to_string().contains("64231"));
+    for query in [
+        "เงินเดือน 65000 ขึ้นไป",
+        "ราศีเมษ",
+        "หนุ่มตี๋จบจุฬา ชอบหมา",
+        "เงินเดือน 50000-60000",
+    ] {
+        assert!(
+            ids(&search(&app, &viewer, Some(query)).await).is_empty(),
+            "{query}"
+        );
+    }
+}

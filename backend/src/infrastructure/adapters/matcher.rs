@@ -17,15 +17,7 @@ pub struct ProviderMatcher {
 #[async_trait]
 impl Matcher for ProviderMatcher {
     async fn index_profile(&self, profile: &Profile) -> Result<(), AppError> {
-        let current_source = format!(
-            "{} {} {} {} {} {}",
-            profile.education.trim(),
-            profile.gender.trim(),
-            profile.occupation.trim(),
-            profile.hobbies.join(" "),
-            profile.preferences.trim(),
-            profile.country.trim()
-        );
+        let current_source = profile.searchable_content();
         let mut hasher = Sha256::new();
         hasher.update(current_source.as_bytes());
         let current_fingerprint = format!("{:x}", hasher.finalize());

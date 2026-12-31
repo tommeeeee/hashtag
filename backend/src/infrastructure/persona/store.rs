@@ -12,6 +12,54 @@ use serde_json::Value;
 use std::sync::Arc;
 use tokio::sync::OnceCell;
 
+/// Apply selective opt-in constraints before the neighbour limit. The domain
+/// rechecks all facts after retrieval, including changes during the search.
+fn fact_filter(
+    pg: bool,
+    options: &crate::application::services::persona::PersonaRetrieval,
+    values: &mut Vec<sea_orm::Value>,
+) -> String {
+    let mut sql = String::new();
+    if options.needs_chart {
+        let legacy = if pg {
+            "p.data::jsonb #>> '{birth_chart,sun_sign}'"
+        } else {
+            "json_extract(p.data,'$.birth_chart.sun_sign')"
+        };
+        sql.push_str(&format!(" AND (EXISTS (SELECT 1 FROM records c WHERE c.kind='natal_chart' AND c.id=p.owner AND c.data<>'null') OR ({legacy}) IS NOT NULL)"));
+    }
+    if options.look.is_some() || options.monthly_thb.is_some() {
+        sql.push_str(
+            " AND EXISTS (SELECT 1 FROM records f WHERE f.kind='match_facts' AND f.id=p.owner",
+        );
+        if let Some(look) = options.look {
+            let expr = if pg {
+                "f.data::jsonb ->> 'look'"
+            } else {
+                "json_extract(f.data,'$.look')"
+            };
+            values.push(look.to_owned().into());
+            sql.push_str(&format!(" AND ({expr})=${}", values.len()));
+        }
+        if let Some((min, max)) = options.monthly_thb {
+            let expr = if pg {
+                "(f.data::jsonb ->> 'monthly_thb')::bigint"
+            } else {
+                "json_extract(f.data,'$.monthly_thb')"
+            };
+            values.push(i64::from(min).into());
+            values.push(i64::from(max).into());
+            sql.push_str(&format!(
+                " AND ({expr}) BETWEEN ${} AND ${}",
+                values.len() - 1,
+                values.len()
+            ));
+        }
+        sql.push(')');
+    }
+    sql
+}
+
 #[derive(Clone)]
 pub struct PersonaStore {
     store: Store,
@@ -213,10 +261,11 @@ impl PersonaIndex for PersonaStore {
                 .collect();
             format!(" AND p.owner NOT IN ({})", marks.join(","))
         };
+        let facts = fact_filter(pg, options, &mut values);
         let gender_arg = if pg { "$2::text" } else { "$2" };
         let min_arg = if pg { "$3::int" } else { "$3" };
         let max_arg = if pg { "$4::int" } else { "$4" };
-        let sql = format!("SELECT p.owner,p.data FROM persona_profiles p WHERE p.owner<>$1 AND p.embedding_model=(SELECT embedding_model FROM persona_profiles WHERE owner=$1) AND ({gender_arg} IS NULL OR ({gender})={gender_arg}) AND ({min_arg} IS NULL OR ({age})>={min_arg}) AND ({max_arg} IS NULL OR ({age})<={max_arg}){seen} AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1))) ORDER BY p.owner LIMIT $5");
+        let sql = format!("SELECT p.owner,p.data FROM persona_profiles p WHERE p.owner<>$1 AND p.embedding_model=(SELECT embedding_model FROM persona_profiles WHERE owner=$1) AND ({gender_arg} IS NULL OR ({gender})={gender_arg}) AND ({min_arg} IS NULL OR ({age})>={min_arg}) AND ({max_arg} IS NULL OR ({age})<={max_arg}){seen}{facts} AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1))) ORDER BY p.owner LIMIT $5");
         let rows = self
             .store
             .db
@@ -289,11 +338,12 @@ impl PersonaIndex for PersonaStore {
             };
             // Structured gender filter on the stored persona; NULL disables it. Applied inside
             // `eligible` so the ANN LIMIT ranks only gender-eligible candidates.
+            let facts = fact_filter(true, options, &mut values);
             let gender_filter = " AND ($3::text IS NULL OR p.data::jsonb #>> '{persona,self_profile,gender}' = $3::text)";
             let age = "CASE WHEN (p.data::jsonb #>> '{persona,self_profile,age}') ~ '^[0-9]{1,3}$' THEN (p.data::jsonb #>> '{persona,self_profile,age}')::int ELSE NULL END";
             let age_filter = format!(" AND ($4::int IS NULL OR ({age}) >= $4::int) AND ($5::int IS NULL OR ({age}) <= $5::int)");
             let sql = format!(
-                r#"WITH viewer AS (SELECT self_embedding,COALESCE($2::vector,preference_embedding) AS preference_embedding,embedding_model FROM persona_profiles WHERE owner=$1), eligible AS NOT MATERIALIZED (SELECT p.* FROM persona_profiles p,viewer v WHERE p.owner<>$1 AND p.embedding_model=v.embedding_model{gender_filter}{age_filter}{seen_filter} AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1)))), forward AS (SELECT p.owner FROM eligible p ORDER BY p.self_embedding <=> (SELECT preference_embedding FROM viewer) LIMIT $6), reverse AS (SELECT p.owner FROM eligible p ORDER BY p.preference_embedding <=> (SELECT self_embedding FROM viewer) LIMIT $6) SELECT p.owner,p.data FROM persona_profiles p JOIN (SELECT owner FROM forward UNION SELECT owner FROM reverse) c ON c.owner=p.owner"#
+                r#"WITH viewer AS (SELECT self_embedding,COALESCE($2::vector,preference_embedding) AS preference_embedding,embedding_model FROM persona_profiles WHERE owner=$1), eligible AS NOT MATERIALIZED (SELECT p.* FROM persona_profiles p,viewer v WHERE p.owner<>$1 AND p.embedding_model=v.embedding_model{gender_filter}{age_filter}{seen_filter}{facts} AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1)))), forward AS (SELECT p.owner FROM eligible p ORDER BY p.self_embedding <=> (SELECT preference_embedding FROM viewer) LIMIT $6), reverse AS (SELECT p.owner FROM eligible p ORDER BY p.preference_embedding <=> (SELECT self_embedding FROM viewer) LIMIT $6) SELECT p.owner,p.data FROM persona_profiles p JOIN (SELECT owner FROM forward UNION SELECT owner FROM reverse) c ON c.owner=p.owner"#
             );
             self.store
                 .db
@@ -308,22 +358,9 @@ impl PersonaIndex for PersonaStore {
                     unavailable("Dual vector retrieval failed")
                 })?
         } else {
-            let sql="SELECT p.owner,p.data FROM persona_profiles p WHERE p.owner<>$1 AND p.embedding_model=(SELECT embedding_model FROM persona_profiles WHERE owner=$1) AND NOT EXISTS (SELECT 1 FROM records b WHERE b.kind='block' AND ((b.owner=$1 AND b.peer=p.owner) OR (b.owner=p.owner AND b.peer=$1))) ORDER BY p.owner LIMIT 501";
-            self.store
-                .db
-                .query_all(Statement::from_sql_and_values(
-                    DatabaseBackend::Sqlite,
-                    sql,
-                    vec![owner.to_owned().into()],
-                ))
-                .await
-                .map_err(|_| unavailable("Demo persona retrieval failed"))?
+            // SQLite has no ANN index. Use the same bounded, filtered scan as fallback.
+            return self.retrieve_for_llm(owner, exclude, options).await;
         };
-        if !pg && rows.len() > 500 {
-            return Err(unavailable(
-                "SQLite demo is limited to 500 candidate personas; use PostgreSQL",
-            ));
-        }
         rows.into_iter()
             .map(|row| {
                 let id: String = row

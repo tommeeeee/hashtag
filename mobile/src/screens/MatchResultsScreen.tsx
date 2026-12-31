@@ -100,13 +100,15 @@ export default function MatchResultsScreen({
         } else {
           setNotice(res.search_limited ? 'ยังค้นหาคนไม่ครบ ลองค้นหาใหม่อีกครั้งนะ' : 'ยังไม่พบคนเพิ่มที่ผ่านเงื่อนไข ลองปรับสเปคกับ Hashtag ดูนะ');
         }
-      } catch {
-        if (batches.length === 0) setError('โหลดรายชื่อไม่สำเร็จ ลองใหม่อีกครั้งนะ');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'โหลดรายชื่อไม่สำเร็จ ลองใหม่อีกครั้งนะ';
+        if (batches.length === 0) setError(message);
+        else setNotice(message);
       } finally {
         setLoading(false);
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [batches, onBatchesChange],
   );
 

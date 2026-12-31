@@ -1,9 +1,8 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   Image,
   Modal,
-  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -12,16 +11,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import ProfilePhotos from '../components/ProfilePhotos';
 import PersonaScreen from './PersonaScreen';
 import DashboardScreen from './DashboardScreen';
 import MatchHistoryScreen from './MatchHistoryScreen';
 import {api, interpretNatalChartImage, mediaUrl} from '../lib/api';
-import {listPhotos, Photo, VisualProfileSummary} from '../lib/media';
+import {listPhotos, Photo} from '../lib/media';
 import {
   errorText,
   isMissingPersona,
-  Persona,
   personaApi,
   SavedPersona,
 } from '../lib/persona';
@@ -39,7 +38,7 @@ type Props = {
 
 type ProfileTab = 'profile' | 'stats' | 'history';
 
-const PROFILE_TABS: Array<{key: ProfileTab; label: string}> = [
+const PROFILE_TABS: {key: ProfileTab; label: string}[] = [
   {key: 'profile', label: 'โปรไฟล์'},
   {key: 'stats', label: 'สถิติ'},
   {key: 'history', label: 'ประวัติแมตช์'},
@@ -72,7 +71,7 @@ export default function ProfileScreen({
   onSaved,
   onLogout,
 }: Props) {
-  const [loading, setLoading] = useState(true);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [tab, setTab] = useState<ProfileTab>('profile');
   const [error, setError] = useState('');
   const [isNewUser, setIsNewUser] = useState(false);
@@ -83,19 +82,26 @@ export default function ProfileScreen({
   const [reload, setReload] = useState(0);
 
   // Birth chart upload / interpretation state
-  const [birthDateInput, setBirthDateInput] = useState('');
+  const [salary, setSalary] = useState('');
+  const [school, setSchool] = useState('');
+  const [look, setLook] = useState('');
+  const [interests, setInterests] = useState<string[]>([]);
+  const [savingFacts, setSavingFacts] = useState(false);
+  const [factsMessage, setFactsMessage] = useState('');
+  const [signs, setSigns] = useState(['', '', '', '', '']);
+  const [suggesting, setSuggesting] = useState(false);
   const [chartInterpreting, setChartInterpreting] = useState(false);
   const [chartSuccessMsg, setChartSuccessMsg] = useState('');
   const [chartError, setChartError] = useState('');
 
   const refresh = useCallback(() => {
+    setLoadedFor(null);
+    setError('');
     setReload(r => r + 1);
   }, []);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError('');
 
     Promise.all([
       personaApi.get().catch(e => {
@@ -112,6 +118,10 @@ export default function ProfileScreen({
         } else {
           setIsNewUser(false);
           setSavedPersona(saved);
+          setSalary(saved.match_facts?.monthly_thb?.toString() ?? '');
+          setSchool(saved.match_facts?.university ?? '');
+          setLook(saved.match_facts?.look ?? '');
+          setInterests(saved.match_facts?.interests ?? []);
         }
         if (profile) setProfileData(profile);
         if (photoList?.assets) setPhotos(photoList.assets);
@@ -120,7 +130,7 @@ export default function ProfileScreen({
         if (active) setError(errorText(e));
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadedFor(userId);
       });
 
     return () => {
@@ -128,21 +138,82 @@ export default function ProfileScreen({
     };
   }, [userId, reload]);
 
-  // Handle Birth Chart mock upload or base64 interpretation
-  async function handleInterpretChart(mockSummary?: string) {
+  async function saveFacts() {
+    const amount = salary.trim().replace(/,/g, '');
+    if (amount && (!/^[0-9]+$/.test(amount) || Number(amount) < 1 || Number(amount) > 100000000)) {
+      setFactsMessage('กรุณากรอกเงินเดือนเป็นตัวเลขจำนวนเต็ม');
+      return;
+    }
+    setSavingFacts(true);
+    setFactsMessage('');
+    try {
+      await api('/v2/persona/facts', 'POST', {
+        monthly_thb: amount ? Number(amount) : null, university: school.trim(), look, interests,
+      });
+      setFactsMessage('บันทึกแล้ว');
+    } catch (e) {
+      setFactsMessage(errorText(e));
+    } finally {
+      setSavingFacts(false);
+    }
+  }
+
+  async function suggestLook() {
+    setSuggesting(true);
+    setFactsMessage('');
+    try {
+      const result = await api<{suggestion: string | null}>('/v2/persona/look-suggestion', 'POST');
+      if (result.suggestion) setLook(result.suggestion);
+      setFactsMessage(result.suggestion
+        ? `ระบบแนะนำลุค “${result.suggestion}” ตรวจสอบก่อนกดบันทึก`
+        : 'ยังประเมินลุคไม่ได้ เลือกลุคเองได้เลย');
+    } catch (error) {
+      setFactsMessage(errorText(error));
+    } finally {
+      setSuggesting(false);
+    }
+  }
+
+  async function saveChart(clear = false) {
     setChartInterpreting(true);
     setChartError('');
     setChartSuccessMsg('');
     try {
-      const birthDate = birthDateInput.trim() || profileData?.birth_date || undefined;
-      // 1x1 transparent PNG fallback base64 for chart image if none selected
-      const mockImageBase64 =
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-      const result = await interpretNatalChartImage(
-        mockImageBase64,
-        birthDate,
-        'natal_chart.png'
-      );
+      const result = await api<{birth_chart?: string}>('/v2/persona/chart', clear ? 'DELETE' : 'POST', clear ? undefined : {signs});
+      setSavedPersona(prev => prev && ({...prev, birth_chart_summary: result.birth_chart ?? ''}));
+      setSigns(['', '', '', '', '']);
+      setChartSuccessMsg(clear ? 'นำดวงออกจากการจับคู่แล้ว' : 'บันทึกตำแหน่งดาวแล้ว');
+    } catch (error) {
+      setChartError(errorText(error));
+    } finally {
+      setChartInterpreting(false);
+    }
+  }
+
+  async function handleInterpretChart() {
+    setChartInterpreting(true);
+    setChartError('');
+    setChartSuccessMsg('');
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], quality: 1, base64: true, exif: false,
+      });
+      if (picked.canceled) return;
+      const bytes = picked.assets[0]?.base64 ?? '';
+      const mime = bytes.startsWith('/9j/') ? 'image/jpeg'
+        : bytes.startsWith('iVBOR') ? 'image/png'
+        : bytes.startsWith('UklGR') ? 'image/webp' : null;
+      if (!mime || bytes.length > 6000000) {
+        throw new Error('เลือกรูป JPEG, PNG หรือ WebP ไม่เกิน 4.5 MB');
+      }
+      const result = await interpretNatalChartImage(`data:${mime};base64,${bytes}`);
+      if (result.status === 'preview') {
+        const chart = result.interpretation;
+        setSigns([chart.sun_sign, chart.moon_sign, chart.rising_sign, chart.venus_sign, chart.mars_sign]);
+        setChartSuccessMsg('ตรวจสอบผลอ่านทั้ง 5 ช่องก่อนบันทึก');
+        return;
+      }
+      setSavedPersona(prev => prev && ({...prev, birth_chart_summary: result.birth_chart}));
       setProfileData(prev => ({
         ...prev,
         birth_chart: result.birth_chart || result.interpretation?.summary_text,
@@ -155,7 +226,7 @@ export default function ProfileScreen({
     }
   }
 
-  if (loading) {
+  if (loadedFor !== userId) {
     return (
       <View style={s.center}>
         <ActivityIndicator size="large" color={colors.coral} />
@@ -207,7 +278,8 @@ export default function ProfileScreen({
   const partnerAttributesCount =
     persona?.partner_preferences?.discovered_attributes?.length || 0;
   const totalCriteria = selfAttributesCount + partnerAttributesCount;
-  const birthChart = profileData?.birth_chart;
+  const localMode = savedPersona?.mode === 'local';
+  const birthChart = savedPersona?.birth_chart_summary ?? (localMode ? undefined : profileData?.birth_chart);
 
   return (
     <ScrollView contentContainerStyle={s.container}>
@@ -318,26 +390,80 @@ export default function ProfileScreen({
         <MatchHistoryScreen userId={userId} onDiscover={onOpenDiscover} />
       ) : (
         <>
-      {/* Private Birth Chart Section (For User's Eyes Only) */}
-      <View style={s.birthChartCard} testID="private-birth-chart-section">
-        <View style={s.birthChartHeader}>
-          <View style={{flex: 1}}>
-            <Text style={s.birthChartEyebrow}>🔒 ข้อมูลส่วนตัวของคุณเท่านั้น (PRIVATE)</Text>
-            <Text style={s.birthChartTitle}>✦ ดวงความรัก & ดวงชะตา (Birth Chart)</Text>
-          </View>
-          <View style={s.privateBadge}>
-            <Text style={s.privateBadgeText}>ไม่เปิดเผยต่อผู้อื่น</Text>
-          </View>
-        </View>
+      <View style={s.birthChartCard} testID="match-facts">
+        <Text style={s.birthChartTitle}>ข้อมูลสำหรับจับคู่ · เลือกกรอกได้</Text>
         <Text style={s.birthChartNotice}>
-          ข้อมูลดวงชะตาจะถูกบันทึกเพื่อใช้เป็นเกณฑ์ตัดสิน (Tie-breaker)
-          ในการช่วยเสริมคะแนนความสมพงษ์อย่างแม่นยำ และจะไม่แสดงให้ผู้อื่นเห็นในหน้าโปรไฟล์สาธารณะ
+          คนอื่นค้นหาตามข้อมูลนี้ได้ ระบบไม่แสดงยอดเงินเดือนบนการ์ด แต่ผู้ค้นหาอาจประมาณรายได้จากผลลัพธ์ได้ ลบข้อมูลหรือแตะซ้ำเพื่อยกเลิก แล้วกดบันทึก
         </Text>
-
+        <Text style={s.uploadTitle}>มหาวิทยาลัยที่จบ</Text>
+        <TextInput style={s.dateInput} maxLength={150} placeholder="เช่น จุฬาลงกรณ์มหาวิทยาลัย"
+          accessibilityLabel="มหาวิทยาลัยที่จบ" value={school} onChangeText={setSchool} />
+        <Text style={s.uploadTitle}>เงินเดือน (บาท)</Text>
+        <TextInput style={s.dateInput} keyboardType="number-pad" placeholder="เว้นว่างได้"
+          accessibilityLabel="เงินเดือน" value={salary} onChangeText={setSalary} />
+        {[
+          {title: 'ลุคที่ฉันนิยามเอง', choices: ['ตี๋', 'หมวย', 'ฝรั่ง', 'ลุคจีน'], single: true},
+          {title: 'สิ่งที่ชอบ', choices: ['หมา', 'แมว', 'คาเฟ่'], single: false},
+        ].map(({title, choices, single}) => (
+          <View key={title}>
+            <Text style={s.uploadTitle}>{title}</Text>
+            {single && (
+              <Pressable style={s.reanalyzeBtn} accessibilityRole="button" onPress={suggestLook} disabled={suggesting}>
+                <Text style={s.reanalyzeText}>{suggesting ? 'กำลังดูรูป…' : 'ให้ ML แนะนำลุคจากรูปแรก'}</Text>
+              </Pressable>
+            )}
+            <View style={s.factRow}>
+              {choices.map(choice => {
+                const selected = single ? look === choice : interests.includes(choice);
+                return (
+                  <Pressable key={choice} accessibilityRole="checkbox" accessibilityState={{checked: selected}}
+                    style={[s.factChip, selected && {backgroundColor: colors.primary}]}
+                    onPress={() => single ? setLook(selected ? '' : choice)
+                      : setInterests(selected ? interests.filter(x => x !== choice) : [...interests, choice])}>
+                    <Text style={{color: selected ? colors.white : colors.ink}}>{choice}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ))}
+        <Pressable accessibilityRole="button" style={s.interpretBtn} disabled={savingFacts || suggesting} onPress={saveFacts}>
+          <Text style={s.interpretBtnText}>{savingFacts ? 'กำลังบันทึก…' : 'บันทึกข้อมูลจับคู่'}</Text>
+        </Pressable>
+        {!!factsMessage && <Text accessibilityLiveRegion="polite" style={s.readingText}>{factsMessage}</Text>}
+      </View>
+      <View style={s.birthChartCard} testID="private-birth-chart-section">
+        <Text style={s.birthChartTitle}>ดวงความรัก · เลือกเพิ่มได้</Text>
+        <Text style={s.birthChartNotice}>
+          {localMode
+            ? 'กรอกราศีจาก Birth Chart หรือเลือกรูปตารางภาษาอังกฤษที่มี Sun, Moon, Ascendant, Venus และ Mars ระบบอ่านในเซิร์ฟเวอร์ของแอป ตรวจผลก่อนบันทึก'
+            : 'เลือกรูป Birth Chart ที่เห็นตำแหน่งดาวชัดเจน รูปจะถูกส่งให้ AI อ่านและบันทึกผล'}
+          {' '}ผู้ค้นหาอาจทราบราศีจากผลค้นหา คำอ่านส่วนตัวจะแสดงเฉพาะคุณ ใช้เพื่อความบันเทิง
+        </Text>
+        {!!chartError && <Text style={ui.error}>{chartError}</Text>}
+        {!!chartSuccessMsg && <Text style={s.chartSuccess}>{chartSuccessMsg}</Text>}
+        {localMode && (
+          <View>
+            {['อาทิตย์', 'จันทร์', 'ลัคนา', 'ศุกร์', 'อังคาร'].map((name, i) => (
+              <View key={name}>
+                <Text style={s.uploadTitle}>{name}</Text>
+                <TextInput style={s.dateInput} placeholder="เช่น เมษ หรือ Aries" maxLength={36}
+                  accessibilityLabel={name} value={signs[i]} onChangeText={v => setSigns(prev => prev.map((old, j) => i === j ? v : old))} />
+              </View>
+            ))}
+            <Pressable style={[s.interpretBtn, !signs.every(v => v.trim()) && {opacity: 0.45}]}
+              accessibilityRole="button" onPress={() => saveChart()} disabled={chartInterpreting || !signs.every(v => v.trim())}>
+              <Text style={s.interpretBtnText}>ยืนยันและใช้ดวงจับคู่</Text>
+            </Pressable>
+          </View>
+        )}
         {birthChart ? (
           <View style={s.chartReadingBox}>
             <Text style={s.readingHeading}>✨ สรุปพื้นดวงความรักของคุณ</Text>
             <Text style={s.readingText}>{birthChart}</Text>
+            <Pressable accessibilityRole="button" disabled={chartInterpreting} onPress={() => saveChart(true)} style={s.reanalyzeBtn}>
+              <Text style={s.reanalyzeText}>นำดวงออกจากการจับคู่</Text>
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="อัปเดตดวงชะตาใหม่"
@@ -346,28 +472,12 @@ export default function ProfileScreen({
               onPress={() => handleInterpretChart()}
             >
               <Text style={s.reanalyzeText}>
-                {chartInterpreting ? 'กำลังวิเคราะห์…' : '↻ วิเคราะห์ดวงใหม่'}
+                {chartInterpreting ? 'กำลังวิเคราะห์…' : 'เลือกรูปใหม่'}
               </Text>
             </Pressable>
           </View>
         ) : (
           <View style={s.uploadChartBox}>
-            <Text style={s.uploadTitle}>เพิ่มพลังการแมตช์ด้วยดวงชะตา</Text>
-            <Text style={s.uploadSubtitle}>
-              ใส่วันเกิดหรืออัปโหลดชาร์ตดวงของคุณ เพื่อให้ AI นำตำแหน่งราศี ธาตุ
-              และดวงสมพงษ์มาช่วยคัดเลือกคู่แท้
-            </Text>
-            <TextInput
-              style={s.dateInput}
-              placeholder="วันเดือนปีเกิด เช่น 1998-05-20"
-              placeholderTextColor={colors.inkSecondary}
-              value={birthDateInput}
-              onChangeText={setBirthDateInput}
-            />
-            {!!chartError && <Text style={ui.error}>{chartError}</Text>}
-            {!!chartSuccessMsg && (
-              <Text style={s.chartSuccess}>{chartSuccessMsg}</Text>
-            )}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="วิเคราะห์ดวงความรัก"
@@ -378,7 +488,7 @@ export default function ProfileScreen({
               {chartInterpreting ? (
                 <ActivityIndicator color={colors.white} />
               ) : (
-                <Text style={s.interpretBtnText}>✦ วิเคราะห์ดวงความรักส่วนตัว</Text>
+                <Text style={s.interpretBtnText}>เลือกรูป Birth Chart เพื่อวิเคราะห์</Text>
               )}
             </Pressable>
           </View>
@@ -658,6 +768,8 @@ const s = StyleSheet.create({
     fontWeight: '700',
     color: colors.white,
   },
+  factRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14},
+  factChip: {paddingVertical: 10, paddingHorizontal: 14, borderRadius: 18, backgroundColor: colors.surfaceSubtle},
   birthChartCard: {
     backgroundColor: colors.surfaceWarm,
     borderRadius: 24,

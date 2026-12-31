@@ -133,6 +133,9 @@ pub struct PersonaRetrieval {
     pub min_age: Option<u32>,
     pub max_age: Option<u32>,
     pub per_direction_limit: usize,
+    pub look: Option<&'static str>,
+    pub monthly_thb: Option<(u32, u32)>,
+    pub needs_chart: bool,
 }
 
 #[async_trait]
