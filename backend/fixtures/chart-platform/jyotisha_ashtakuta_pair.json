@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0",
+  "rule_version": "jyotisha.ashtakuta.drik.v1",
+  "chart_a_id": "chart-a",
+  "chart_a_revision": 5,
+  "chart_b_id": "chart-b",
+  "chart_b_revision": 2,
+  "chart_a_context": {
+    "sidereal_reference": "sidereal",
+    "ayanamsha": "Lahiri",
+    "birth_time_precision": "minute",
+    "timezone": "Asia/Kolkata",
+    "location_confirmed": true,
+    "moon_longitude_uncertainty_degrees": 0.0
+  },
+  "chart_b_context": {
+    "sidereal_reference": "sidereal",
+    "ayanamsha": "Lahiri",
+    "birth_time_precision": "minute",
+    "timezone": "Asia/Kolkata",
+    "location_confirmed": true,
+    "moon_longitude_uncertainty_degrees": 0.0
+  },
+  "components": [
+    {
+      "kuta": "varna",
+      "points": 1,
+      "maximum": 1,
+      "status": "calculated",
+      "rule_id": "jyotisha.ashtakuta.varna.sign_rank.v1",
+      "reason": null
+    },
+    {
+      "kuta": "vashya",
+      "points": 2,
+      "maximum": 2,
+      "status": "calculated",
+      "rule_id": "jyotisha.ashtakuta.vashya.same_group.v1",
+      "reason": null
+    },
+    {
+      "kuta": "tara",
+      "points": null,
+      "maximum": 3,
+      "status": "abstained",
+      "rule_id": "tara.table.unverified.v1",
+      "reason": "The selected source set does not provide a complete, verified scoring table for tara."
+    },
+    {
+      "kuta": "yoni",
+      "points": null,
+      "maximum": 4,
+      "status": "abstained",
+      "rule_id": "yoni.table.unverified.v1",
+      "reason": "The selected source set does not provide a complete, verified scoring table for yoni."
+    },
+    {
+      "kuta": "graha_maitri",
+      "points": null,
+      "maximum": 5,
+      "status": "abstained",
+      "rule_id": "graha_maitri.table.unverified.v1",
+      "reason": "The selected source set does not provide a complete, verified scoring table for graha_maitri."
+    },
+    {
+      "kuta": "gana",
+      "points": null,
+      "maximum": 6,
+      "status": "abstained",
+      "rule_id": "gana.table.unverified.v1",
+      "reason": "The selected source set does not provide a complete, verified scoring table for gana."
+    },
+    {
+      "kuta": "bhakuta",
+      "points": null,
+      "maximum": 7,
+      "status": "abstained",
+      "rule_id": "bhakuta.table.unverified.v1",
+      "reason": "The selected source set does not provide a complete, verified scoring table for bhakuta."
+    },
+    {
+      "kuta": "nadi",
+      "points": null,
+      "maximum": 8,
+      "status": "abstained",
+      "rule_id": "nadi.table.unverified.v1",
+      "reason": "The selected source set does not provide a complete, verified scoring table for nadi."
+    }
+  ],
+  "total_points": null,
+  "maximum_points": 36,
+  "dosha_status": "unknown",
+  "dosha_findings": [],
+  "exceptions": []
+}
