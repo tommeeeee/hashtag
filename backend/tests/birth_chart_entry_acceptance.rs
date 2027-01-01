@@ -153,7 +153,7 @@ async fn buddhist_leap_day_is_canonicalized_and_location_time_change_recomputes_
     assert!(gap["error"].as_str().unwrap().contains("does not exist"));
 
     let ambiguous = json!({
-        "birth_date":"2004-11-07",
+        "birth_date":"2004-10-31",
         "birth_date_precision":"exact",
         "birth_calendar":"gregorian",
         "birth_time_local":"01:30",
