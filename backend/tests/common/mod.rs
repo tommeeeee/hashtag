@@ -2,14 +2,14 @@
 #![allow(dead_code)]
 
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
-    Router,
 };
 use chrono::Utc;
 use hastag_api::{composition::app, store::Store};
 use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -107,6 +107,16 @@ pub async fn create_session(store: &Store) -> (String, String) {
             &uid,
             "",
             json!({"user_id": uid, "expires_at": Utc::now().timestamp() + 3600}),
+        )
+        .await
+        .unwrap();
+    store
+        .put(
+            "profile_details",
+            &uid,
+            &uid,
+            "",
+            json!({"birth_date":"1995-01-01","birth_date_precision":"exact"}),
         )
         .await
         .unwrap();

@@ -16,6 +16,16 @@ impl Repository for Store {
     async fn get(&self, kind: &str, id: &str) -> Result<Option<Value>, AppError> {
         Store::get(self, kind, id).await.map_err(persistence)
     }
+    async fn delete_owner_records(&self, kind: &str, owner: &str) -> Result<u64, AppError> {
+        Store::delete_owner_records(self, kind, owner)
+            .await
+            .map_err(persistence)
+    }
+    async fn delete(&self, kind: &str, id: &str) -> Result<bool, AppError> {
+        Store::delete_record(self, kind, id)
+            .await
+            .map_err(persistence)
+    }
     async fn get_many(
         &self,
         kind: &str,

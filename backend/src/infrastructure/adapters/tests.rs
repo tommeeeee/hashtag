@@ -143,6 +143,28 @@ async fn test_redis_adapter_search_results_cache() {
         .get_search_results("search_matches:user-2:other")
         .await
         .is_none());
+
+    adapter
+        .set_search_results("search_matches:user-1:another", &results, 900)
+        .await
+        .unwrap();
+    adapter
+        .set_search_results("search_matches:user-10:keep", &results, 900)
+        .await
+        .unwrap();
+    adapter
+        .invalidate_search_results_for_user("user-1")
+        .await
+        .unwrap();
+    assert!(adapter.get_search_results(cache_key).await.is_none());
+    assert!(adapter
+        .get_search_results("search_matches:user-1:another")
+        .await
+        .is_none());
+    assert!(adapter
+        .get_search_results("search_matches:user-10:keep")
+        .await
+        .is_some());
 }
 
 #[tokio::test]

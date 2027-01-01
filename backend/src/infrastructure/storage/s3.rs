@@ -165,7 +165,10 @@ impl StoragePort for S3Storage {
             method: "PUT",
             headers: vec![
                 ("content-type".to_owned(), content_type.to_owned()),
-                ("x-amz-content-sha256".to_owned(), UNSIGNED_PAYLOAD.to_owned()),
+                (
+                    "x-amz-content-sha256".to_owned(),
+                    UNSIGNED_PAYLOAD.to_owned(),
+                ),
             ],
             expires_at: Utc::now() + chrono::Duration::seconds(i64::from(ttl)),
         })

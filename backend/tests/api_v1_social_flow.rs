@@ -69,8 +69,7 @@ async fn chart_clear_removes_legacy_profile_chart_and_survives_reload() {
         "{profile_after_save}"
     );
 
-    let (clear_status, cleared) =
-        request(&app, "DELETE", "/v2/persona/chart", &token, None).await;
+    let (clear_status, cleared) = request(&app, "DELETE", "/v2/persona/chart", &token, None).await;
     assert_eq!(clear_status, StatusCode::OK, "{cleared}");
     assert_eq!(cleared["cleared"], true);
 

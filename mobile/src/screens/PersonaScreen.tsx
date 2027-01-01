@@ -1,6 +1,7 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import ProfileIdentity from '../components/ProfileIdentity';
+import ProfileDetailsCard from '../components/ProfileDetailsCard';
 import {IdentityFields, identityPrefix, MAX_SELF_STORY_LENGTH, prepareSelfStory} from '../lib/personaStory';
 import {colors, fontFamilies, ui} from '../lib/theme';
 import {
@@ -24,7 +25,7 @@ export default function PersonaScreen({onSaved}: Props) {
   const [identity, setIdentity] = useState<IdentityFields>({name: '', age: '', location: '', occupation: ''});
   const [identityLocked, setIdentityLocked] = useState({name: false, lastName: false, age: false});
   const [partnerPrompt, setPartnerPrompt] = useState('');
-  const [adult, setAdult] = useState(false);
+  const [ageEligible, setAgeEligible] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [activeTab, setActiveTab] = useState<'self' | 'partner'>('self');
   const [acceptObservations, setAcceptObservations] = useState(false);
@@ -40,6 +41,9 @@ export default function PersonaScreen({onSaved}: Props) {
   const storyLimitError = selfStory.overLimit
     ? `Your story and personal details total ${selfStory.length.toLocaleString()} characters. Please shorten them to ${MAX_LENGTH.toLocaleString()} characters or fewer.`
     : '';
+  const handleAgeEligibilityChange = useCallback((eligible: boolean) => {
+    setAgeEligible(eligible);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -65,7 +69,6 @@ export default function PersonaScreen({onSaved}: Props) {
         setPartnerPrompt(result.partner_prompt || '');
         setSavedPersona(result.persona);
         setAcceptObservations(result.persona?.analysis?.observations_reviewed || false);
-        setAdult(true);
         setIsEditing(false);
       })
       .catch(e => {
@@ -96,8 +99,8 @@ export default function PersonaScreen({onSaved}: Props) {
       setError(storyLimitError);
       return;
     }
-    if (!adult) {
-      setError('Please confirm that you are 18 or older.');
+    if (!ageEligible) {
+      setError('Save an exact birth date to verify 18+ eligibility before continuing.');
       return;
     }
 
@@ -206,6 +209,8 @@ export default function PersonaScreen({onSaved}: Props) {
         </Text>
       )}
 
+      <ProfileDetailsCard onAgeEligibilityChange={handleAgeEligibilityChange} />
+
       {/* Editing Mode: Story Input & Agent Extraction */}
       {isEditing ? (
         <View style={[ui.card, s.storyEditorCard]}>
@@ -252,27 +257,9 @@ export default function PersonaScreen({onSaved}: Props) {
             <Text accessibilityRole="alert" style={ui.error}>{storyLimitError}</Text>
           )}
 
-          {/* Age 18+ Confirmation */}
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityLabel="I am 18 or older"
-            accessibilityState={{checked: adult}}
-            aria-checked={adult}
-            disabled={busy}
-            onPress={() => setAdult(value => !value)}
-            style={s.consent}
-          >
-            <View style={[s.checkbox, adult && s.checked]}>
-              <Text style={s.tick}>{adult ? '✓' : ''}</Text>
-            </View>
-            <Text style={s.consentText}>
-              I am 18 or older and want to use this story to find someone who understands me.
-            </Text>
-          </Pressable>
-
           <Text style={s.note}>
-            Your story becomes lifestyle, taste, and value nodes used for RAG matching —
-            no rigid fields required.
+            18+ eligibility is checked from your exact birth date above, not from an age checkbox.
+            Your story becomes lifestyle, taste, and value nodes used for RAG matching.
           </Text>
 
           {/* Bottom Action Row with Counter & Circular Submit */}
@@ -284,8 +271,8 @@ export default function PersonaScreen({onSaved}: Props) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Analyze with AI"
-              disabled={busy || !selfPrompt.trim() || selfStory.overLimit}
-              style={[s.submitCircle, (busy || !selfPrompt.trim() || selfStory.overLimit) && s.disabled]}
+              disabled={busy || !selfPrompt.trim() || selfStory.overLimit || !ageEligible}
+              style={[s.submitCircle, (busy || !selfPrompt.trim() || selfStory.overLimit || !ageEligible) && s.disabled]}
               onPress={() => void handleExtract()}
             >
               {busy ? (

@@ -16,7 +16,7 @@ import ProfilePhotos from '../components/ProfilePhotos';
 import PersonaScreen from './PersonaScreen';
 import DashboardScreen from './DashboardScreen';
 import MatchHistoryScreen from './MatchHistoryScreen';
-import {api, interpretNatalChartImage, mediaUrl} from '../lib/api';
+import {api, clearGeneratedCharts, interpretNatalChartImage, mediaUrl} from '../lib/api';
 import {listPhotos, Photo} from '../lib/media';
 import {
   errorText,
@@ -179,6 +179,7 @@ export default function ProfileScreen({
     setChartError('');
     setChartSuccessMsg('');
     try {
+      if (clear) await clearGeneratedCharts();
       const result = await api<{birth_chart?: string}>('/v2/persona/chart', clear ? 'DELETE' : 'POST', clear ? undefined : {signs});
       setSavedPersona(prev => prev && ({...prev, birth_chart_summary: result.birth_chart ?? ''}));
       if (clear) {
