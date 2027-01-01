@@ -160,10 +160,10 @@ impl ThaiAstrologyImport {
                 ));
             }
             if matches!(fact.status, FactStatus::Unknown | FactStatus::NotApplicable)
-                != fact.value.is_null()
+                && !fact.value.is_null()
             {
                 return Err(format!(
-                    "Thai fact {} must use null only for unknown or not-applicable values",
+                    "Thai fact {} must use null for unknown or not-applicable values",
                     fact.id
                 ));
             }
@@ -441,5 +441,31 @@ mod tests {
         let mut import = synthetic_import();
         import.facts[0].status = FactStatus::Computed;
         assert!(import.validate().is_err());
+    }
+
+    #[test]
+    fn ambiguous_and_conflicting_facts_may_have_null_values() {
+        let mut import = synthetic_import();
+        import.facts = [
+            (FactStatus::Ambiguous, "ambiguous-null-fact"),
+            (FactStatus::Conflicting, "conflicting-null-fact"),
+        ]
+        .into_iter()
+        .map(|(status, id)| ThaiAstrologyFact {
+            id: id.into(),
+            category: ThaiFactCategory::Planet,
+            label: id.into(),
+            value: Value::Null,
+            status,
+            source_ref: "synthetic-source".into(),
+        })
+        .collect();
+
+        let chart = import.to_chart_revision().unwrap();
+
+        assert_eq!(chart.facts[0].status, FactStatus::Ambiguous);
+        assert_eq!(chart.facts[0].value, FactValue::Text { value: None });
+        assert_eq!(chart.facts[1].status, FactStatus::Conflicting);
+        assert_eq!(chart.facts[1].value, FactValue::Text { value: None });
     }
 }
