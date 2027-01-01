@@ -1,5 +1,3 @@
-name: hashtag-baseline
-
 services:
   rust-baseline:
     image: rust:1-bookworm
@@ -12,10 +10,10 @@ services:
     command:
       - bash
       - -lc
-      - apt-get update && apt-get install -y --no-install-recommends cmake curl pkg-config libssl-dev zlib1g-dev && rm -rf /var/lib/apt/lists/* && cargo test --manifest-path backend/Cargo.toml --locked
+      - apt-get update && apt-get install -y --no-install-recommends cmake curl pkg-config libssl-dev zlib1g-dev && rm -rf /var/lib/apt/lists/* && cargo test --manifest-path backend/Cargo.toml --locked --no-default-features --features vendored-kafka
 
   js-baseline:
-    image: node:20-bookworm-slim
+    image: node:24-bookworm-slim
     working_dir: /workspace
     volumes:
       - ..:/workspace
@@ -38,7 +36,9 @@ services:
       EMBEDDING_API_KEY: ""
       AGENT_API_KEY: ""
     ports:
-      - "127.0.0.1:${BASELINE_API_PORT:-18080}:8080"
+      - target: 8080
+        host_ip: 127.0.0.1
+        protocol: tcp
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
       interval: 5s

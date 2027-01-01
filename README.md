@@ -65,13 +65,18 @@ npm run test:docker-baseline
 bash scripts/docker-baseline.sh
 ```
 
-The runner maps the repository into containers and uses named volumes for Cargo and npm caches. It executes:
+The runner maps the repository into containers and uses project-scoped named volumes for Cargo and npm caches.
+Each run gets a unique Compose project and removes only its containers, network and cache volumes at exit.
+It executes:
 
 ```sh
-docker compose -f infra/compose.baseline.yaml run --rm rust-baseline
-docker compose -f infra/compose.baseline.yaml run --rm js-baseline
-BASELINE_API_PORT=18080 docker compose -f infra/compose.baseline.yaml up -d --build --wait api-sqlite
-curl --fail --silent --show-error http://127.0.0.1:18080/health
+PROJECT=hashtag-baseline-demo
+docker compose -p "$PROJECT" -f infra/compose.baseline.yaml run --rm rust-baseline
+docker compose -p "$PROJECT" -f infra/compose.baseline.yaml run --rm js-baseline
+docker compose -p "$PROJECT" -f infra/compose.baseline.yaml up -d --build --wait api-sqlite
+API_ADDRESS="$(docker compose -p "$PROJECT" -f infra/compose.baseline.yaml port api-sqlite 8080)"
+curl --fail --silent --show-error "http://${API_ADDRESS}/health"
+docker compose -p "$PROJECT" -f infra/compose.baseline.yaml down --volumes --remove-orphans
 ```
 
 The Rust and JavaScript/Expo services are SQLite/local checks unless a PostgreSQL or pgvector service is
