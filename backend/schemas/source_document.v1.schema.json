@@ -13,6 +13,12 @@
     "input_hash": { "type": ["string", "null"], "description": "Owner-scoped input hash." },
     "retention_policy": { "type": ["string", "null"] },
     "expires_at": { "type": ["string", "null"], "format": "date-time" },
-    "metadata": { "type": "object" }
+    "metadata": { "type": "object" },
+    "deleted_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "readOnly": true,
+      "description": "Set by soft-delete; original document reference and metadata/hash/media type are redacted immediately, then the bounded reaper removes the tombstone."
+    }
   }
 }

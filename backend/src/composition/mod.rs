@@ -68,6 +68,7 @@ fn app_with_storage(
 
     let relay_handle = if run_workers {
         spawn_expired_records_reaper(store.clone());
+        spawn_expired_chart_data_reaper(store.clone());
         spawn_outbox_relay(
             store.clone(),
             event_bus.clone(),

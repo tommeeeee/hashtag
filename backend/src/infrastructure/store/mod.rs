@@ -11,11 +11,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod chart_platform;
 mod chunks;
 pub mod entities;
 mod messages;
 mod records;
 
+pub use chart_platform::{ChartCleanupCounts, MAX_CHART_CLEANUP_BATCH};
 use chunks::without_sql_comments;
 pub use entities::{notification, outbox_event, record, user};
 

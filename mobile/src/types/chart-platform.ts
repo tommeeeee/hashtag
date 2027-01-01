@@ -61,6 +61,7 @@ export interface ChartSourceDocument {
   input_hash?: string;
   retention_policy?: string;
   expires_at?: string;
+  deleted_at?: string;
   metadata?: Record<string, JsonValue>;
 }
 

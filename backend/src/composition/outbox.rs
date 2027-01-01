@@ -528,3 +528,37 @@ pub fn spawn_expired_records_reaper(store: Store) {
         }
     });
 }
+
+/// Reaps expired chart records once per minute, with bounded per-table batches.
+pub fn spawn_expired_chart_data_reaper(store: Store) {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            match store
+                .cleanup_expired_chart_data(
+                    chrono::Utc::now(),
+                    crate::infrastructure::store::MAX_CHART_CLEANUP_BATCH,
+                )
+                .await
+            {
+                Ok(counts)
+                    if counts.source_documents
+                        + counts.pair_evaluations
+                        + counts.interpretations
+                        > 0 =>
+                {
+                    tracing::info!(
+                        source_documents = counts.source_documents,
+                        pair_evaluations = counts.pair_evaluations,
+                        interpretations = counts.interpretations,
+                        "Pruned expired chart data"
+                    );
+                }
+                Ok(_) => {}
+                Err(error) => tracing::warn!(%error, "Expired chart data cleanup failed"),
+            }
+        }
+    });
+}

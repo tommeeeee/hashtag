@@ -20,6 +20,18 @@ and consent histories, and expiring on-demand interpretations and pair evaluatio
 IDs may belong to one owner. Fact tables do not contain embedding/vector
 columns, and chart facts are not added to persona embedding inputs.
 
+On `APP_ROLE=all` or `APP_ROLE=worker`, a background reaper runs once per minute
+and deletes at most 100 expired source documents, pair evaluations, and
+interpretations per table per tick. Source-document soft-delete immediately
+clears metadata, input hash, and media type; deletes its dependent revisions,
+facts, evidence, reviews, consent events, and evaluations; and leaves only an
+opaque tombstone (replacing its original document reference and normalizing its
+kind) until the next sweep. Expiring or deleting a source also
+cascades to chart revisions that reference it. The chart cleanup method is
+available for explicit maintenance runs; `APP_ROLE=api` does not start reapers.
+Any external source blob must be deleted by its storage owner because this
+platform stores only document references and metadata.
+
 The forward migration is idempotent and can be reverted by dropping only the
 new chart-platform tables in reverse dependency order after taking the normal
 database backup. Do not drop these tables as an automatic rollback: chart
