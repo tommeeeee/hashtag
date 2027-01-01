@@ -1,0 +1,162 @@
+{
+  "mbti": {
+    "accepted_values": [
+      "INTJ",
+      "INTP",
+      "ENTJ",
+      "ENTP",
+      "INFJ",
+      "INFP",
+      "ENFJ",
+      "ENFP",
+      "ISTJ",
+      "ISFJ",
+      "ESTJ",
+      "ESFJ",
+      "ISTP",
+      "ISFP",
+      "ESTP",
+      "ESFP"
+    ],
+    "unknown": "invalid value not in the 16-type enum",
+    "skip": null
+  },
+  "onboarding_api": {
+    "profile_details": {
+      "read": "GET /v1/profile/details",
+      "write": "PUT /v1/profile/details",
+      "birth_places": "GET /v1/profile/birth-places?q={query}",
+      "birth_date_canonicalization": true,
+      "calendar_is_explicit": true,
+      "birth_time_precision_is_separate": true,
+      "place_must_be_database_confirmed": true,
+      "place_includes_coordinates_and_iana_timezone": true,
+      "consents_are_separate": [
+        "display",
+        "matching",
+        "astrology"
+      ]
+    }
+  },
+  "birth_entry": {
+    "calendar_cases": [
+      {
+        "label": "Gregorian leap day",
+        "calendar": "gregorian",
+        "input": "2000-02-29",
+        "valid": true,
+        "canonical_gregorian": "2000-02-29"
+      },
+      {
+        "label": "Buddhist Era leap day",
+        "calendar": "thai_buddhist",
+        "input": "2543-02-29",
+        "valid": true,
+        "canonical_gregorian": "2000-02-29"
+      },
+      {
+        "label": "Invalid Gregorian century leap day",
+        "calendar": "gregorian",
+        "input": "1900-02-29",
+        "valid": false
+      }
+    ],
+    "dst_cases": [
+      {
+        "date": "1990-01-15",
+        "local_time": "12:00",
+        "place": "New York, NY, United States",
+        "iana_timezone": "America/New_York",
+        "expected_utc_offset": "-05:00"
+      },
+      {
+        "date": "1990-07-15",
+        "local_time": "12:00",
+        "place": "New York, NY, United States",
+        "iana_timezone": "America/New_York",
+        "expected_utc_offset": "-04:00"
+      }
+    ],
+    "unknown_time": {
+      "local_time": null,
+      "time_precision": "unknown",
+      "hour_dependent_facts": "unknown_or_omitted"
+    },
+    "location_change": {
+      "date": "1990-07-15",
+      "local_time": "12:00",
+      "from": {
+        "place": "New York, NY, United States",
+        "iana_timezone": "America/New_York",
+        "expected_utc_offset": "-04:00"
+      },
+      "to": {
+        "place": "London, United Kingdom",
+        "iana_timezone": "Europe/London",
+        "expected_utc_offset": "+01:00"
+      },
+      "expect_location_context_and_derived_facts_to_be_recomputed": true
+    }
+  },
+  "chart_entry": {
+    "endpoint": "/v1/profile/charts",
+    "methods": [
+      "GET",
+      "POST",
+      "DELETE"
+    ],
+    "request_fields": [
+      "birth_date",
+      "birth_time",
+      "timezone",
+      "utc_offset_minutes",
+      "use_for_matching"
+    ],
+    "revision_review_status": "pending",
+    "owner_scoped": true,
+    "required_systems": [
+      {
+        "display_name": "Natal",
+        "namespace": "western.natal"
+      },
+      {
+        "display_name": "BaZi",
+        "namespace_prefix": "bazi."
+      }
+    ],
+    "must_store_structured_facts": true,
+    "source_kind": "birth_record",
+    "review_status": "pending",
+    "interpretation_language": "th",
+    "must_not_require_external_web_upload": true
+  },
+  "consent_and_cache": {
+    "delete_or_revoke": [
+      "source",
+      "chart_revision",
+      "derived_facts",
+      "interpretation_cache",
+      "matching_projection"
+    ],
+    "repeat_same_revision_interpretation": {
+      "expected_provider_calls": 1,
+      "cache_identity_includes": [
+        "owner",
+        "chart_revision",
+        "prompt_or_schema_version"
+      ]
+    },
+    "interpretation_contract_status": "No generated-chart interpretation endpoint or screen exists in the current contracts; the separate legacy image flow is not the requested no-upload Thai interpretation experience."
+  },
+  "non_chart_search": {
+    "must_work_without_chart_consent": true,
+    "must_not_invent_chart_evidence_or_scores": true
+  },
+  "synthetic_only_query": {
+    "text": "หนุ่มตี๋จบจุฬา INTJ ดวงเข้ากันทั้งปาจื้อกับ Natal",
+    "synthetic": true,
+    "partner_evidence": [],
+    "pair_evaluation": null,
+    "match_score": null
+  }
+}
