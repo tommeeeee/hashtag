@@ -335,7 +335,7 @@ async fn gender_requirement_as_discovered_dealbreaker_must_exclude_opposite_gend
 #[tokio::test]
 async fn structured_search_combines_self_declared_facts_and_optional_private_charts() {
     let (app, store) = setup_app_and_store().await;
-    let (viewer, viewer_id) = create_session(&store).await;
+    let (viewer, _) = create_session(&store).await;
     let (candidate, id) = create_session(&store).await;
     let (unknown, _) = create_session(&store).await;
     onboard(

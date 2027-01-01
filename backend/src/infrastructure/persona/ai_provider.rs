@@ -1302,10 +1302,6 @@ impl PersonaAI for ProviderPersonaAI {
                     .as_array()
                     .and_then(|rows| rows.first())
                     .unwrap_or(&body);
-                let message = body["error"]["message"]
-                    .as_str()
-                    .unwrap_or("Embedding provider rejected request")
-                    .replace(&self.key, "[REDACTED]");
                 if status == 429 {
                     let delay = body["error"]["details"]
                         .as_array()
