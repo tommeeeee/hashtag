@@ -1,0 +1,435 @@
+{
+  "metadata": {
+    "syntheticOnly": true,
+    "realMemberDataIncluded": false,
+    "realPreferenceOutcomesIncluded": false,
+    "seed": "hashtag-matching-eval-v1",
+    "generatorVersion": "1",
+    "profileCount": 10000,
+    "promptFamilyCount": 20,
+    "queryCount": 200,
+    "splitPolicy": {
+      "personCounts": {
+        "fit": 8000,
+        "validation": 1000,
+        "holdout": 1000
+      },
+      "promptFamilyCounts": {
+        "fit": 16,
+        "validation": 2,
+        "holdout": 2
+      },
+      "querySamplesPerFamily": 10
+    },
+    "oracle": "independent exhaustive eligibility rules in evaluation/matching/oracle.mjs; not imported from production",
+    "baselineScope": "offline synthetic proxies; no production ranking, paid API, member data, or human outcome claims",
+    "generatedArtifacts": {
+      "syntheticPeopleSha256": "d8c4bf38d2c9a8b0c8f59907945cd3229e11780d572b4b89d57ef4ecdd622fd5",
+      "promptFamiliesSha256": "d9c7209c89543abd2727ae87878228bde8ba846575b589e5738ed1cfce1c934e",
+      "syntheticQueriesSha256": "4185dbdbc35e9d22abad4bfda6c31e462759f34be0e0af333e2d1979422db029",
+      "syntheticPairExamplesSha256": "28954fa89161d1e2b2ba54dcd45fff5161acec316fc3007639d67e122dae1547"
+    }
+  },
+  "splits": [
+    {
+      "split": "fit",
+      "people": 8000,
+      "promptFamilies": 16,
+      "prompts": 160,
+      "exhaustiveCandidateChecks": 1279840,
+      "eligiblePairs": 87015,
+      "syntheticAccept": 50687,
+      "syntheticReject": 36328
+    },
+    {
+      "split": "validation",
+      "people": 1000,
+      "promptFamilies": 2,
+      "prompts": 20,
+      "exhaustiveCandidateChecks": 19980,
+      "eligiblePairs": 1145,
+      "syntheticAccept": 630,
+      "syntheticReject": 515
+    },
+    {
+      "split": "holdout",
+      "people": 1000,
+      "promptFamilies": 2,
+      "prompts": 20,
+      "exhaustiveCandidateChecks": 19980,
+      "eligiblePairs": 442,
+      "syntheticAccept": 233,
+      "syntheticReject": 209
+    }
+  ],
+  "profileMissingness": [
+    {
+      "field": "age",
+      "missing": 0,
+      "percent": 0,
+      "total": 10000
+    },
+    {
+      "field": "region",
+      "missing": 441,
+      "percent": 4.41,
+      "total": 10000
+    },
+    {
+      "field": "languages",
+      "missing": 313,
+      "percent": 3.13,
+      "total": 10000
+    },
+    {
+      "field": "smoking",
+      "missing": 967,
+      "percent": 9.67,
+      "total": 10000
+    },
+    {
+      "field": "interests",
+      "missing": 797,
+      "percent": 7.97,
+      "total": 10000
+    },
+    {
+      "field": "relationshipIntent",
+      "missing": 563,
+      "percent": 5.63,
+      "total": 10000
+    },
+    {
+      "field": "partnerPreferences.ageRange",
+      "missing": 3760,
+      "percent": 37.6,
+      "total": 10000
+    },
+    {
+      "field": "partnerPreferences.languages",
+      "missing": 2764,
+      "percent": 27.64,
+      "total": 10000
+    },
+    {
+      "field": "partnerPreferences.region",
+      "missing": 7230,
+      "percent": 72.3,
+      "total": 10000
+    },
+    {
+      "field": "partnerPreferences.mustInterest",
+      "missing": 8200,
+      "percent": 82,
+      "total": 10000
+    },
+    {
+      "field": "partnerPreferences.mustBeNonSmoker",
+      "missing": 7614,
+      "percent": 76.14,
+      "total": 10000
+    }
+  ],
+  "distributions": {
+    "languages": [
+      {
+        "languageGroup": "en",
+        "count": 1983,
+        "percent": 19.83
+      },
+      {
+        "languageGroup": "missing",
+        "count": 313,
+        "percent": 3.13
+      },
+      {
+        "languageGroup": "other",
+        "count": 34,
+        "percent": 0.34
+      },
+      {
+        "languageGroup": "th",
+        "count": 6348,
+        "percent": 63.48
+      },
+      {
+        "languageGroup": "th-en",
+        "count": 1322,
+        "percent": 13.22
+      }
+    ],
+    "regions": [
+      {
+        "region": "bangkok",
+        "count": 3409,
+        "percent": 34.09
+      },
+      {
+        "region": "central",
+        "count": 1303,
+        "percent": 13.03
+      },
+      {
+        "region": "east",
+        "count": 764,
+        "percent": 7.64
+      },
+      {
+        "region": "international",
+        "count": 185,
+        "percent": 1.85
+      },
+      {
+        "region": "missing",
+        "count": 441,
+        "percent": 4.41
+      },
+      {
+        "region": "north",
+        "count": 1181,
+        "percent": 11.81
+      },
+      {
+        "region": "northeast",
+        "count": 1295,
+        "percent": 12.95
+      },
+      {
+        "region": "south",
+        "count": 966,
+        "percent": 9.66
+      },
+      {
+        "region": "west",
+        "count": 456,
+        "percent": 4.56
+      }
+    ],
+    "rareIntersections": {
+      "definition": "Observed language group × region × smoking cells with fewer than 1% of all synthetic profiles; missing values are excluded.",
+      "cells": [
+        {
+          "intersection": "other × south × smoker",
+          "count": 1,
+          "percent": 0.01
+        },
+        {
+          "intersection": "other × west × non_smoker",
+          "count": 1,
+          "percent": 0.01
+        },
+        {
+          "intersection": "other × bangkok × smoker",
+          "count": 2,
+          "percent": 0.02
+        },
+        {
+          "intersection": "other × east × non_smoker",
+          "count": 2,
+          "percent": 0.02
+        },
+        {
+          "intersection": "other × north × non_smoker",
+          "count": 2,
+          "percent": 0.02
+        },
+        {
+          "intersection": "other × south × non_smoker",
+          "count": 2,
+          "percent": 0.02
+        },
+        {
+          "intersection": "th-en × international × smoker",
+          "count": 2,
+          "percent": 0.02
+        },
+        {
+          "intersection": "other × bangkok × non_smoker",
+          "count": 3,
+          "percent": 0.03
+        },
+        {
+          "intersection": "other × north × smoker",
+          "count": 3,
+          "percent": 0.03
+        },
+        {
+          "intersection": "other × central × non_smoker",
+          "count": 4,
+          "percent": 0.04
+        },
+        {
+          "intersection": "en × international × smoker",
+          "count": 6,
+          "percent": 0.06
+        },
+        {
+          "intersection": "other × northeast × non_smoker",
+          "count": 6,
+          "percent": 0.06
+        },
+        {
+          "intersection": "en × west × smoker",
+          "count": 14,
+          "percent": 0.14
+        },
+        {
+          "intersection": "th-en × east × smoker",
+          "count": 18,
+          "percent": 0.18
+        },
+        {
+          "intersection": "th × international × smoker",
+          "count": 19,
+          "percent": 0.19
+        },
+        {
+          "intersection": "th-en × south × smoker",
+          "count": 20,
+          "percent": 0.2
+        },
+        {
+          "intersection": "th-en × west × smoker",
+          "count": 21,
+          "percent": 0.21
+        },
+        {
+          "intersection": "th-en × international × non_smoker",
+          "count": 23,
+          "percent": 0.23
+        },
+        {
+          "intersection": "th-en × north × smoker",
+          "count": 29,
+          "percent": 0.29
+        },
+        {
+          "intersection": "en × international × non_smoker",
+          "count": 31,
+          "percent": 0.31
+        }
+      ]
+    }
+  },
+  "promptLanguages": [
+    {
+      "locale": "en",
+      "count": 71,
+      "percent": 35.5
+    },
+    {
+      "locale": "mixed",
+      "count": 45,
+      "percent": 22.5
+    },
+    {
+      "locale": "th",
+      "count": 84,
+      "percent": 42
+    }
+  ],
+  "exhaustiveOracle": {
+    "candidateChecks": 1319800,
+    "eligiblePairs": 88602,
+    "excludedByReason": [
+      {
+        "reason": "query_age_range",
+        "count": 178617,
+        "percent": 14.5076
+      },
+      {
+        "reason": "query_intent",
+        "count": 5666,
+        "percent": 0.4602
+      },
+      {
+        "reason": "query_interest",
+        "count": 123127,
+        "percent": 10.0006
+      },
+      {
+        "reason": "query_language",
+        "count": 242569,
+        "percent": 19.7019
+      },
+      {
+        "reason": "query_region",
+        "count": 439522,
+        "percent": 35.6987
+      },
+      {
+        "reason": "query_smoking",
+        "count": 22977,
+        "percent": 1.8662
+      },
+      {
+        "reason": "reciprocal_age_preference",
+        "count": 110157,
+        "percent": 8.9471
+      },
+      {
+        "reason": "reciprocal_interest_preference",
+        "count": 15014,
+        "percent": 1.2195
+      },
+      {
+        "reason": "reciprocal_language_preference",
+        "count": 52308,
+        "percent": 4.2485
+      },
+      {
+        "reason": "reciprocal_region_preference",
+        "count": 35001,
+        "percent": 2.8428
+      },
+      {
+        "reason": "reciprocal_smoking_preference",
+        "count": 6240,
+        "percent": 0.5068
+      }
+    ],
+    "syntheticPairLabels": {
+      "source": "deterministic simulated preference function; labels are synthetic only",
+      "realOutcomes": false,
+      "accepted": 51550,
+      "rejected": 37052,
+      "examplesWritten": 781,
+      "samplePolicy": "up to two accepted and two rejected eligible pairs per prompt; deterministic ID-ordered samples"
+    }
+  },
+  "baselines": {
+    "v1": {
+      "name": "v1 one-way local relevance proxy",
+      "formula": "0.40 age + 0.25 region + 0.20 language overlap + 0.15 interest overlap + 0.08 same-region bonus + 0.05 shared-interest bonus, clamped to [0,1]",
+      "metrics": {
+        "evaluatedPrompts": 200,
+        "precisionPromptDenominator": 200,
+        "promptsWithSyntheticAcceptLabels": 193,
+        "recallPromptDenominator": 193,
+        "ndcgPromptDenominator": 193,
+        "syntheticRecallAt20": 0.273955,
+        "syntheticPrecisionAt20": 0.69775,
+        "syntheticNdcgAt10": 0.771613
+      }
+    },
+    "v2": {
+      "name": "v2 reciprocal hybrid local proxy",
+      "formula": "50% forward aspect score + 50% candidate-to-user preference score + the v2 aspect boost, clamped to [0,1]",
+      "metrics": {
+        "evaluatedPrompts": 200,
+        "precisionPromptDenominator": 200,
+        "promptsWithSyntheticAcceptLabels": 193,
+        "recallPromptDenominator": 193,
+        "ndcgPromptDenominator": 193,
+        "syntheticRecallAt20": 0.268409,
+        "syntheticPrecisionAt20": 0.662,
+        "syntheticNdcgAt10": 0.728882
+      }
+    },
+    "comparisonLimitations": [
+      "These are independent offline ranking proxies, not executions of the production v1 or v2 code paths.",
+      "No embedding provider, network service, paid call, or Docker service is used.",
+      "All ranking relevance metrics are against synthetic labels and must not be interpreted as real-member preference or satisfaction."
+    ]
+  }
+}
