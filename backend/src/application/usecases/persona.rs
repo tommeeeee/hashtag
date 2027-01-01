@@ -448,12 +448,7 @@ pub async fn search(
     let viewer_profile = service.repository.get("profile", &uid).await?;
     let viewer_consented = viewer_profile
         .as_ref()
-        .map(|profile| profile["astrology_consent"] == true)
-        .unwrap_or_else(|| {
-            viewer_chart_record
-                .as_ref()
-                .is_some_and(|chart| !chart.is_null())
-        });
+        .is_some_and(|profile| profile["astrology_consent"] == true);
     let viewer_chart = viewer_chart_record
         .filter(|_| viewer_consented)
         .filter(|raw| !raw.is_null())
@@ -932,8 +927,7 @@ async fn score_pool(
                 .unwrap_or_default();
             let candidate_consented = profile_records
                 .get(&id)
-                .map(|profile| profile["astrology_consent"] == true)
-                .unwrap_or(true);
+                .is_some_and(|profile| profile["astrology_consent"] == true);
             let chart = charts
                 .get(&id)
                 .filter(|_| candidate_consented)

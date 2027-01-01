@@ -42,6 +42,126 @@ fn ids(result: &Value) -> Vec<&str> {
         .collect()
 }
 
+const ASTROLOGY_MATCH_PROMPT: &str = "อยากได้หนุ่มตี๋ราศีดวงชะตาเข้ากันกับฉัน";
+const ASTROLOGY_CHART: [&str; 5] = ["Leo", "Aries", "Leo", "Gemini", "Libra"];
+
+async fn put_astrology_consent_profile(store: &hastag_api::store::Store, id: &str) {
+    store
+        .put(
+            "profile",
+            id,
+            id,
+            "",
+            json!({
+                "id": id,
+                "display_name": "Test Member",
+                "status": "Active",
+                "education": "University",
+                "birth_date": "1995-06-15",
+                "gender": "male",
+                "occupation": "Designer",
+                "hobbies": ["coffee"],
+                "preferences": "Kind person",
+                "country": "Thailand",
+                "birth_chart": null,
+                "astrology_consent": true,
+                "visual_archetypes": [],
+                "visual_summary": null
+            }),
+        )
+        .await
+        .unwrap();
+}
+
+async fn delete_profile_record(store: &hastag_api::store::Store, id: &str) {
+    use sea_orm::{ConnectionTrait, Statement};
+
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            store.db.get_database_backend(),
+            "DELETE FROM records WHERE kind = ? AND id = ?",
+            vec!["profile".into(), id.to_owned().into()],
+        ))
+        .await
+        .unwrap();
+    store
+        .session_cache
+        .write()
+        .unwrap()
+        .remove(&format!("profile:{id}"));
+}
+
+async fn consented_chart_pair() -> (
+    Router,
+    hastag_api::store::Store,
+    String,
+    String,
+    String,
+    String,
+) {
+    let (app, store) = setup_app_and_store().await;
+    let (viewer, viewer_id) = create_session(&store).await;
+    let (candidate, candidate_id) = create_session(&store).await;
+    onboard(&app, &viewer, "ชื่อ Mali ผู้หญิง อายุ29", "ต้องเป็นผู้ชาย").await;
+    onboard(&app, &candidate, "ชื่อ Arun ผู้ชาย อายุ30", "").await;
+    put_astrology_consent_profile(&store, &viewer_id).await;
+    put_astrology_consent_profile(&store, &candidate_id).await;
+    for token in [&viewer, &candidate] {
+        let (status, body) = request_json(
+            &app,
+            "POST",
+            "/v2/persona/chart",
+            token,
+            Some(json!({"signs":ASTROLOGY_CHART})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    (app, store, viewer, viewer_id, candidate, candidate_id)
+}
+
+#[tokio::test]
+async fn v2_chart_matching_requires_viewer_profile_consent() {
+    let (app, store, viewer, viewer_id, _, _) = consented_chart_pair().await;
+    assert!(store
+        .get("natal_chart", &viewer_id)
+        .await
+        .unwrap()
+        .is_some_and(|chart| !chart.is_null()));
+    delete_profile_record(&store, &viewer_id).await;
+
+    let (status, result) = request_json(
+        &app,
+        "POST",
+        "/v2/matches",
+        &viewer,
+        Some(json!({"prompt":ASTROLOGY_MATCH_PROMPT})),
+    )
+    .await;
+    assert!(
+        status.is_client_error() && result.to_string().contains("Birth Chart"),
+        "a stored chart without an explicit profile consent must not authorize astrology: {result}"
+    );
+}
+
+#[tokio::test]
+async fn v2_chart_matching_requires_candidate_profile_consent() {
+    let (app, store, viewer, _, _, candidate_id) = consented_chart_pair().await;
+    assert!(store
+        .get("natal_chart", &candidate_id)
+        .await
+        .unwrap()
+        .is_some_and(|chart| !chart.is_null()));
+    delete_profile_record(&store, &candidate_id).await;
+
+    let result = search(&app, &viewer, Some(ASTROLOGY_MATCH_PROMPT)).await;
+    assert!(
+        !ids(&result).contains(&candidate_id.as_str()),
+        "a stored candidate chart without profile consent must not create a V2 match: {result}"
+    );
+}
+
 #[tokio::test]
 async fn refined_search_changes_results_without_mutating_saved_preferences() {
     let (app, store) = setup_app_and_store().await;
@@ -335,7 +455,7 @@ async fn gender_requirement_as_discovered_dealbreaker_must_exclude_opposite_gend
 #[tokio::test]
 async fn structured_search_combines_self_declared_facts_and_optional_private_charts() {
     let (app, store) = setup_app_and_store().await;
-    let (viewer, _) = create_session(&store).await;
+    let (viewer, viewer_id) = create_session(&store).await;
     let (candidate, id) = create_session(&store).await;
     let (unknown, _) = create_session(&store).await;
     onboard(
@@ -347,6 +467,8 @@ async fn structured_search_combines_self_declared_facts_and_optional_private_cha
     .await;
     onboard(&app, &candidate, "ชื่อ Arun ผู้ชาย อายุ30", "").await;
     onboard(&app, &unknown, "ชื่อ Other ผู้ชาย อายุ30", "").await;
+    put_astrology_consent_profile(&store, &viewer_id).await;
+    put_astrology_consent_profile(&store, &id).await;
     let facts = json!({"monthly_thb":64231,"university":"Chulalongkorn University","look":"ตี๋","interests":["แมว","คาเฟ่"]});
     let (status, body) =
         request_json(&app, "POST", "/v2/persona/facts", &candidate, Some(facts)).await;
