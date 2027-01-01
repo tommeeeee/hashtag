@@ -8,10 +8,49 @@ use crate::application::usecases::profile::{
     profile_get as get_profile, profile_put as put_profile,
 };
 use crate::domain::entities::Profile;
-use axum::{extract::State, http::HeaderMap, Json};
+use axum::{
+    extract::{Query, State},
+    http::HeaderMap,
+    Json,
+};
 
 pub(crate) async fn profile_get(State(service): State<AppState>, headers: HeaderMap) -> ApiResult {
     Ok(Json(get_profile(&service, token(&headers)).await?))
+}
+
+pub(crate) async fn profile_details_get(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult {
+    Ok(Json(
+        crate::application::usecases::profile_details::get(&service, token(&headers)).await?,
+    ))
+}
+
+pub(crate) async fn profile_details_put(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<crate::domain::profile_details::ProfileDetailsInput>,
+) -> ApiResult {
+    Ok(Json(
+        crate::application::usecases::profile_details::put(&service, token(&headers), input)
+            .await?,
+    ))
+}
+
+pub(crate) async fn birth_place_search(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<crate::application::usecases::profile_details::BirthPlaceSearch>,
+) -> ApiResult {
+    Ok(Json(
+        crate::application::usecases::profile_details::search_birth_places(
+            &service,
+            token(&headers),
+            &query.q,
+        )
+        .await?,
+    ))
 }
 
 use crate::application::usecases::profile::BirthChartImageInput;

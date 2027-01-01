@@ -164,7 +164,10 @@ pub fn presigned_url(
         ("X-Amz-Credential".to_owned(), context.credential(date)),
         ("X-Amz-Date".to_owned(), timestamp.to_owned()),
         ("X-Amz-Expires".to_owned(), expires_secs.max(1).to_string()),
-        ("X-Amz-SignedHeaders".to_owned(), "host;x-amz-content-sha256".to_owned()),
+        (
+            "X-Amz-SignedHeaders".to_owned(),
+            "host;x-amz-content-sha256".to_owned(),
+        ),
     ];
     let query_pairs: Vec<(&str, &str)> = pairs
         .iter()

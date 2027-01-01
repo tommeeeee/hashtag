@@ -13,16 +13,16 @@ use crate::{
         error::{AppError, ErrorKind},
         match_history::MatchImpression,
         persona::{
+            Criterion, HybridMatcher, JudgedMatcher, PairExclusion, Persona, ProfileIdentity,
+            SelfProfile, SemanticComparisons, SemanticMatcher, UnresolvedComparisons,
             apply_identity_policy, score_pair_with_matcher, text_key,
-            validate_persona_with_matcher, Criterion, HybridMatcher, JudgedMatcher, PairExclusion,
-            Persona, ProfileIdentity, SelfProfile, SemanticComparisons, SemanticMatcher,
-            UnresolvedComparisons,
+            validate_persona_with_matcher,
         },
     },
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -72,6 +72,47 @@ fn strip_chart(persona: &mut Persona) {
         .self_profile
         .discovered_attributes
         .retain(|a| a.dimension != "birth_chart");
+}
+
+fn apply_matching_mbti(
+    persona: &mut Persona,
+    details_record: Option<&Value>,
+) -> Result<(), AppError> {
+    let details = details_record
+        .map(|record| {
+            serde_json::from_value::<crate::domain::profile_details::ProfileDetails>(record.clone())
+                .map_err(|_| internal("Invalid saved profile details"))
+        })
+        .transpose()?;
+    let mbti = details
+        .filter(|details| details.mbti_matching_consent)
+        .and_then(|details| details.mbti_type);
+    persona.self_profile.mbti = mbti
+        .map(|value| {
+            let value =
+                serde_json::to_value(value).map_err(|_| internal("Invalid saved MBTI type"))?;
+            value
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| internal("Invalid saved MBTI type"))
+        })
+        .transpose()?;
+    persona
+        .self_profile
+        .traits
+        .retain(|trait_value| !trait_value.attribute.to_ascii_lowercase().contains("mbti"));
+    persona
+        .self_profile
+        .discovered_attributes
+        .retain(|attribute| {
+            !attribute.dimension.to_ascii_lowercase().contains("mbti")
+                && !attribute.label.to_ascii_lowercase().contains("mbti")
+                && !attribute
+                    .ontology_path
+                    .as_deref()
+                    .is_some_and(|path| path.to_ascii_lowercase().contains("mbti"))
+        });
+    Ok(())
 }
 
 fn simple_preferences(spec: &MatchSpec) -> Option<crate::domain::persona::PartnerPreferences> {
@@ -136,6 +177,18 @@ pub async fn extract(
             input.self_prompt = format!("{prefix}{}", input.self_prompt);
         }
         input.identity = Some(checked);
+    }
+    let details = service
+        .repository
+        .get("profile_details", &uid)
+        .await?
+        .ok_or_else(|| invalid("Save an exact birth date to verify 18+ eligibility"))?;
+    let details: crate::domain::profile_details::ProfileDetails =
+        serde_json::from_value(details).map_err(|_| internal("Invalid saved profile details"))?;
+    if !details.age_eligible(Utc::now().date_naive()) {
+        return Err(invalid(
+            "An exact birth date showing an age from 18 through 120 is required",
+        ));
     }
     if !input.adult_confirmed {
         return Err(invalid("Confirm that you are at least 18 years old"));
@@ -303,6 +356,8 @@ pub async fn search(
         .ok_or_else(|| invalid("Confirm your self story before matching"))?;
     let mut viewer: Persona = serde_json::from_value(record["persona"].clone())
         .map_err(|_| internal("Invalid stored persona"))?;
+    let viewer_details = service.repository.get("profile_details", &uid).await?;
+    apply_matching_mbti(&mut viewer, viewer_details.as_ref())?;
     strip_chart(&mut viewer);
     let mut spec = MatchSpec::parse(
         input
@@ -599,6 +654,35 @@ pub async fn search(
             ))
         })
         .collect::<Result<Vec<_>, AppError>>()?;
+    let public_candidate_ids: Vec<String> = primary
+        .iter()
+        .chain(also.iter())
+        .filter_map(|item| item["profile"]["id"].as_str().map(str::to_owned))
+        .collect();
+    let public_details = service
+        .repository
+        .get_many("profile_details", &public_candidate_ids)
+        .await?;
+    for item in primary.iter_mut().chain(also.iter_mut()) {
+        let Some(id) = item["profile"]["id"].as_str() else {
+            continue;
+        };
+        let Some(details) = public_details.get(id) else {
+            continue;
+        };
+        if details["mbti_display_consent"].as_bool() != Some(true) {
+            continue;
+        }
+        match serde_json::from_value::<crate::domain::profile_details::MbtiType>(
+            details["mbti_type"].clone(),
+        ) {
+            Ok(mbti) => item["profile"]["mbti_type"] = json!(mbti),
+            Err(_) if !details["mbti_type"].is_null() => {
+                tracing::warn!(candidate_id = %id, "Ignoring invalid owner-consented MBTI projection");
+            }
+            Err(_) => {}
+        }
+    }
     let history_event = crate::domain::match_history::MatchImpressionsObserved::new(
         uid.clone(),
         search_id,
@@ -708,6 +792,10 @@ async fn score_pool(
     // FairFace writes photo archetypes to the profile record, not the persona. Backfill
     // them so appearance specs match real users with photos, not only mock fixtures.
     let candidate_ids: Vec<String> = pool.iter().map(|(id, _)| id.clone()).collect();
+    let matching_details = service
+        .repository
+        .get_many("profile_details", &candidate_ids)
+        .await?;
     let facts = if spec.needs_facts() {
         service.repository.get_many(FACTS, &candidate_ids).await?
     } else {
@@ -792,6 +880,7 @@ async fn score_pool(
         let Ok(mut candidate) = serde_json::from_value::<Persona>(record["persona"].clone()) else {
             continue;
         };
+        apply_matching_mbti(&mut candidate, matching_details.get(&id))?;
         strip_chart(&mut candidate);
         if spec.active() || reverse.contains_key(&id) {
             let fact = facts
@@ -1461,6 +1550,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn matching_mbti_requires_owner_consent_and_uses_the_canonical_type() {
+        let mut persona = Persona {
+            self_profile: SelfProfile {
+                mbti: Some("ENFP".into()),
+                traits: vec![crate::domain::persona::EvidenceTrait {
+                    attribute: "mbti".into(),
+                    value: "ENFP".into(),
+                    ..Default::default()
+                }],
+                discovered_attributes: vec![crate::domain::persona::DiscoveredAttribute {
+                    dimension: "personality".into(),
+                    label: "MBTI type".into(),
+                    value: "ENFP".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        apply_matching_mbti(
+            &mut persona,
+            Some(&json!({"mbti_type":"INFJ","mbti_matching_consent":false})),
+        )
+        .unwrap();
+        assert!(persona.self_profile.mbti.is_none());
+        assert!(persona.self_profile.traits.is_empty());
+        assert!(persona.self_profile.discovered_attributes.is_empty());
+
+        apply_matching_mbti(
+            &mut persona,
+            Some(&json!({"mbti_type":"INFJ","mbti_matching_consent":true})),
+        )
+        .unwrap();
+        assert_eq!(persona.self_profile.mbti.as_deref(), Some("INFJ"));
+    }
+
+    #[test]
     fn shared_attributes_are_normalized_and_deduplicated() {
         let viewer = SelfProfile {
             education: Some("  Chulalongkorn   University ".into()),
@@ -1509,11 +1635,13 @@ mod tests {
                 .count(),
             1
         );
-        assert!(shared
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|item| item["kind"] == "interest" && item["value"] == "latte"));
+        assert!(
+            shared
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["kind"] == "interest" && item["value"] == "latte")
+        );
         assert!(shared.as_array().unwrap().iter().any(
             |item| item["kind"] == "education" && item["value"] == "Chulalongkorn   University"
         ));

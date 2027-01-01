@@ -156,7 +156,7 @@ impl Store {
             .collect();
 
         // Chronological order; pg_only files are skipped on SQLite (handled below).
-        let migrations: [(&str, &str, bool); 7] = [
+        let migrations: [(&str, &str, bool); 8] = [
             (
                 "001_records.sql",
                 include_str!("../../../migrations/001_records.sql"),
@@ -191,6 +191,11 @@ impl Store {
                 "007_user_interest.sql",
                 include_str!("../../../migrations/007_user_interest.sql"),
                 true,
+            ),
+            (
+                "010_profile_birth_details.sql",
+                include_str!("../../../migrations/010_profile_birth_details.sql"),
+                false,
             ),
         ];
 

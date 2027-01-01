@@ -1,4 +1,5 @@
 import {api} from './api';
+import type {MbtiType} from './api';
 import type {Photo} from './media';
 
 export type AttributeFilterType = 'flexible' | 'soft_preference' | 'dealmaker' | 'dealbreaker';
@@ -147,6 +148,7 @@ export type PersonaMatch = {
     country?: string | null;
     traits: string[];
     photos?: Photo[];
+    mbti_type?: MbtiType;
   };
   match_percent: number | null;
   forward_percent: number;

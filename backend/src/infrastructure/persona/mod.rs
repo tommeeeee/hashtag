@@ -3,8 +3,8 @@ use crate::domain::error::{AppError, ErrorKind};
 use std::env;
 
 mod ai_provider;
-mod store;
 pub mod local;
+mod store;
 
 pub use ai_provider::ProviderPersonaAI;
 pub use store::PersonaStore;

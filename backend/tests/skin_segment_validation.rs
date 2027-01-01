@@ -53,8 +53,14 @@ fn run_segmenter(photo: &str) -> [u32; 6] {
 fn multiclass_segmenter_runs_in_tract_on_real_photos() {
     // classes: 0 bg, 1 hair, 2 body-skin, 3 face-skin, 4 clothes, 5 others
     for photo in [
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../data/thai200/photos/m001.jpg"),
-        concat!(env!("CARGO_MANIFEST_DIR"), "/../data/thai200/photos/f001.jpg"),
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../data/thai200/photos/m001.jpg"
+        ),
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../data/thai200/photos/f001.jpg"
+        ),
     ] {
         // Sample photos live under gitignored data/; skip when absent (e.g. fresh clone).
         if !std::path::Path::new(photo).exists() {
@@ -71,7 +77,10 @@ fn multiclass_segmenter_runs_in_tract_on_real_photos() {
         assert!(skin > 0, "expected some skin pixels for {photo}");
         // Skin must be a strict subset: the segmenter separated clothes/hair/background
         // out instead of labelling the whole frame as skin.
-        assert!(skin < total, "skin should not cover the whole frame for {photo}");
+        assert!(
+            skin < total,
+            "skin should not cover the whole frame for {photo}"
+        );
         assert!(
             c[0] + c[1] + c[4] + c[5] > 0,
             "expected non-skin regions (bg/hair/clothes) for {photo}"

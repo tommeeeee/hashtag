@@ -652,5 +652,7 @@ pub(crate) async fn set_interest(
         }
         skipped += 1;
     }
-    Ok(Json(json!({ "status": "ok", "updated": updated, "skipped": skipped })))
+    Ok(Json(
+        json!({ "status": "ok", "updated": updated, "skipped": skipped }),
+    ))
 }

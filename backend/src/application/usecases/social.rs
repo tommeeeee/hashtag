@@ -171,6 +171,7 @@ async fn batch_social_profiles(
         return Ok(HashMap::new());
     }
     let personas = store.get_many("persona", uids).await?;
+    let details = store.get_many("profile_details", uids).await?;
     let missing_uids: Vec<String> = uids
         .iter()
         .filter(|id| !personas.contains_key(*id))
@@ -183,7 +184,9 @@ async fn batch_social_profiles(
     };
     let mut resolved = HashMap::with_capacity(uids.len());
     for id in uids {
-        if let Some(val) = format_social_profile(id, personas.get(id), profiles.get(id))? {
+        if let Some(val) =
+            format_social_profile(id, personas.get(id), profiles.get(id), details.get(id))?
+        {
             resolved.insert(id.clone(), val);
         }
     }

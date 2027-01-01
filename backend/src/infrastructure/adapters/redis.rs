@@ -399,6 +399,54 @@ impl RedisAdapter {
         }
         Ok(())
     }
+
+    pub async fn invalidate_search_results_for_user(
+        &self,
+        user_id: &str,
+    ) -> Result<(), DomainError> {
+        let prefix = format!("cache:search_matches:{user_id}:");
+        if let Some(conn) = &self.conn {
+            let mut conn = conn.clone();
+            let mut cursor = 0u64;
+            loop {
+                let (next, keys): (u64, Vec<String>) = redis::cmd("SCAN")
+                    .arg(cursor)
+                    .arg("MATCH")
+                    .arg(format!("{prefix}*"))
+                    .arg("COUNT")
+                    .arg(100)
+                    .query_async(&mut conn)
+                    .await
+                    .map_err(|error| {
+                        DomainError::internal(format!(
+                            "Could not invalidate cached search results: {error}"
+                        ))
+                    })?;
+                if !keys.is_empty() {
+                    let _: () = redis::cmd("DEL")
+                        .arg(keys)
+                        .query_async(&mut conn)
+                        .await
+                        .map_err(|error| {
+                            DomainError::internal(format!(
+                                "Could not delete cached search results: {error}"
+                            ))
+                        })?;
+                }
+                cursor = next;
+                if cursor == 0 {
+                    break;
+                }
+            }
+        } else {
+            self.in_memory
+                .lock()
+                .await
+                .search_results
+                .retain(|key, _| !key.starts_with(&prefix));
+        }
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -425,6 +473,9 @@ impl QueryCachePort for RedisAdapter {
         ttl_secs: u64,
     ) -> Result<(), DomainError> {
         self.set_search_results(cache_key, results, ttl_secs).await
+    }
+    async fn invalidate_search_results_for_user(&self, user_id: &str) -> Result<(), DomainError> {
+        self.invalidate_search_results_for_user(user_id).await
     }
 }
 
