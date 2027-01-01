@@ -1,6 +1,11 @@
 use super::*;
+use crate::application::query_planner::QueryPlanner;
 use crate::domain::entities::{Candidate, Profile};
 use crate::domain::rag_chunks::ChunkAspect;
+use std::collections::HashMap;
+#[cfg(target_os = "macos")]
+use std::process::Command;
+use std::time::{Duration, Instant};
 
 fn test_profile(
     id: &str,
@@ -24,6 +29,148 @@ fn test_profile(
         birth_chart: None,
         visual_archetypes: vec![],
         visual_summary: None,
+    }
+}
+
+#[test]
+#[ignore = "local performance benchmark; run as documented in backend/RANKING_BENCHMARK.md"]
+fn benchmark_ranking_path_10k_profiles() {
+    const PROFILE_COUNT: usize = 10_000;
+    const DEFAULT_WARMUPS: usize = 3;
+    const DEFAULT_ITERATIONS: usize = 30;
+
+    fn env_count(name: &str, default: usize) -> usize {
+        let value = std::env::var(name)
+            .ok()
+            .map(|value| {
+                value
+                    .parse::<usize>()
+                    .unwrap_or_else(|_| panic!("{name} must be a positive integer"))
+            })
+            .unwrap_or(default);
+        assert!(value > 0, "{name} must be a positive integer");
+        value
+    }
+
+    fn rss_kib() -> Option<u64> {
+        #[cfg(target_os = "linux")]
+        {
+            let status = std::fs::read_to_string("/proc/self/status").ok()?;
+            return status.lines().find_map(|line| {
+                line.strip_prefix("VmRSS:")?
+                    .split_whitespace()
+                    .next()?
+                    .parse()
+                    .ok()
+            });
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let output = Command::new("ps")
+                .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+                .output()
+                .ok()?;
+            return String::from_utf8(output.stdout).ok()?.trim().parse().ok();
+        }
+        #[allow(unreachable_code)]
+        None
+    }
+
+    let user = test_profile(
+        "benchmark-seeker",
+        "Benchmark Seeker",
+        "male",
+        "Thailand",
+        vec!["hiking", "coffee"],
+        "Looking for a female partner",
+    );
+    let prompt = "female in Thailand who likes hiking and coffee";
+    let criteria = parse_prompt_criteria(prompt);
+    let query_vector = demo_embedding(prompt);
+    let plan = QueryPlanner::new().plan_match_query(prompt, Some("hiking coffee"));
+    let profiles: Vec<Profile> = (0..PROFILE_COUNT)
+        .map(|index| Profile {
+            id: format!("synthetic-{index:05}"),
+            display_name: format!("Synthetic Profile {index}"),
+            status: "Active".into(),
+            education: "University".into(),
+            birth_date: format!("{}-05-15", 1980 + index % 20),
+            gender: "female".into(),
+            occupation: "Engineer".into(),
+            hobbies: match index % 4 {
+                0 => vec!["hiking".into(), "coffee".into(), "reading".into()],
+                1 => vec!["hiking".into(), "coffee".into(), "music".into()],
+                2 => vec!["hiking".into(), "coffee".into(), "art".into()],
+                _ => vec!["hiking".into(), "coffee".into(), "travel".into()],
+            },
+            preferences: "Looking for a man; serious relationship".into(),
+            country: "Thailand".into(),
+            birth_chart: None,
+            visual_archetypes: vec![],
+            visual_summary: None,
+        })
+        .collect();
+    let vectors: HashMap<String, Vec<f32>> = profiles
+        .iter()
+        .map(|profile| {
+            (
+                profile.id.clone(),
+                demo_embedding(&profile.searchable_content()),
+            )
+        })
+        .collect();
+
+    assert_eq!(profiles.len(), PROFILE_COUNT);
+    assert!(profiles
+        .iter()
+        .all(|profile| evaluate_candidate_hard_filters(profile, Some(&user), &criteria).is_ok()));
+
+    let warmups = env_count("RANKING_BENCH_WARMUPS", DEFAULT_WARMUPS);
+    let iterations = env_count("RANKING_BENCH_ITERATIONS", DEFAULT_ITERATIONS);
+    let mut durations = Vec::with_capacity(iterations);
+    let mut peak_rss = rss_kib();
+    for iteration in 0..(warmups + iterations) {
+        let iteration_profiles = profiles.clone();
+        let started = Instant::now();
+        let ranked = super::search::rank_qualified_profiles(
+            iteration_profiles,
+            Some(&user),
+            &criteria,
+            &query_vector,
+            &vectors,
+            &plan,
+        );
+        let elapsed = started.elapsed();
+        assert_eq!(ranked.len(), MAX_RESULTS);
+        if iteration >= warmups {
+            durations.push(elapsed);
+        }
+        peak_rss = match (peak_rss, rss_kib()) {
+            (Some(before), Some(after)) => Some(before.max(after)),
+            _ => None,
+        };
+    }
+
+    durations.sort_unstable();
+    let percentile =
+        |p: usize| -> Duration { durations[((durations.len() - 1) * p).div_ceil(100)] };
+    let mean = durations.iter().map(Duration::as_nanos).sum::<u128>() / durations.len() as u128;
+
+    println!(
+        "Ranking benchmark: candidates={PROFILE_COUNT}, warmups={warmups}, iterations={iterations}"
+    );
+    println!(
+        "latency: p50={:.2}ms p95={:.2}ms p99={:.2}ms mean={:.2}ms",
+        percentile(50).as_secs_f64() * 1000.0,
+        percentile(95).as_secs_f64() * 1000.0,
+        percentile(99).as_secs_f64() * 1000.0,
+        mean as f64 / 1_000_000.0
+    );
+    match (peak_rss, rss_kib()) {
+        (Some(peak), Some(current)) => println!(
+            "process RSS: current={current}KiB peak-sampled={peak}KiB (sampled between iterations)"
+        ),
+        _ => println!("process RSS: unavailable on this platform"),
     }
 }
 

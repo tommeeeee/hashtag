@@ -134,21 +134,47 @@ pub async fn find_matches_cached_with_user(
         )
     });
     let plan = planner.plan_match_query(prompt, seeker_persona.as_deref());
-    let engine = HybridRagEngine::new();
+    let evaluated = rank_qualified_profiles(
+        qualifying_profiles,
+        user,
+        &criteria,
+        &query_vector,
+        &vectors,
+        &plan,
+    );
 
+    let matches: Vec<MatchResult> = evaluated
+        .into_iter()
+        .map(|(p, eval)| MatchResult {
+            profile: Candidate::from(&p),
+            score: eval.vector_similarity,
+            reason: eval.reason,
+        })
+        .collect();
+
+    explain_matches(&provider, prompt, matches).await
+}
+
+pub(super) fn rank_qualified_profiles(
+    profiles: Vec<Profile>,
+    user: Option<&Profile>,
+    criteria: &PromptCriteria,
+    query_vector: &[f32],
+    vectors: &HashMap<String, Vec<f32>>,
+    plan: &crate::application::query_planner::QueryPlan,
+) -> Vec<(Profile, CandidateEvaluation)> {
+    let engine = HybridRagEngine::new();
     let mut evaluated: Vec<(Profile, CandidateEvaluation)> = Vec::new();
-    for p in qualifying_profiles {
+    for p in profiles {
         let Some(vec) = vectors.get(&p.id) else {
             continue;
         };
-        let Some(mut eval) = score_candidate(&p, user, &criteria, &query_vector, vec) else {
+        let Some(mut eval) = score_candidate(&p, user, criteria, query_vector, vec) else {
             continue;
         };
 
-        // Decompose candidate into multi-aspect chunks and score with HybridRagEngine
         let chunks = profile_to_chunks(&p);
         let mut aspect_scores = HashMap::new();
-
         for chunk in &chunks {
             if let Some(sub_q) = plan
                 .aspect_queries
@@ -156,12 +182,11 @@ pub async fn find_matches_cached_with_user(
                 .find(|q| q.aspect == chunk.aspect)
             {
                 let scored =
-                    engine.score_chunk(chunk, sub_q, Some(&query_vector), &plan.expanded_tags);
+                    engine.score_chunk(chunk, sub_q, Some(query_vector), &plan.expanded_tags);
                 aspect_scores.insert(chunk.aspect, scored.combined_score);
             }
         }
 
-        // Two-way calculation from HybridRagEngine
         let lifestyle = *aspect_scores
             .get(&ChunkAspect::LifestyleHobbies)
             .unwrap_or(&0.0);
@@ -183,11 +208,8 @@ pub async fn find_matches_cached_with_user(
         };
         let two_way = plan.forward_weight * forward_raw + plan.reverse_weight * reverse_raw + boost;
 
-        // Blend dense similarity with HybridRag multi-aspect score
-        let hybrid_similarity =
+        eval.vector_similarity =
             (eval.vector_similarity * 0.50 + two_way as f64 * 0.50).clamp(0.0, 1.0);
-        eval.vector_similarity = hybrid_similarity;
-
         evaluated.push((p, eval));
     }
 
@@ -197,17 +219,7 @@ pub async fn find_matches_cached_with_user(
             .then(a.0.id.cmp(&b.0.id))
     });
     evaluated.truncate(MAX_RESULTS);
-
-    let matches: Vec<MatchResult> = evaluated
-        .into_iter()
-        .map(|(p, eval)| MatchResult {
-            profile: Candidate::from(&p),
-            score: eval.vector_similarity,
-            reason: eval.reason,
-        })
-        .collect();
-
-    explain_matches(&provider, prompt, matches).await
+    evaluated
 }
 
 pub(super) async fn explain_matches(
