@@ -93,8 +93,10 @@ pub async fn birth_charts_generate(
         next_revision("bazi.four-pillars"),
     )
     .map_err(|message| AppError(crate::domain::error::ErrorKind::Invalid, message))?;
+    super::chart_interpretation::invalidate_cache(service, &uid).await?;
     persist_chart(service, &uid, &charts.western).await?;
     persist_chart(service, &uid, &charts.bazi).await?;
+    super::chart_interpretation::invalidate_cache(service, &uid).await?;
     Ok(json!({"western":charts.western,"bazi":charts.bazi}))
 }
 
@@ -211,6 +213,7 @@ fn birth_input_from_profile_details(
 
 pub async fn birth_charts_clear(service: &Services, token: Option<&str>) -> AppResult {
     let uid = user(service.repository.as_ref(), token).await?;
+    super::chart_interpretation::invalidate_cache(service, &uid).await?;
     let revisions = service
         .repository
         .list("birth_chart_revision", Some(&uid))
@@ -223,6 +226,7 @@ pub async fn birth_charts_clear(service: &Services, token: Option<&str>) -> AppR
                 .await?;
         }
     }
+    super::chart_interpretation::invalidate_cache(service, &uid).await?;
     Ok(json!({"status":"deleted","charts":[]}))
 }
 

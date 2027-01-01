@@ -1,11 +1,13 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import {
   api,
   clearGeneratedCharts,
   generateCharts,
   getGeneratedCharts,
+  interpretGeneratedCharts,
   BirthCalendar,
+  GeneratedChartInterpretation,
   GeneratedChartRevision,
   GeneratedCharts,
   BirthPlace,
@@ -67,10 +69,28 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
   const [confirmDeleteCharts, setConfirmDeleteCharts] = useState(false);
   const [chartMessage, setChartMessage] = useState('');
   const [chartError, setChartError] = useState('');
+  const [providerConsent, setProviderConsent] = useState(false);
+  const [interpretation, setInterpretation] = useState<{
+    westernChartId: string;
+    baziChartId: string;
+    value: GeneratedChartInterpretation;
+  } | null>(null);
+  const [interpretationLoading, setInterpretationLoading] = useState(false);
+  const [interpretationError, setInterpretationError] = useState('');
+  const interpretationRequest = useRef(0);
   const [showDstChoice, setShowDstChoice] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const [detailsDirty, setDetailsDirty] = useState(false);
+  const westernChartId = charts.western?.chart_id ?? '';
+  const baziChartId = charts.bazi?.chart_id ?? '';
+
+  useEffect(() => {
+    interpretationRequest.current += 1;
+    setInterpretation(null);
+    setInterpretationLoading(false);
+    setInterpretationError('');
+  }, [westernChartId, baziChartId, providerConsent]);
 
   useEffect(() => {
     let active = true;
@@ -158,6 +178,41 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
     setShowDstChoice(false);
   }
 
+  function clearInterpretation() {
+    interpretationRequest.current += 1;
+    setInterpretation(null);
+    setInterpretationLoading(false);
+    setInterpretationError('');
+  }
+
+  async function requestChartInterpretation() {
+    if (!providerConsent) {
+      setInterpretationError('ให้ความยินยอมแยกต่างหากก่อนส่งข้อเท็จจริงของดวงให้ AI');
+      return;
+    }
+    if (!westernChartId || !baziChartId) {
+      setInterpretationError('ต้องมีทั้งดวงกำเนิดตะวันตกและดวงโป๊ยหยี่สี่เถียวก่อน');
+      return;
+    }
+    const requestId = ++interpretationRequest.current;
+    setInterpretation(null);
+    setInterpretationError('');
+    setInterpretationLoading(true);
+    try {
+      const value = await interpretGeneratedCharts(westernChartId, baziChartId);
+      if (requestId === interpretationRequest.current) {
+        setInterpretation({westernChartId, baziChartId, value});
+      }
+    } catch (reason) {
+      if (requestId === interpretationRequest.current) {
+        const detail = reason instanceof Error ? reason.message : 'เกิดข้อผิดพลาดที่ไม่ทราบสาเหตุ';
+        setInterpretationError(`ขอคำอธิบายไม่สำเร็จ: ${detail} กรุณาลองอีกครั้ง`);
+      }
+    } finally {
+      if (requestId === interpretationRequest.current) setInterpretationLoading(false);
+    }
+  }
+
   function markDetailsDirty() {
     setDetailsDirty(true);
   }
@@ -218,6 +273,7 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
       return;
     }
     setChartsBusy(true);
+    clearInterpretation();
     setChartError('');
     setChartMessage('');
     try {
@@ -233,6 +289,7 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
 
   async function deleteCharts() {
     setChartsBusy(true);
+    clearInterpretation();
     setChartError('');
     setChartMessage('');
     try {
@@ -390,6 +447,8 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
       {consentToggle('I separately consent to storing and using my birth details for astrology', astrologyConsent, value => {
         setAstrologyConsent(value);
         markDetailsDirty();
+        setProviderConsent(false);
+        clearInterpretation();
         setChartsLoading(value);
         if (!value) {
           setCharts({western: null, bazi: null});
@@ -484,11 +543,48 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
           ].map(([key, title, revision]) => (
             <ChartRevisionView key={key as string} title={title as string} revision={revision as GeneratedChartRevision | null} />
           ))}
+          {charts.western && charts.bazi && (
+            <>
+              {consentToggle(
+                'ฉันยินยอมแยกต่างหากให้ส่งข้อเท็จจริงจากดวงกำเนิดทั้งสองไปยังผู้ให้บริการ AI ภายนอก เพื่อสร้างคำอธิบายภาษาไทย',
+                providerConsent,
+                value => {
+                  setProviderConsent(value);
+                  clearInterpretation();
+                },
+              )}
+              <Text style={s.note}>
+                การให้ความยินยอมนี้แยกจากการจัดเก็บข้อมูลเพื่อโหราศาสตร์ และจะไม่มีการส่งข้อมูลจนกว่าคุณจะกดปุ่มขอคำอธิบาย
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={!providerConsent || interpretationLoading || chartsBusy || chartsLoading || detailsDirty}
+                onPress={() => void requestChartInterpretation()}
+                style={[s.saveButton, (!providerConsent || interpretationLoading || chartsBusy || chartsLoading || detailsDirty) && s.disabled]}
+              >
+                <Text style={s.saveText}>
+                  {interpretationLoading ? 'กำลังขอคำอธิบาย…' : interpretationError ? 'ลองขอคำอธิบายอีกครั้ง' : 'ขอคำอธิบายดวงภาษาไทย'}
+                </Text>
+              </Pressable>
+              {!!interpretationError && (
+                <Text accessibilityRole="alert" style={ui.error}>{interpretationError}</Text>
+              )}
+              {interpretation &&
+                interpretation.westernChartId === westernChartId &&
+                interpretation.baziChartId === baziChartId &&
+                providerConsent && (
+                  <>
+                    <ChartInterpretationView title="ดวงกำเนิดตะวันตก" reading={interpretation.value.western} />
+                    <ChartInterpretationView title="ดวงโป๊ยหยี่สี่เถียว (BaZi)" reading={interpretation.value.bazi} />
+                    <Text style={s.note}>
+                      คำอธิบายสร้างโดย AI จากข้อเท็จจริงของดวง เป็นการตีความตามศาสตร์ความเชื่อ ไม่ใช่ข้อเท็จจริงที่พิสูจน์ได้หรือคำแนะนำทางการแพทย์ การเงิน หรือความสัมพันธ์ ผลอาจคลาดเคลื่อนหรือไม่แน่นอน โปรดใช้วิจารณญาณ
+                    </Text>
+                  </>
+                )}
+            </>
+          )}
           {(charts.western || charts.bazi) && (
             <>
-              <Text style={s.note}>
-                ยังไม่มีคำแปลหรือตีความดวงภาษาไทยสำหรับผลคำนวณนี้ ขณะนี้แสดงเฉพาะข้อเท็จจริงจากกฎที่ระบุ ไม่ได้ทำนายผลความสัมพันธ์
-              </Text>
               {confirmDeleteCharts ? (
                 <View style={s.row}>
                   <Text style={s.note}>Delete all generated chart revisions for your account?</Text>
@@ -598,6 +694,29 @@ function ChartRevisionView({title, revision}: {title: string; revision: Generate
   );
 }
 
+function ChartInterpretationView({
+  title,
+  reading,
+}: {
+  title: string;
+  reading: GeneratedChartInterpretation['western'];
+}) {
+  return (
+    <View style={s.chartCard} accessibilityLabel={title}>
+      <Text style={s.chartHeading}>{title} · คำอธิบายภาษาไทย</Text>
+      <Text style={s.interpretationText}>{reading.summary}</Text>
+      {reading.insights.map((insight, index) => (
+        <View key={`${index}-${insight.fact_keys.join('-')}`} style={s.factRow}>
+          <Text style={s.interpretationText}>{insight.text}</Text>
+          {!!insight.fact_keys.length && (
+            <Text style={s.note}>อ้างอิงข้อเท็จจริง: {insight.fact_keys.join(', ')}</Text>
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   card: {marginBottom: 20},
   heading: {fontSize: 18, fontWeight: '700', color: colors.ink, marginBottom: 6},
@@ -628,6 +747,7 @@ const s = StyleSheet.create({
   chartHeading: {fontSize: 14, fontWeight: '700', color: colors.ink},
   factRow: {borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 6},
   factText: {fontSize: 12, lineHeight: 18, color: colors.ink},
+  interpretationText: {fontSize: 13, lineHeight: 20, color: colors.ink, marginTop: 7},
   deleteButton: {borderWidth: 1, borderColor: colors.error, borderRadius: 9, padding: 10, alignItems: 'center', marginTop: 10},
   deleteText: {color: colors.error, fontSize: 13, fontWeight: '700'},
 });

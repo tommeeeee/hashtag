@@ -1133,6 +1133,9 @@ impl PersonaAI for ProviderPersonaAI {
             "provider"
         }
     }
+    fn external_chat_provider(&self) -> bool {
+        !self.is_mock
+    }
     fn embedding_model(&self) -> &str {
         if self.is_mock {
             "deterministic-persona-demo-v1"

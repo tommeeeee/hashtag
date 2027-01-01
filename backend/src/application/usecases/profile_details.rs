@@ -151,6 +151,7 @@ pub async fn put(service: &Services, token: Option<&str>, input: ProfileDetailsI
     );
     let search_results_invalidated = charts_invalidated || mbti_changed;
     if charts_invalidated {
+        super::chart_interpretation::invalidate_cache(service, &uid).await?;
         // A structured revision contains its observed facts and derived values;
         // there are no separate persisted evaluation or interpretation records.
         repo.delete_owner_records("birth_chart_revision", &uid)
@@ -176,6 +177,9 @@ pub async fn put(service: &Services, token: Option<&str>, input: ProfileDetailsI
         service.matcher.invalidate_user_search_cache(&uid).await?;
     }
     repo.put(DETAILS, &uid, &uid, "", json!(details)).await?;
+    if charts_invalidated {
+        super::chart_interpretation::invalidate_cache(service, &uid).await?;
+    }
 
     Ok(json!({
         "details": details,
