@@ -37,7 +37,7 @@ Both rankers use the exact same exhaustive eligible candidates:
 - **v1 one-way local relevance proxy:** deterministic age, region, language, and interest feature weights with small region/shared-interest bonuses.
 - **v2 reciprocal hybrid local proxy:** forward lifestyle/value/persona aspects, 50% reverse preference fit, and an aspect boost patterned after the current hybrid-ranking shape.
 
-These are comparable, explainable offline proxies, not executions of the deployed v1/v2 pipelines. Current production v1 depends on vector similarity plus domain bonuses; v2 uses provider-backed embeddings and hybrid RAG aspects. This package deliberately imports neither path and makes no production-quality claim. Recall@20 (accepted candidates in top 20 / all accepted eligible candidates), Precision@20, and NDCG@10 are measured only against synthetic simulation labels.
+These are comparable, explainable offline proxies, not executions of the deployed v1/v2 pipelines. Current production v1 depends on vector similarity plus domain bonuses; v2 uses provider-backed embeddings and hybrid RAG aspects. This package deliberately imports neither path and makes no production-quality claim. Recall@20 (accepted candidates in top 20 / all accepted eligible candidates) and NDCG@10 are averaged over prompts with synthetic accepts; Precision@20 is macro-averaged over all evaluated prompts, with zero-positive prompts contributing 0. Each metric's prompt denominator is included in the report. These metrics use only synthetic simulation labels.
 
 ## Generated files
 

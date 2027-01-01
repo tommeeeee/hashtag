@@ -403,9 +403,12 @@
       "formula": "0.40 age + 0.25 region + 0.20 language overlap + 0.15 interest overlap + 0.08 same-region bonus + 0.05 shared-interest bonus, clamped to [0,1]",
       "metrics": {
         "evaluatedPrompts": 200,
+        "precisionPromptDenominator": 200,
         "promptsWithSyntheticAcceptLabels": 193,
+        "recallPromptDenominator": 193,
+        "ndcgPromptDenominator": 193,
         "syntheticRecallAt20": 0.273955,
-        "syntheticPrecisionAt20": 0.723057,
+        "syntheticPrecisionAt20": 0.69775,
         "syntheticNdcgAt10": 0.771613
       }
     },
@@ -414,9 +417,12 @@
       "formula": "50% forward aspect score + 50% candidate-to-user preference score + the v2 aspect boost, clamped to [0,1]",
       "metrics": {
         "evaluatedPrompts": 200,
+        "precisionPromptDenominator": 200,
         "promptsWithSyntheticAcceptLabels": 193,
+        "recallPromptDenominator": 193,
+        "ndcgPromptDenominator": 193,
         "syntheticRecallAt20": 0.268409,
-        "syntheticPrecisionAt20": 0.68601,
+        "syntheticPrecisionAt20": 0.662,
         "syntheticNdcgAt10": 0.728882
       }
     },

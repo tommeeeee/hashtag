@@ -142,18 +142,24 @@ export function recallAtK(rankedIds, relevantIds, limit) {
   return retrieved / relevant.size;
 }
 
+export function precisionAtK(rankedIds, relevantIds, limit) {
+  const top = rankedIds.slice(0, limit);
+  if (top.length === 0) return 0;
+  const relevant = new Set(relevantIds);
+  return top.filter((id) => relevant.has(id)).length / top.length;
+}
+
 function emptyMetricAccumulator() {
   return { queries: 0, queriesWithPositiveLabels: 0, recall: 0, precision: 0, ndcg: 0, ndcgQueries: 0 };
 }
 
 function addRankingMetrics(accumulator, ranked, acceptedIds) {
   accumulator.queries += 1;
+  const rankedIds = ranked.map((entry) => entry.candidate.id);
+  accumulator.precision += precisionAtK(rankedIds, acceptedIds, K_RECALL);
   if (acceptedIds.length === 0) return;
   accumulator.queriesWithPositiveLabels += 1;
-  const top = ranked.slice(0, K_RECALL);
-  const acceptedTop = top.filter((entry) => acceptedIds.includes(entry.candidate.id)).length;
-  accumulator.recall += recallAtK(ranked.map((entry) => entry.candidate.id), acceptedIds, K_RECALL);
-  accumulator.precision += top.length === 0 ? 0 : acceptedTop / top.length;
+  accumulator.recall += recallAtK(rankedIds, acceptedIds, K_RECALL);
   const ndcg = ndcgAt(ranked, acceptedIds, K_NDCG);
   if (ndcg !== null) {
     accumulator.ndcg += ndcg;
@@ -165,9 +171,12 @@ function finishRankingMetrics(accumulator) {
   const denominator = accumulator.queriesWithPositiveLabels;
   return {
     evaluatedPrompts: accumulator.queries,
+    precisionPromptDenominator: accumulator.queries,
     promptsWithSyntheticAcceptLabels: denominator,
+    recallPromptDenominator: denominator,
+    ndcgPromptDenominator: accumulator.ndcgQueries,
     syntheticRecallAt20: denominator ? Number((accumulator.recall / denominator).toFixed(6)) : null,
-    syntheticPrecisionAt20: denominator ? Number((accumulator.precision / denominator).toFixed(6)) : null,
+    syntheticPrecisionAt20: accumulator.queries ? Number((accumulator.precision / accumulator.queries).toFixed(6)) : null,
     syntheticNdcgAt10: accumulator.ndcgQueries ? Number((accumulator.ndcg / accumulator.ndcgQueries).toFixed(6)) : null,
   };
 }

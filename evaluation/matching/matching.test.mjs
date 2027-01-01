@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { generateEvaluationDataset, stableJsonLines } from './generator.mjs';
 import { checkEligibility, labelSyntheticPair } from './oracle.mjs';
-import { recallAtK, runEvaluation } from './run.mjs';
+import { precisionAtK, recallAtK, runEvaluation } from './run.mjs';
 
 function hash(value) {
   return createHash('sha256').update(value).digest('hex');
@@ -114,6 +114,12 @@ test('recall@k divides retrieved relevant items by the full relevant set', () =>
   assert.equal(recallAtK(['a', 'b', 'c'], ['a', 'b', 'd', 'e'], 2), 0.5);
 });
 
+test('precision@k contributes zero when a prompt has no synthetic accepts', () => {
+  assert.equal(precisionAtK(['a', 'b'], [], 2), 0);
+  assert.equal(precisionAtK(['a', 'b'], ['a'], 2), 0.5);
+  assert.equal(precisionAtK([], [], 2), 0);
+});
+
 test('evaluation exhaustively checks held-out candidates and reports synthetic-only comparisons', async () => {
   const result = runEvaluation('hashtag-matching-eval-v1');
   const { report, dataset, pairExamples } = result;
@@ -133,6 +139,14 @@ test('evaluation exhaustively checks held-out candidates and reports synthetic-o
   assert.ok(report.distributions.rareIntersections.cells.length > 0);
   assert.ok(report.baselines.v1.metrics.syntheticRecallAt20 !== null);
   assert.ok(report.baselines.v2.metrics.syntheticRecallAt20 !== null);
+  assert.equal(report.baselines.v1.metrics.precisionPromptDenominator, 200);
+  assert.equal(report.baselines.v2.metrics.precisionPromptDenominator, 200);
+  assert.equal(report.baselines.v1.metrics.promptsWithSyntheticAcceptLabels, 193);
+  assert.equal(report.baselines.v2.metrics.promptsWithSyntheticAcceptLabels, 193);
+  assert.equal(report.baselines.v1.metrics.recallPromptDenominator, 193);
+  assert.equal(report.baselines.v2.metrics.recallPromptDenominator, 193);
+  assert.equal(report.baselines.v1.metrics.ndcgPromptDenominator, 193);
+  assert.equal(report.baselines.v2.metrics.ndcgPromptDenominator, 193);
   const fixtureReportPath = resolve(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'report.json');
   assert.deepEqual(report, JSON.parse(await readFile(fixtureReportPath, 'utf8')));
 });
