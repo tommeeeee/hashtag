@@ -181,6 +181,9 @@ export default function ProfileScreen({
     try {
       const result = await api<{birth_chart?: string}>('/v2/persona/chart', clear ? 'DELETE' : 'POST', clear ? undefined : {signs});
       setSavedPersona(prev => prev && ({...prev, birth_chart_summary: result.birth_chart ?? ''}));
+      if (clear) {
+        setProfileData(prev => prev && ({...prev, birth_chart: undefined}));
+      }
       setSigns(['', '', '', '', '']);
       setChartSuccessMsg(clear ? 'นำดวงออกจากการจับคู่แล้ว' : 'บันทึกตำแหน่งดาวแล้ว');
     } catch (error) {
@@ -279,7 +282,7 @@ export default function ProfileScreen({
     persona?.partner_preferences?.discovered_attributes?.length || 0;
   const totalCriteria = selfAttributesCount + partnerAttributesCount;
   const localMode = savedPersona?.mode === 'local';
-  const birthChart = savedPersona?.birth_chart_summary ?? (localMode ? undefined : profileData?.birth_chart);
+  const birthChart = savedPersona?.birth_chart_summary || undefined;
 
   return (
     <ScrollView contentContainerStyle={s.container}>

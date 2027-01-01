@@ -329,15 +329,14 @@ pub async fn search(
             ..Default::default()
         };
     }
-    let viewer_chart = {
-        let raw = service
-            .repository
-            .get(CHART, &uid)
-            .await?
-            .unwrap_or_else(|| record["birth_chart"].clone());
-        serde_json::from_value::<NatalChartInterpretation>(raw)
+    let viewer_chart = match service.repository.get(CHART, &uid).await? {
+        Some(raw) if !raw.is_null() => serde_json::from_value::<NatalChartInterpretation>(raw)
             .ok()
-            .filter(|c| c.validate().is_ok())
+            .filter(|c| c.validate().is_ok()),
+        Some(_) => None,
+        None => serde_json::from_value::<NatalChartInterpretation>(record["birth_chart"].clone())
+            .ok()
+            .filter(|c| c.validate().is_ok()),
     };
     if spec.compatibility && viewer_chart.is_none() {
         return Err(invalid("เพิ่มรูป Birth Chart ในหน้าโปรไฟล์ก่อนค้นหาคนดวงเข้ากัน"));

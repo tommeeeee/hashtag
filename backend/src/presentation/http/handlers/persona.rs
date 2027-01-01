@@ -243,6 +243,7 @@ pub(crate) async fn save_chart(
     let uid = user(service.repository.as_ref(), token(&headers)).await?;
     let reading = crate::domain::birth_chart::NatalChartInterpretation::from_signs(input.signs)
         .map_err(|e| AppError(ErrorKind::Invalid, e))?;
+    sync_profile_birth_chart(service.repository.as_ref(), &uid, Some(reading.summary_text.as_str())).await?;
     service
         .repository
         .put("natal_chart", &uid, &uid, "", serde_json::json!(reading))
@@ -253,9 +254,29 @@ pub(crate) async fn save_chart(
 }
 pub(crate) async fn clear_chart(State(service): State<AppState>, headers: HeaderMap) -> ApiResult {
     let uid = user(service.repository.as_ref(), token(&headers)).await?;
+    sync_profile_birth_chart(service.repository.as_ref(), &uid, None).await?;
     service
         .repository
         .put("natal_chart", &uid, &uid, "", serde_json::Value::Null)
         .await?;
     Ok(Json(serde_json::json!({"cleared":true})))
+}
+
+async fn sync_profile_birth_chart(
+    store: &dyn crate::application::ports::Repository,
+    uid: &str,
+    birth_chart: Option<&str>,
+) -> Result<(), crate::domain::error::AppError> {
+    if let Some(mut profile) = store.get("profile", uid).await? {
+        if let Some(map) = profile.as_object_mut() {
+            map.insert(
+                "birth_chart".into(),
+                birth_chart
+                    .map(|value| serde_json::Value::String(value.to_string()))
+                    .unwrap_or(serde_json::Value::Null),
+            );
+        }
+        store.put("profile", uid, uid, "", profile).await?;
+    }
+    Ok(())
 }

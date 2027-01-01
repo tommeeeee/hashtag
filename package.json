@@ -19,6 +19,7 @@
     "test:e2e:verify": "node scripts/playwright-agent-verifier.mjs",
     "test:all": "npm run typecheck && npm run test:unit && npm run test:integration && npm run test:e2e",
     "test:containers": "bash scripts/test-containers.sh",
+    "test:docker-baseline": "bash scripts/docker-baseline.sh",
     "test:agents": "node scripts/agent-tester.mjs",
     "containers:up": "docker compose -f infra/compose.yaml up -d --build --wait",
     "containers:down": "docker compose -f infra/compose.yaml down -v",

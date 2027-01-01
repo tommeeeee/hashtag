@@ -53,6 +53,38 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+## Docker-first baseline
+
+Prerequisites: Docker Engine or Docker Desktop with Compose v2 and at least 8 GB of available memory.
+The Docker baseline runs Cargo and frontend checks sequentially, then starts the API in deterministic demo
+mode for a health smoke. It deliberately leaves all paid AI credentials empty.
+
+```sh
+npm run test:docker-baseline
+# equivalent:
+bash scripts/docker-baseline.sh
+```
+
+The runner maps the repository into containers and uses named volumes for Cargo and npm caches. It executes:
+
+```sh
+docker compose -f infra/compose.baseline.yaml run --rm rust-baseline
+docker compose -f infra/compose.baseline.yaml run --rm js-baseline
+BASELINE_API_PORT=18080 docker compose -f infra/compose.baseline.yaml up -d --build --wait api-sqlite
+curl --fail --silent --show-error http://127.0.0.1:18080/health
+```
+
+The Rust and JavaScript/Expo services are SQLite/local checks unless a PostgreSQL or pgvector service is
+explicitly configured. To inspect the existing pgvector database stack, use:
+
+```sh
+docker compose -f infra/compose.yaml up -d db
+docker compose -f infra/compose.yaml ps db
+```
+
+This only starts and verifies PostgreSQL with pgvector. It does not claim pgvector retrieval tests passed,
+and no member data or paid LLM provider is used by the baseline runner.
+
 Playwright starts an isolated API on 8089 and Expo on 8081. Stop your development web server before running it. Tests cover two real browser contexts, signup/profile/search, interest notifications, recipient acceptance, two-way private messages and blocking. Rust tests cover age/required fields, candidate privacy, auth/authorization, concurrent acceptance and rejection. Synthetic fixtures support 1–1000 users: `SEED_COUNT=100 node scripts/seed.mjs`.
 
 ## 1,000-persona staging check

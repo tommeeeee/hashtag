@@ -46,6 +46,49 @@ async fn save(app: &Router, token: &str, p: Value) {
 }
 
 #[tokio::test]
+async fn chart_clear_removes_legacy_profile_chart_and_survives_reload() {
+    let (app, _store) = setup_app_and_store().await;
+    let (token, _id) = register(&app, "chart-clear@example.test").await;
+
+    save(&app, &token, profile("Chart User", "female", "Thailand")).await;
+
+    let (save_status, saved) = request(
+        &app,
+        "POST",
+        "/v2/persona/chart",
+        &token,
+        Some(json!({"signs":["Leo","Taurus","Cancer","Pisces","Libra"]})),
+    )
+    .await;
+    assert_eq!(save_status, StatusCode::OK, "{saved}");
+
+    let profile_after_save = request(&app, "GET", "/v1/profile", &token, None).await.1;
+    assert_eq!(
+        profile_after_save["birth_chart"].as_str(),
+        saved["birth_chart"].as_str(),
+        "{profile_after_save}"
+    );
+
+    let (clear_status, cleared) =
+        request(&app, "DELETE", "/v2/persona/chart", &token, None).await;
+    assert_eq!(clear_status, StatusCode::OK, "{cleared}");
+    assert_eq!(cleared["cleared"], true);
+
+    let reloaded = request(&app, "GET", "/v1/profile", &token, None).await.1;
+    assert!(
+        reloaded["birth_chart"].is_null(),
+        "cleared chart remained in profile reload: {reloaded}"
+    );
+
+    let reloaded_persona = request(&app, "GET", "/v2/persona", &token, None).await.1;
+    assert!(
+        reloaded_persona.get("birth_chart_summary").is_none()
+            || reloaded_persona["birth_chart_summary"].is_null(),
+        "cleared chart remained in persona reload: {reloaded_persona}"
+    );
+}
+
+#[tokio::test]
 async fn phone_otp_authentication_flow_rate_limit_lockout_and_single_use() {
     let (app, _store) = setup_app_and_store().await;
     let phone = "+12025550101";
