@@ -308,6 +308,7 @@ async fn test_prompt_match_strict_filtering() {
         preferences: "kind".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        astrology_consent: false,
         visual_archetypes: vec![],
         visual_summary: None,
     };
@@ -360,6 +361,7 @@ fn valid_profile(id: &str) -> Profile {
         preferences: "serious relationship".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        astrology_consent: false,
         visual_archetypes: vec![],
         visual_summary: None,
     }
@@ -508,6 +510,7 @@ async fn profile_put_reindexes_only_when_searchable_content_changes() {
 struct MockQueryCache {
     pub search_cache: Arc<std::sync::Mutex<HashMap<String, Vec<MatchResult>>>>,
     pub get_search_calls: Arc<std::sync::atomic::AtomicUsize>,
+    pub fail_invalidation: std::sync::atomic::AtomicBool,
 }
 
 #[async_trait]
@@ -540,6 +543,70 @@ impl QueryCachePort for MockQueryCache {
             .insert(cache_key.to_string(), results.to_vec());
         Ok(())
     }
+    async fn invalidate_profile(&self, profile_id: &str) -> Result<(), DomainError> {
+        if self
+            .fail_invalidation
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(DomainError::storage("injected cache invalidation failure"));
+        }
+        self.search_cache.lock().unwrap().retain(|key, results| {
+            !key.starts_with(&format!("search_matches:{profile_id}:"))
+                && !results.iter().any(|result| result.profile.id == profile_id)
+        });
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn pending_profile_invalidation_survives_failure_and_retries_before_reads() {
+    let repo = MemoryRepository::default();
+    let cache = MockQueryCache::default();
+    cache
+        .fail_invalidation
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    repo.put(
+        "matching_invalidation",
+        "profile-a",
+        "profile-a",
+        "",
+        serde_json::json!({"token":"test-invalidation"}),
+    )
+    .await
+    .unwrap();
+
+    assert!(
+        crate::application::services::support::retry_matching_invalidation(
+            &repo,
+            Some(&cache),
+            None,
+            "profile-a"
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(
+        repo.get("matching_invalidation", "profile-a")
+            .await
+            .unwrap(),
+        Some(serde_json::json!({"token":"test-invalidation","owner":"profile-a"})),
+        "failed invalidation must retain durable retry intent"
+    );
+
+    crate::application::services::support::retry_matching_invalidation(
+        &repo,
+        Some(&cache),
+        None,
+        "profile-a",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        repo.get("matching_invalidation", "profile-a")
+            .await
+            .unwrap(),
+        Some(serde_json::Value::Null)
+    );
 }
 
 #[tokio::test]
@@ -560,6 +627,7 @@ async fn test_search_results_caching_via_service() {
         preferences: "kind".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        astrology_consent: false,
         visual_archetypes: vec![],
         visual_summary: None,
     };

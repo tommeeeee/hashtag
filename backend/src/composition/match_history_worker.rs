@@ -231,6 +231,13 @@ mod tests {
         ) -> Result<Vec<MatchImpression>, AppError> {
             Ok(self.0.lock().unwrap().clone())
         }
+
+        async fn invalidate_profile(&self, profile_id: &str) -> Result<(), AppError> {
+            self.0.lock().unwrap().retain(|impression| {
+                impression.viewer_id != profile_id && impression.candidate_id != profile_id
+            });
+            Ok(())
+        }
     }
 
     fn event() -> MatchImpressionsObserved {

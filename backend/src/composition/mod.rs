@@ -129,6 +129,7 @@ fn app_with_storage(
                         store.clone(),
                     )),
                     history: Arc::new(store.clone()),
+                    query_cache: query_cache.clone(),
                     event_bus: event_bus.clone(),
                     media: Some(Arc::new(store.clone())),
                 },

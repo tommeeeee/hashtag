@@ -50,6 +50,8 @@ pub struct PersonaAnalysis {
     pub unknowns: Vec<String>,
     pub observations_reviewed: bool,
     pub provenance: Option<AnalysisProvenance>,
+    #[serde(default)]
+    pub source_owner_hash: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

@@ -295,6 +295,45 @@ pub fn redact_private_preferences(value: &mut serde_json::Value) {
     }
 }
 
+pub fn redact_private_chart(value: &mut serde_json::Value) {
+    if value["privacy_version"] != 1 {
+        // Old snapshots have no evidence-owner metadata, so free-form fields cannot
+        // be distinguished from chart-derived content reliably.
+        if let Some(profile) = value.get_mut("profile").and_then(|v| v.as_object_mut()) {
+            profile.remove("traits");
+        }
+        for key in [
+            "reason",
+            "shared_attributes",
+            "components",
+            "match_explanation",
+            "match_percent",
+            "forward_percent",
+            "reverse_percent",
+            "score",
+        ] {
+            value.as_object_mut().map(|object| object.remove(key));
+        }
+        return;
+    }
+    let chart_owned = value
+        .get("match_explanation")
+        .and_then(|explanation| explanation.get("birth_chart"))
+        .is_some_and(|entry| !entry.is_null());
+    if chart_owned {
+        value["match_explanation"]
+            .as_object_mut()
+            .map(|explanation| explanation.remove("birth_chart"));
+        value["match_percent"] = serde_json::Value::Null;
+        value["forward_percent"] = serde_json::Value::Null;
+        value["reverse_percent"] = serde_json::Value::Null;
+        value["score"] = serde_json::Value::Null;
+        value["reason"] = serde_json::json!(
+            "Alignment with stated profile evidence; this is not a probability of relationship success."
+        );
+    }
+}
+
 /// Why a pair was excluded from matching. Callers can surface honest exclusion
 /// counts (unknown hard requirement vs. observed conflict) instead of silently
 /// dropping candidates.

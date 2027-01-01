@@ -109,7 +109,15 @@ async fn publish(index: &PersonaStore, id: &str, persona: &Persona) {
     use hastag_api::application::services::persona::PersonaIndex;
     let mut vector = vec![0.0; 1536];
     vector[0] = 1.0;
-    let record = json!({"owner":id,"persona":persona,"self_prompt":"ผู้ชาย ชอบกาแฟ","partner_prompt":"saved old spec","embedding_model":"test"});
+    // Ground each candidate in their own prompt, keeping the viewer's legacy trait ungrounded.
+    let prompt = match id {
+        "match" | "blocked" | "seen" => "ผู้หญิง อายุ30 east asian look",
+        "wrong-look" => "ผู้หญิง อายุ30 western look",
+        "wrong-gender" => "ผู้ชาย อายุ30 east asian look",
+        "visual-only" => "ผู้หญิง อายุ30 single",
+        _ => "ผู้ชาย ชอบกาแฟ",
+    };
+    let record = json!({"owner":id,"persona":persona,"self_prompt":prompt,"partner_prompt":"saved old spec","embedding_model":"test"});
     index.publish(id, &record, &vector, &vector).await.unwrap();
 }
 #[tokio::test]
@@ -170,6 +178,7 @@ async fn quota_failure_uses_fresh_candidates_and_real_judgments_without_mutating
         malformed: false,
     });
     let service = PersonaServices {
+        query_cache: None,
         repository: Arc::new(store.clone()),
         ai: ai.clone(),
         index: index.clone(),

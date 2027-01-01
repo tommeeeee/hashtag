@@ -206,6 +206,8 @@ pub trait QueryCachePort: Send + Sync {
         results: &[MatchResult],
         ttl_secs: u64,
     ) -> Result<(), DomainError>;
+    /// Remove cached v1 results where this profile was the viewer or a candidate.
+    async fn invalidate_profile(&self, profile_id: &str) -> Result<(), DomainError>;
 }
 
 /// Port for publishing asynchronous domain events to Kafka topics.
@@ -299,6 +301,8 @@ pub trait MatchHistoryPort: Send + Sync {
         since: DateTime<Utc>,
         until: DateTime<Utc>,
     ) -> Result<Vec<MatchImpression>, AppError>;
+    /// Purge snapshots where this profile was either side of a match.
+    async fn invalidate_profile(&self, profile_id: &str) -> Result<(), AppError>;
 }
 
 /// Keyset pagination cursor for chat history. `(created_at, id)` totally orders messages

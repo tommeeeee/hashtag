@@ -16,8 +16,22 @@ async fn local_search_and_chat_need_no_network_and_chart_opt_out_is_immediate() 
         }
         Err(_) => setup_app_and_store().await,
     };
-    let (a, _) = create_session(&store).await;
+    let (a, aid) = create_session(&store).await;
     let (b, bid) = create_session(&store).await;
+    for id in [&aid, &bid] {
+        store
+            .put(
+                "profile",
+                id,
+                id,
+                "",
+                json!({
+                    "id": id, "astrology_consent": true
+                }),
+            )
+            .await
+            .unwrap();
+    }
     for (token, about) in [(&a, "ชื่อ Mali ผู้หญิง อายุ29"), (&b, "ชื่อ Joe ผู้ชาย อายุ31")]
     {
         let (status, draft) = request_json(

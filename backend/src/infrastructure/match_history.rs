@@ -148,6 +148,24 @@ impl MatchHistoryPort for Store {
             .map_err(storage)?;
         rows.iter().map(Self::parse_impression).collect()
     }
+
+    async fn invalidate_profile(&self, profile_id: &str) -> Result<(), AppError> {
+        let backend = self.db.get_database_backend();
+        let placeholders = Self::placeholders(backend, 2);
+        let sql = format!(
+            "DELETE FROM match_impressions WHERE viewer_id={} OR candidate_id={}",
+            placeholders[0], placeholders[1]
+        );
+        self.db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                sql,
+                vec![profile_id.to_owned().into(), profile_id.to_owned().into()],
+            ))
+            .await
+            .map_err(storage)?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -197,5 +215,23 @@ mod tests {
             .await
             .unwrap()
             .is_empty());
+    }
+
+    #[tokio::test]
+    async fn invalidation_removes_snapshots_for_either_participant() {
+        let store = Store::in_memory().await.unwrap();
+        let at = Utc::now();
+        store
+            .record(&[
+                MatchImpression::new("owner", "candidate", Uuid::new_v4(), json!({}), at),
+                MatchImpression::new("viewer", "owner", Uuid::new_v4(), json!({}), at),
+            ])
+            .await
+            .unwrap();
+
+        store.invalidate_profile("owner").await.unwrap();
+
+        assert!(store.list_latest("owner", 10).await.unwrap().is_empty());
+        assert!(store.list_latest("viewer", 10).await.unwrap().is_empty());
     }
 }

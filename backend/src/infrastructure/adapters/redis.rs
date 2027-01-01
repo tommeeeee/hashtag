@@ -276,7 +276,10 @@ impl RedisAdapter {
                 redis::cmd("GET").arg(&key).query_async(&mut conn).await;
             if let Ok(Some(val_str)) = res {
                 if let Ok(vec) = serde_json::from_str::<Vec<f32>>(&val_str) {
-                    tracing::debug!(prompt = %normalized_prompt, "Redis query embedding cache hit");
+                    tracing::debug!(
+                        prompt_chars = normalized_prompt.chars().count(),
+                        "Redis query embedding cache hit"
+                    );
                     return Some(vec);
                 }
             }
@@ -286,7 +289,10 @@ impl RedisAdapter {
             let now = Instant::now();
             if let Some((vec, created_at, ttl)) = state.query_embeddings.get(&key).cloned() {
                 if now.duration_since(created_at) < ttl {
-                    tracing::debug!(prompt = %normalized_prompt, "In-memory query embedding cache hit");
+                    tracing::debug!(
+                        prompt_chars = normalized_prompt.chars().count(),
+                        "In-memory query embedding cache hit"
+                    );
                     return Some(vec);
                 } else {
                     state.query_embeddings.remove(&key);
@@ -399,6 +405,71 @@ impl RedisAdapter {
         }
         Ok(())
     }
+
+    pub async fn invalidate_profile_results(&self, profile_id: &str) -> Result<(), DomainError> {
+        let viewer_prefix = format!("cache:search_matches:{profile_id}:");
+        if let Some(conn) = &self.conn {
+            let mut conn = conn.clone();
+            let mut cursor = 0_u64;
+            loop {
+                let (next, keys): (u64, Vec<String>) = redis::cmd("SCAN")
+                    .arg(cursor)
+                    .arg("MATCH")
+                    .arg("cache:search_matches:*")
+                    .arg("COUNT")
+                    .arg(100)
+                    .query_async(&mut conn)
+                    .await
+                    .map_err(|error| {
+                        DomainError::storage(format!("Cannot scan search-result cache: {error}"))
+                    })?;
+                for key in keys {
+                    let should_delete = if key.starts_with(&viewer_prefix) {
+                        true
+                    } else {
+                        let cached: Option<String> = redis::cmd("GET")
+                            .arg(&key)
+                            .query_async(&mut conn)
+                            .await
+                            .map_err(|error| {
+                                DomainError::storage(format!(
+                                    "Cannot read search-result cache during invalidation: {error}"
+                                ))
+                            })?;
+                        cached.is_some_and(|raw| {
+                            serde_json::from_str::<Vec<MatchResult>>(&raw)
+                                .map(|results| {
+                                    results.iter().any(|result| result.profile.id == profile_id)
+                                })
+                                .unwrap_or(true)
+                        })
+                    };
+                    if should_delete {
+                        redis::cmd("DEL")
+                            .arg(&key)
+                            .query_async::<()>(&mut conn)
+                            .await
+                            .map_err(|error| {
+                                DomainError::storage(format!(
+                                    "Cannot delete search-result cache during invalidation: {error}"
+                                ))
+                            })?;
+                    }
+                }
+                cursor = next;
+                if cursor == 0 {
+                    break;
+                }
+            }
+        } else {
+            let mut state = self.in_memory.lock().await;
+            state.search_results.retain(|key, (results, _, _)| {
+                !key.starts_with(&viewer_prefix)
+                    && !results.iter().any(|result| result.profile.id == profile_id)
+            });
+        }
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -425,6 +496,9 @@ impl QueryCachePort for RedisAdapter {
         ttl_secs: u64,
     ) -> Result<(), DomainError> {
         self.set_search_results(cache_key, results, ttl_secs).await
+    }
+    async fn invalidate_profile(&self, profile_id: &str) -> Result<(), DomainError> {
+        self.invalidate_profile_results(profile_id).await
     }
 }
 

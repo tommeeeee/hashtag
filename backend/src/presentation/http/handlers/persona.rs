@@ -243,23 +243,67 @@ pub(crate) async fn save_chart(
     let uid = user(service.repository.as_ref(), token(&headers)).await?;
     let reading = crate::domain::birth_chart::NatalChartInterpretation::from_signs(input.signs)
         .map_err(|e| AppError(ErrorKind::Invalid, e))?;
-    sync_profile_birth_chart(service.repository.as_ref(), &uid, Some(reading.summary_text.as_str())).await?;
+    crate::application::services::support::mark_matching_invalidation(
+        service.repository.as_ref(),
+        &uid,
+    )
+    .await?;
     service
         .repository
         .put("natal_chart", &uid, &uid, "", serde_json::json!(reading))
         .await?;
+    sync_profile_birth_chart(
+        service.repository.as_ref(),
+        &uid,
+        Some(reading.summary_text.as_str()),
+    )
+    .await?;
+    crate::application::services::support::mark_matching_invalidation(
+        service.repository.as_ref(),
+        &uid,
+    )
+    .await?;
+    retry_chart_invalidation(&service, &uid).await?;
     Ok(Json(
         serde_json::json!({"birth_chart":reading.summary_text}),
     ))
 }
 pub(crate) async fn clear_chart(State(service): State<AppState>, headers: HeaderMap) -> ApiResult {
     let uid = user(service.repository.as_ref(), token(&headers)).await?;
+    crate::application::services::support::mark_matching_invalidation(
+        service.repository.as_ref(),
+        &uid,
+    )
+    .await?;
+    // Revoke profile consent first so partial failures fail closed for V1 and V2.
     sync_profile_birth_chart(service.repository.as_ref(), &uid, None).await?;
     service
         .repository
         .put("natal_chart", &uid, &uid, "", serde_json::Value::Null)
         .await?;
+    crate::application::services::support::mark_matching_invalidation(
+        service.repository.as_ref(),
+        &uid,
+    )
+    .await?;
+    retry_chart_invalidation(&service, &uid).await?;
     Ok(Json(serde_json::json!({"cleared":true})))
+}
+
+async fn retry_chart_invalidation(
+    service: &crate::application::services::Services,
+    uid: &str,
+) -> Result<(), crate::domain::error::AppError> {
+    crate::application::services::support::retry_matching_invalidation(
+        service.repository.as_ref(),
+        service.query_cache.as_deref(),
+        service
+            .persona
+            .as_ref()
+            .map(|persona| persona.history.as_ref()),
+        uid,
+    )
+    .await
 }
 
 async fn sync_profile_birth_chart(
@@ -274,6 +318,10 @@ async fn sync_profile_birth_chart(
                 birth_chart
                     .map(|value| serde_json::Value::String(value.to_string()))
                     .unwrap_or(serde_json::Value::Null),
+            );
+            map.insert(
+                "astrology_consent".into(),
+                serde_json::json!(birth_chart.is_some()),
             );
         }
         store.put("profile", uid, uid, "", profile).await?;

@@ -330,7 +330,7 @@ pub(super) fn value_supported(
     // translation pairs while still rejecting values unrelated to the quote.
     matcher.similarity(&val_clean, &ev_clean) >= 0.5
 }
-pub(super) fn scalar_supported(attribute: &str, value: &str, source: &str) -> bool {
+pub fn scalar_supported(attribute: &str, value: &str, source: &str) -> bool {
     if source_has(source, value) {
         return true;
     }
@@ -382,7 +382,7 @@ pub(super) fn scalar_supported(attribute: &str, value: &str, source: &str) -> bo
         source_has(source, a) && normalize_value(attribute, a) == normalize_value(attribute, value)
     })
 }
-pub(super) fn contains_age(source: &str, age: u32) -> bool {
+pub fn contains_age(source: &str, age: u32) -> bool {
     let age = age.to_string();
     source
         .split(|c: char| !c.is_ascii_digit())

@@ -1,5 +1,4 @@
 //! Matching port adapter delegating to vector/hybrid search.
-use super::RedisAdapter;
 use crate::{
     application::ports::{MatchResult, Matcher},
     domain::{
@@ -45,20 +44,7 @@ impl Matcher for ProviderMatcher {
             })
     }
     async fn search(&self, prompt: &str, user_id: &str) -> Result<Vec<MatchResult>, AppError> {
-        let cache = RedisAdapter::get_shared();
-        let normalized = crate::application::services::support::normalize_query_prompt(prompt);
-        let cache_key = crate::application::services::support::compute_search_cache_key(
-            user_id,
-            &normalized,
-            None,
-        );
-
-        if let Some(cached) = cache.get_search_results(&cache_key).await {
-            tracing::info!(user_id, "ProviderMatcher: search cache hit");
-            return Ok(cached);
-        }
-
-        let results = matching::search_store(prompt, user_id, &self.store)
+        matching::search_store(prompt, user_id, &self.store)
             .await
             .map_err(|e| {
                 tracing::warn!(error=%e,"matching failed");
@@ -66,32 +52,15 @@ impl Matcher for ProviderMatcher {
                     ErrorKind::Unavailable,
                     "Matching provider unavailable".into(),
                 )
-            })?;
-
-        let _ = cache.set_search_results(&cache_key, &results, 900).await;
-        Ok(results)
+            })
     }
     async fn search_with_criteria(
         &self,
         prompt: &str,
-        criteria: &PromptCriteria,
+        _criteria: &PromptCriteria,
         user_id: &str,
     ) -> Result<Vec<MatchResult>, AppError> {
-        let cache = RedisAdapter::get_shared();
-        let normalized = crate::application::services::support::normalize_query_prompt(prompt);
-        let cache_key = crate::application::services::support::compute_search_cache_key(
-            user_id,
-            &normalized,
-            Some(criteria),
-        );
-
-        if let Some(cached) = cache.get_search_results(&cache_key).await {
-            tracing::info!(user_id, "ProviderMatcher: search_with_criteria cache hit");
-            return Ok(cached);
-        }
-
         let results = self.search(prompt, user_id).await?;
-        let _ = cache.set_search_results(&cache_key, &results, 900).await;
         Ok(results)
     }
 }

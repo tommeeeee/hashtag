@@ -1,7 +1,10 @@
 //! Profile use cases: persisted forms plus the reviewed-persona bridge.
 
 use super::super::services::{
-    support::{compute_profile_fingerprint, invalid, missing, user},
+    support::{
+        compute_profile_fingerprint, invalid, mark_matching_invalidation, missing,
+        retry_matching_invalidation, user,
+    },
     AppResult, Services,
 };
 use crate::domain::{
@@ -27,25 +30,47 @@ pub async fn profile_put(service: &Services, token: Option<&str>, mut p: Profile
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
     tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    retry_matching_invalidation(
+        store,
+        service.query_cache.as_deref(),
+        service
+            .persona
+            .as_ref()
+            .map(|persona| persona.history.as_ref()),
+        &uid,
+    )
+    .await?;
     p.validate(Utc::now().date_naive())?;
     p.id = uid.clone();
 
     let new_fingerprint = compute_profile_fingerprint(&p);
+    let existing_val = store.get("profile", &uid).await?;
+    let existing_profile = existing_val
+        .as_ref()
+        .and_then(|value| serde_json::from_value::<Profile>(value.clone()).ok());
+    let invalidate_matching_data = existing_profile.as_ref().is_none_or(|old| {
+        old.astrology_consent != p.astrology_consent
+            || old.birth_date != p.birth_date
+            || old.birth_chart != p.birth_chart
+    });
+    if invalidate_matching_data {
+        mark_matching_invalidation(store, &uid).await?;
+    }
     let mut should_reindex = true;
 
     // Cost Bomb #3 Fix: Compare new profile searchable content against existing stored fingerprint
-    if let Ok(Some(existing_val)) = store.get("profile", &uid).await {
-        if let Ok(existing_profile) = serde_json::from_value::<Profile>(existing_val.clone()) {
-            let existing_fingerprint = compute_profile_fingerprint(&existing_profile);
-            if existing_fingerprint == new_fingerprint {
-                let emb_absent = match store.get("embedding", &uid).await {
-                    Ok(Some(_)) => false,
-                    Ok(None) => existing_val.get("profile_fingerprint").is_none(),
-                    Err(_) => false,
-                };
-                if !emb_absent {
-                    should_reindex = false;
-                }
+    if let (Some(existing_val), Some(existing_profile)) =
+        (existing_val.as_ref(), existing_profile.as_ref())
+    {
+        let existing_fingerprint = compute_profile_fingerprint(existing_profile);
+        if existing_fingerprint == new_fingerprint {
+            let emb_absent = match store.get("embedding", &uid).await {
+                Ok(Some(_)) => false,
+                Ok(None) => existing_val.get("profile_fingerprint").is_none(),
+                Err(_) => false,
+            };
+            if !emb_absent {
+                should_reindex = false;
             }
         }
     }
@@ -67,6 +92,19 @@ pub async fn profile_put(service: &Services, token: Option<&str>, mut p: Profile
         map.insert("profile_fingerprint".into(), json!(new_fingerprint));
     }
     store.put("profile", &uid, &uid, "", value.clone()).await?;
+    if invalidate_matching_data {
+        mark_matching_invalidation(store, &uid).await?;
+        retry_matching_invalidation(
+            store,
+            service.query_cache.as_deref(),
+            service
+                .persona
+                .as_ref()
+                .map(|persona| persona.history.as_ref()),
+            &uid,
+        )
+        .await?;
+    }
     Ok(value)
 }
 
