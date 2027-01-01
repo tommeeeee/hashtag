@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS chart_revisions (
     consent JSONB NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (chart_id, revision),
+    UNIQUE (chart_id, revision, owner_id),
     FOREIGN KEY (chart_id, owner_id) REFERENCES charts(chart_id, owner_id) ON DELETE CASCADE,
     FOREIGN KEY (source_document_ref, owner_id)
         REFERENCES chart_source_documents(document_ref, owner_id) ON DELETE CASCADE
@@ -43,6 +44,7 @@ CREATE TABLE IF NOT EXISTS chart_facts (
     fact_id TEXT PRIMARY KEY,
     chart_id TEXT NOT NULL,
     revision INTEGER NOT NULL,
+    owner_id UUID NOT NULL,
     fact_kind TEXT NOT NULL CHECK (fact_kind IN ('observed', 'derived')),
     fact_key TEXT NOT NULL,
     value_type TEXT NOT NULL CHECK (
@@ -61,13 +63,16 @@ CREATE TABLE IF NOT EXISTS chart_facts (
     extractor_confidence DOUBLE PRECISION CHECK (extractor_confidence IS NULL OR extractor_confidence BETWEEN 0 AND 1),
     extensions JSONB NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (chart_id, revision) REFERENCES chart_revisions(chart_id, revision) ON DELETE CASCADE
+    UNIQUE (fact_id, owner_id),
+    FOREIGN KEY (chart_id, revision, owner_id)
+        REFERENCES chart_revisions(chart_id, revision, owner_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS chart_fact_evidence (
     evidence_id TEXT PRIMARY KEY,
-    fact_id TEXT NOT NULL REFERENCES chart_facts(fact_id) ON DELETE CASCADE,
-    document_ref TEXT REFERENCES chart_source_documents(document_ref) ON DELETE SET NULL,
+    fact_id TEXT NOT NULL,
+    owner_id UUID NOT NULL,
+    document_ref TEXT,
     page INTEGER CHECK (page IS NULL OR page > 0),
     bbox_norm JSONB,
     raw_redacted TEXT,
@@ -76,12 +81,15 @@ CREATE TABLE IF NOT EXISTS chart_fact_evidence (
     prompt_version TEXT,
     schema_version TEXT,
     input_hash TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (fact_id, owner_id) REFERENCES chart_facts(fact_id, owner_id) ON DELETE CASCADE,
+    FOREIGN KEY (document_ref, owner_id)
+        REFERENCES chart_source_documents(document_ref, owner_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS chart_fact_corrections (
     correction_id TEXT PRIMARY KEY,
-    fact_id TEXT NOT NULL REFERENCES chart_facts(fact_id) ON DELETE CASCADE,
+    fact_id TEXT NOT NULL,
     owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     previous_value JSONB,
     corrected_value JSONB,
@@ -92,7 +100,8 @@ CREATE TABLE IF NOT EXISTS chart_fact_corrections (
         corrected_status IN ('observed', 'computed', 'user_corrected', 'unknown', 'ambiguous', 'conflicting', 'not_applicable')
     ),
     corrected_by TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (fact_id, owner_id) REFERENCES chart_facts(fact_id, owner_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS chart_reviews (
@@ -104,7 +113,8 @@ CREATE TABLE IF NOT EXISTS chart_reviews (
     reviewed_by TEXT,
     details JSONB NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (chart_id, revision) REFERENCES chart_revisions(chart_id, revision) ON DELETE CASCADE
+    FOREIGN KEY (chart_id, revision, owner_id)
+        REFERENCES chart_revisions(chart_id, revision, owner_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS chart_consent_events (
@@ -119,7 +129,8 @@ CREATE TABLE IF NOT EXISTS chart_consent_events (
     consent_version INTEGER NOT NULL CHECK (consent_version > 0),
     revoked_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (chart_id, revision) REFERENCES chart_revisions(chart_id, revision) ON DELETE CASCADE
+    FOREIGN KEY (chart_id, revision, owner_id)
+        REFERENCES chart_revisions(chart_id, revision, owner_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS chart_pair_evaluations (

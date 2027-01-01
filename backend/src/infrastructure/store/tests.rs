@@ -413,6 +413,10 @@ async fn chart_platform_migration_supports_multiple_charts_and_revisions_per_own
         .create_user_with_phone("+66855550123", "Synthetic owner")
         .await
         .unwrap();
+    let other_owner = store
+        .create_user_with_phone("+66855550124", "Other synthetic owner")
+        .await
+        .unwrap();
     let backend = store.db.get_database_backend();
 
     store
@@ -504,13 +508,76 @@ async fn chart_platform_migration_supports_multiple_charts_and_revisions_per_own
         0
     );
 
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_facts (fact_id, chart_id, revision, owner_id, fact_kind, fact_key, value_type, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            vec![
+                "synthetic-fact".into(),
+                "synthetic-chart-a".into(),
+                1.into(),
+                owner.id.into(),
+                "observed".into(),
+                "fixture.synthetic.fact".into(),
+                "text".into(),
+                "observed".into(),
+            ],
+        ))
+        .await
+        .unwrap();
+
     assert!(store
         .db
-        .execute(Statement::from_string(
+        .execute(Statement::from_sql_and_values(
             backend,
-            "INSERT INTO chart_facts (fact_id, chart_id, revision, fact_kind, fact_key, value_type, status) \
-             VALUES ('bad-fact', 'synthetic-chart-a', 1, 'observed', 'fixture.key', 'text', 'invented-status')"
-                .to_owned(),
+            "INSERT INTO chart_consent_events (consent_event_id, chart_id, revision, owner_id, consent_kind, granted, consent_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            vec![
+                "synthetic-consent".into(),
+                "synthetic-chart-a".into(),
+                1.into(),
+                owner.id.into(),
+                "use_for_matching".into(),
+                false.into(),
+                1.into(),
+            ],
+        ))
+        .await
+        .is_ok());
+
+    assert!(store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_consent_events (consent_event_id, chart_id, revision, owner_id, consent_kind, granted, consent_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            vec![
+                "foreign-consent".into(),
+                "synthetic-chart-a".into(),
+                1.into(),
+                other_owner.id.into(),
+                "use_for_matching".into(),
+                true.into(),
+                1.into(),
+            ],
+        ))
+        .await
+        .is_err());
+
+    assert!(store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_facts (fact_id, chart_id, revision, owner_id, fact_kind, fact_key, value_type, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            vec![
+                "bad-fact".into(),
+                "synthetic-chart-a".into(),
+                1.into(),
+                owner.id.into(),
+                "observed".into(),
+                "fixture.key".into(),
+                "text".into(),
+                "invented-status".into(),
+            ],
         ))
         .await
         .is_err());
