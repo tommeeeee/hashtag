@@ -77,6 +77,24 @@ test('exhaustive oracle rejects missing required values and reciprocal violation
   }, { constraints: {} }).reason, 'reciprocal_smoking_preference');
 });
 
+test('synthetic regression corpus enforces Thai hard constraints and missing-data behavior', async () => {
+  const fixturePath = resolve(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'regression-cases.json');
+  const fixture = JSON.parse(await readFile(fixturePath, 'utf8'));
+
+  assert.equal(fixture.metadata.syntheticOnly, true);
+  assert.equal(fixture.metadata.realMemberDataIncluded, false);
+  assert.equal(fixture.metadata.realPreferenceOutcomesIncluded, false);
+  assert.ok(fixture.cases.some((regression) => regression.id === 'thai-multi-constraint-match'));
+  assert.ok(fixture.cases.some((regression) => regression.id === 'thai-optional-filter-opt-out'));
+
+  for (const regression of fixture.cases) {
+    const user = { ...fixture.defaults.user, ...regression.user };
+    const candidate = { ...fixture.defaults.candidate, ...regression.candidate };
+    const actual = checkEligibility(user, candidate, { constraints: regression.constraints });
+    assert.deepEqual(actual, regression.expected, regression.id);
+  }
+});
+
 test('synthetic labels are explicitly non-real outcomes and expose both response classes', () => {
   const profile = {
     id: 'synthetic-person-a',
