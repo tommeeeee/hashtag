@@ -364,6 +364,13 @@ fn private_reverse_preferences_are_redacted_from_serialized_score() {
     // ...while the viewer's own spec canary survives (no over-redaction).
     assert!(redacted.contains("CANARY_OWN_SPEC_Y7"));
 
+    value["match_explanation"]["birth_chart"] = serde_json::json!({"text":"PRIVATE_CHART_CANARY"});
+    redact_private_chart(&mut value);
+    assert!(
+        !value.to_string().contains("PRIVATE_CHART_CANARY"),
+        "private chart evidence must not survive outward-result redaction"
+    );
+
     for c in value["components"].as_array().unwrap() {
         match c["direction"].as_str() {
             Some("them_to_you") => {

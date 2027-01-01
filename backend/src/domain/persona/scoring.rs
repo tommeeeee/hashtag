@@ -295,6 +295,60 @@ pub fn redact_private_preferences(value: &mut serde_json::Value) {
     }
 }
 
+pub fn redact_private_chart(value: &mut serde_json::Value) {
+    if value["reason"].as_str().is_some_and(chart_label) {
+        value["reason"] = serde_json::json!(
+            "Alignment with stated profile evidence; this is not a probability of relationship success."
+        );
+    }
+    redact_private_chart_fields(value);
+}
+
+fn chart_label(value: &str) -> bool {
+    let normalized = value
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect::<String>();
+    [
+        "birthchart",
+        "natalchart",
+        "astrology",
+        "zodiac",
+        "horoscope",
+        "โหราศาสตร์",
+        "ราศี",
+    ]
+    .iter()
+    .any(|marker| normalized.contains(marker))
+}
+
+fn redact_private_chart_fields(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(object) => {
+            object.retain(|key, _| !chart_label(key));
+            let chart_entry = ["dimension", "attribute", "kind", "label"]
+                .iter()
+                .filter_map(|key| object.get(*key).and_then(serde_json::Value::as_str))
+                .any(chart_label);
+            if chart_entry {
+                object.clear();
+                return;
+            }
+            for value in object.values_mut() {
+                redact_private_chart_fields(value);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            items.retain_mut(|item| {
+                redact_private_chart_fields(item);
+                !item.is_null() && item.as_object().is_none_or(|object| !object.is_empty())
+            });
+        }
+        _ => {}
+    }
+}
+
 /// Why a pair was excluded from matching. Callers can surface honest exclusion
 /// counts (unknown hard requirement vs. observed conflict) instead of silently
 /// dropping candidates.

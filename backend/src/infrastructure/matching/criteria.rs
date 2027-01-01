@@ -49,8 +49,11 @@ pub fn evaluate_astrology_and_birth_chart(
     candidate: &Profile,
     user: Option<&Profile>,
 ) -> (f64, String) {
+    let Some(user) = user.filter(|user| candidate.mutually_consented_to_astrology(user)) else {
+        return (0.0, String::new());
+    };
     let cand_zodiac = zodiac_sign_and_element(&candidate.birth_date);
-    let user_zodiac = user.and_then(|u| zodiac_sign_and_element(&u.birth_date));
+    let user_zodiac = zodiac_sign_and_element(&user.birth_date);
 
     match (user_zodiac, cand_zodiac) {
         (Some((u_sign, u_thai, u_elem)), Some((c_sign, c_thai, c_elem))) => {
@@ -765,6 +768,11 @@ pub fn score_candidate(
 
     let similarity = (raw_similarity + astro_bonus + visual_bonus).clamp(0.0, 1.0);
     breakdown.vector_similarity = similarity;
+    let astrology_detail = if astro_summary.is_empty() {
+        String::new()
+    } else {
+        format!(" Astrology & Birth Chart: [{astro_summary}].")
+    };
 
     let matched_tags_desc = if breakdown.matched_tags.is_empty() {
         "none specified".into()
@@ -800,7 +808,7 @@ pub fn score_candidate(
     };
 
     let reason = format!(
-        "Vector similarity: {:.2}. Criteria breakdown: [Matched tags: {}; Shared hobbies: {}; All interests: {}; Intent: {}; Location: {}; Occupation/Education: {} / {}; Hard filters: 100% satisfied; Mutual constraints: satisfied]. Astrology & Birth Chart: [{}].{} Suggested from shared interests: {}.",
+        "Vector similarity: {:.2}. Criteria breakdown: [Matched tags: {}; Shared hobbies: {}; All interests: {}; Intent: {}; Location: {}; Occupation/Education: {} / {}; Hard filters: 100% satisfied; Mutual constraints: satisfied].{}{} Suggested from shared interests: {}.",
         similarity,
         matched_tags_desc,
         shared_user_desc,
@@ -809,7 +817,7 @@ pub fn score_candidate(
         candidate.country,
         candidate.occupation,
         candidate.education,
-        astro_summary,
+        astrology_detail,
         visual_desc,
         candidate
             .hobbies

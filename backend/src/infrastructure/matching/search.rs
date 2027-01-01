@@ -450,9 +450,14 @@ pub async fn search_store(
             } else {
                 shared_with_user.join(", ")
             };
+            let astrology_detail = if astro_summary.is_empty() {
+                String::new()
+            } else {
+                format!(" Astrology & Birth Chart: [{astro_summary}].")
+            };
 
             let reason = format!(
-                "Vector similarity: {:.2}. Criteria breakdown: [Matched tags: {}; Shared hobbies: {}; All interests: {}; Intent: {}; Location: {}; Occupation/Education: {} / {}; Hard filters: 100% satisfied; Mutual constraints: satisfied]. Astrology & Birth Chart: [{}]. Retrieved from interests: {}.",
+                "Vector similarity: {:.2}. Criteria breakdown: [Matched tags: {}; Shared hobbies: {}; All interests: {}; Intent: {}; Location: {}; Occupation/Education: {} / {}; Hard filters: 100% satisfied; Mutual constraints: satisfied].{} Retrieved from interests: {}.",
                 similarity,
                 matched_tags_desc,
                 shared_user_desc,
@@ -461,7 +466,7 @@ pub async fn search_store(
                 p.country,
                 p.occupation,
                 p.education,
-                astro_summary,
+                astrology_detail,
                 p.hobbies.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
             );
 

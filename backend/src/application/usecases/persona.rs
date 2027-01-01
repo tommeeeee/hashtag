@@ -71,7 +71,58 @@ fn strip_chart(persona: &mut Persona) {
     persona
         .self_profile
         .discovered_attributes
-        .retain(|a| a.dimension != "birth_chart");
+        .retain(|attribute| {
+            !chart_attribute(&attribute.dimension) && !chart_attribute(&attribute.label)
+        });
+    persona
+        .partner_preferences
+        .discovered_attributes
+        .retain(|attribute| {
+            !chart_attribute(&attribute.dimension) && !chart_attribute(&attribute.label)
+        });
+    persona
+        .partner_preferences
+        .criteria
+        .retain(|criterion| !chart_attribute(&criterion.attribute));
+    persona
+        .self_profile
+        .traits
+        .retain(|trait_| !chart_attribute(&trait_.attribute));
+    if let Some(analysis) = &mut persona.analysis {
+        if chart_attribute(&analysis.self_summary) {
+            analysis.self_summary.clear();
+        }
+        if chart_attribute(&analysis.partner_summary) {
+            analysis.partner_summary.clear();
+        }
+        analysis.personality_observations.retain(|observation| {
+            !chart_attribute(&observation.trait_key)
+                && !chart_attribute(&observation.interpretation)
+                && !chart_attribute(&observation.basis)
+        });
+        analysis
+            .unknowns
+            .retain(|unknown| !chart_attribute(unknown));
+    }
+}
+
+fn chart_attribute(value: &str) -> bool {
+    let normalized = value
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect::<String>();
+    [
+        "birthchart",
+        "natalchart",
+        "astrology",
+        "zodiac",
+        "horoscope",
+        "โหราศาสตร์",
+        "ราศี",
+    ]
+    .iter()
+    .any(|marker| normalized.contains(marker))
 }
 
 fn simple_preferences(spec: &MatchSpec) -> Option<crate::domain::persona::PartnerPreferences> {
@@ -174,6 +225,7 @@ pub async fn extract(
     if persona.self_profile.age.is_some_and(|age| age < 18) {
         return Err(invalid("Members must be at least 18 years old"));
     }
+    strip_chart(&mut persona);
     crate::domain::persona::promote_gender_requirement(&mut persona.partner_preferences);
     let draft_id = Uuid::new_v4().to_string();
     let draft = json!({"structured_matching":spec.active(),"id":draft_id,"owner":uid,"self_prompt":input.self_prompt.trim(),"partner_prompt":input.partner_prompt.trim(),"persona":persona,"identity":input.identity,"adult_confirmed":true,"expires_at":Utc::now().timestamp()+900,"mode":service.ai.mode()});
@@ -220,6 +272,7 @@ pub async fn confirm(
     }
     let mut persona: Persona =
         serde_json::from_value(draft["persona"].clone()).map_err(|_| internal("Invalid draft"))?;
+    strip_chart(&mut persona);
     if let Some(analysis) = &mut persona.analysis {
         analysis.observations_reviewed = input.accept_personality_observations;
     }
@@ -590,11 +643,13 @@ pub async fn search(
             let candidate_id = snapshot["profile"]["id"]
                 .as_str()
                 .ok_or_else(|| internal("Match result is missing a candidate id"))?;
+            let mut stored_snapshot = snapshot.clone();
+            crate::domain::persona::redact_private_chart(&mut stored_snapshot);
             Ok(MatchImpression::new(
                 &uid,
                 candidate_id,
                 search_id,
-                snapshot.clone(),
+                stored_snapshot,
                 matched_at,
             ))
         })
@@ -1018,6 +1073,8 @@ async fn blocked_peers(
 }
 pub fn embedding_texts(persona: &Persona) -> Result<Vec<String>, AppError> {
     // Serialize extracted, reviewed facts rather than raw prose: ownership cannot bleed across vectors.
+    let mut persona = persona.clone();
+    strip_chart(&mut persona);
     let profile = &persona.self_profile;
     let self_facts = json!({"age":profile.age,"gender":profile.gender,"country":profile.country,"education":profile.education,"occupation":profile.occupation,"mbti":profile.mbti,"traits":profile.traits.iter().map(|t|json!({"attribute":t.attribute,"value":t.value})).collect::<Vec<_>>(),"nodes":profile.discovered_attributes.iter().map(|n|json!({"dimension":n.dimension,"label":n.label,"value":n.value,"ontology_path":n.ontology_path})).collect::<Vec<_>>()});
     let wanted=persona.partner_preferences.criteria.iter().map(|c|json!({"attribute":c.attribute,"value":c.value,"min":c.min,"max":c.max,"kind":c.kind})).collect::<Vec<_>>();
@@ -1517,6 +1574,31 @@ mod tests {
         assert!(shared.as_array().unwrap().iter().any(
             |item| item["kind"] == "education" && item["value"] == "Chulalongkorn   University"
         ));
+    }
+
+    #[test]
+    fn private_chart_attributes_are_not_added_to_persona_embeddings() {
+        let mut persona = Persona::default();
+        persona.self_profile.discovered_attributes.push(
+            crate::domain::persona::DiscoveredAttribute {
+                dimension: "birth_chart".into(),
+                label: "Private chart".into(),
+                value: "PRIVATE_CHART_EMBEDDING_CANARY".into(),
+                ..Default::default()
+            },
+        );
+        persona.partner_preferences.discovered_attributes.push(
+            crate::domain::persona::DiscoveredAttribute {
+                dimension: "birth_chart".into(),
+                label: "Private chart preference".into(),
+                value: "PRIVATE_CHART_REVERSE_CANARY".into(),
+                ..Default::default()
+            },
+        );
+
+        let text = embedding_texts(&persona).unwrap().join("\n");
+        assert!(!text.contains("PRIVATE_CHART_EMBEDDING_CANARY"));
+        assert!(!text.contains("PRIVATE_CHART_REVERSE_CANARY"));
     }
 
     #[test]

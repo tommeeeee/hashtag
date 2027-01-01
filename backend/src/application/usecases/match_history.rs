@@ -57,6 +57,7 @@ pub async fn history(
             // Legacy snapshots may predate redaction; strip private reverse preferences on
             // read so history never exposes the other user's desired values or evidence.
             crate::domain::persona::redact_private_preferences(&mut item);
+            crate::domain::persona::redact_private_chart(&mut item);
             item["id"] = json!(impression.id);
             item["search_id"] = json!(impression.search_id);
             item["candidate_id"] = json!(impression.candidate_id);
@@ -131,7 +132,10 @@ fn weekly_insights(
         .len();
     let mut groups: HashMap<(String, String, String), (String, HashSet<String>)> = HashMap::new();
     for impression in impressions {
-        let Some(shared) = impression.snapshot["shared_attributes"].as_array() else {
+        let mut snapshot = impression.snapshot.clone();
+        crate::domain::persona::redact_private_preferences(&mut snapshot);
+        crate::domain::persona::redact_private_chart(&mut snapshot);
+        let Some(shared) = snapshot["shared_attributes"].as_array() else {
             continue;
         };
         for attribute in shared {

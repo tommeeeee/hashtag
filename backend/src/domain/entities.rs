@@ -255,6 +255,9 @@ pub struct Profile {
     pub preferences: String,
     pub country: String,
     pub birth_chart: Option<String>,
+    /// Matching on astrology is allowed only after an affirmative user opt-in.
+    #[serde(default)]
+    pub astrology_consent: bool,
     #[serde(default)]
     pub visual_archetypes: Vec<String>,
     #[serde(default)]
@@ -301,6 +304,10 @@ impl From<&Profile> for Candidate {
 }
 
 impl Profile {
+    pub fn mutually_consented_to_astrology(&self, other: &Self) -> bool {
+        self.astrology_consent && other.astrology_consent
+    }
+
     /// Text shared by profile embedding, retrieval and fingerprint generation.
     pub fn searchable_content(&self) -> String {
         format!(
@@ -376,6 +383,7 @@ mod tests {
             preferences: "Kind".into(),
             country: "Thailand".into(),
             birth_chart: Some("private chart".into()),
+            astrology_consent: false,
             visual_archetypes: vec![],
             visual_summary: None,
         }

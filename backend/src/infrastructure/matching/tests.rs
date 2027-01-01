@@ -22,6 +22,7 @@ fn test_profile(
         preferences: pref.into(),
         country: country.into(),
         birth_chart: None,
+        astrology_consent: false,
         visual_archetypes: vec![],
         visual_summary: None,
     }
@@ -57,6 +58,50 @@ fn gender_parser_has_word_boundaries() {
 fn invalid_birthdays_are_excluded() {
     assert_eq!(age("2099-01-01"), None);
     assert_eq!(age("not a date"), None);
+}
+
+#[test]
+fn v1_match_scores_do_not_use_birth_date_as_astrology_evidence() {
+    let seeker = test_profile("seeker", "Seeker", "female", "Thailand", vec!["coffee"], "");
+    let mut same_sign = test_profile(
+        "candidate-a",
+        "Candidate A",
+        "male",
+        "Thailand",
+        vec!["coffee"],
+        "",
+    );
+    let mut different_sign = same_sign.clone();
+    same_sign.birth_date = "1996-04-10".into();
+    different_sign.birth_date = "1996-06-10".into();
+    let criteria = PromptCriteria::default();
+    let seeker_vector = [1.0, 0.0];
+    let candidate_vector = [0.8, 0.6];
+
+    let same_sign_score = score_candidate(
+        &same_sign,
+        Some(&seeker),
+        &criteria,
+        &seeker_vector,
+        &candidate_vector,
+    )
+    .unwrap();
+    let different_sign_score = score_candidate(
+        &different_sign,
+        Some(&seeker),
+        &criteria,
+        &seeker_vector,
+        &candidate_vector,
+    )
+    .unwrap();
+
+    assert_eq!(
+        same_sign_score.vector_similarity,
+        different_sign_score.vector_similarity
+    );
+    assert!(!same_sign_score.reason.contains("Astrology"));
+    assert!(!same_sign_score.reason.contains("Aries"));
+    assert!(!different_sign_score.reason.contains("Cancer"));
 }
 
 #[test]

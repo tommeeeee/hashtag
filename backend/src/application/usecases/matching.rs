@@ -46,7 +46,11 @@ pub async fn prompt_match(
     // 1. Check search results cache (TTL 10–30 minutes)
     if let Some(ref cache) = service.query_cache {
         if let Some(cached) = cache.get_search_results(&cache_key).await {
-            tracing::info!(user_id, prompt = %normalized, "Service search cache hit: returning cached matches");
+            tracing::info!(
+                user_id,
+                prompt_chars = normalized.chars().count(),
+                "Service search cache hit: returning cached matches"
+            );
             return Ok(cached);
         }
     }

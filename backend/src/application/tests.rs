@@ -308,6 +308,7 @@ async fn test_prompt_match_strict_filtering() {
         preferences: "kind".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        astrology_consent: false,
         visual_archetypes: vec![],
         visual_summary: None,
     };
@@ -360,6 +361,7 @@ fn valid_profile(id: &str) -> Profile {
         preferences: "serious relationship".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        astrology_consent: false,
         visual_archetypes: vec![],
         visual_summary: None,
     }
@@ -540,6 +542,13 @@ impl QueryCachePort for MockQueryCache {
             .insert(cache_key.to_string(), results.to_vec());
         Ok(())
     }
+    async fn invalidate_profile(&self, profile_id: &str) -> Result<(), DomainError> {
+        self.search_cache.lock().unwrap().retain(|key, results| {
+            !key.starts_with(&format!("search_matches:{profile_id}:"))
+                && !results.iter().any(|result| result.profile.id == profile_id)
+        });
+        Ok(())
+    }
 }
 
 #[tokio::test]
@@ -560,6 +569,7 @@ async fn test_search_results_caching_via_service() {
         preferences: "kind".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        astrology_consent: false,
         visual_archetypes: vec![],
         visual_summary: None,
     };

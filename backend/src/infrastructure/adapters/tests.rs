@@ -1,9 +1,74 @@
 use super::*;
 use crate::{
     application::ports::{MatchResult, Matcher, OtpPort, RealtimeFanoutPort},
-    domain::{entities::Profile, error::DomainError},
+    domain::{
+        entities::{Candidate, Profile},
+        error::DomainError,
+    },
     infrastructure::store::Store,
 };
+
+fn match_result(profile_id: &str) -> MatchResult {
+    MatchResult {
+        profile: Candidate {
+            id: profile_id.into(),
+            display_name: "Member".into(),
+            education: String::new(),
+            gender: String::new(),
+            occupation: String::new(),
+            hobbies: vec![],
+            country: String::new(),
+            visual_archetypes: vec![],
+            visual_summary: None,
+        },
+        score: 0.5,
+        reason: String::new(),
+    }
+}
+
+#[tokio::test]
+async fn search_cache_invalidation_covers_viewer_and_candidate() {
+    let adapter = RedisAdapter::in_memory();
+    adapter
+        .set_search_results(
+            "search_matches:revoked:own",
+            &[match_result("candidate")],
+            900,
+        )
+        .await
+        .unwrap();
+    adapter
+        .set_search_results(
+            "search_matches:viewer:has-revoked-candidate",
+            &[match_result("revoked")],
+            900,
+        )
+        .await
+        .unwrap();
+    adapter
+        .set_search_results(
+            "search_matches:viewer:unrelated",
+            &[match_result("other")],
+            900,
+        )
+        .await
+        .unwrap();
+
+    adapter.invalidate_profile_results("revoked").await.unwrap();
+
+    assert!(adapter
+        .get_search_results("search_matches:revoked:own")
+        .await
+        .is_none());
+    assert!(adapter
+        .get_search_results("search_matches:viewer:has-revoked-candidate")
+        .await
+        .is_none());
+    assert!(adapter
+        .get_search_results("search_matches:viewer:unrelated")
+        .await
+        .is_some());
+}
 
 #[tokio::test]
 async fn test_redis_adapter_otp_lifecycle_in_memory() {
@@ -164,6 +229,7 @@ async fn provider_matcher_skips_embedding_when_source_matches() {
         preferences: "long term".into(),
         country: "Thailand".into(),
         birth_chart: None,
+        astrology_consent: false,
         visual_archetypes: vec![],
         visual_summary: None,
     };

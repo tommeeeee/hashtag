@@ -3,8 +3,9 @@ mod common;
 use axum::{http::StatusCode, Router};
 use common::{authenticate_phone, request_json as request, setup, setup_app_and_store};
 use hastag_api::{
-    application::ports::OutboxStorePort,
+    application::ports::{MatchHistoryPort, OutboxStorePort},
     domain::entities::{NotificationItem, OutboxEvent},
+    domain::match_history::MatchImpression,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -47,10 +48,18 @@ async fn save(app: &Router, token: &str, p: Value) {
 
 #[tokio::test]
 async fn chart_clear_removes_legacy_profile_chart_and_survives_reload() {
-    let (app, _store) = setup_app_and_store().await;
-    let (token, _id) = register(&app, "chart-clear@example.test").await;
+    let (app, store) = setup_app_and_store().await;
+    let (token, id) = register(&app, "chart-clear@example.test").await;
+    let (other_token, other_id) = common::create_session(&store).await;
 
-    save(&app, &token, profile("Chart User", "female", "Thailand")).await;
+    let mut viewer_profile = profile("Chart User", "female", "Thailand");
+    viewer_profile["astrology_consent"] = json!(true);
+    save(&app, &token, viewer_profile).await;
+    let mut candidate_profile = profile("Chart Candidate", "male", "Thailand");
+    candidate_profile["birth_date"] = json!("1996-06-10");
+    candidate_profile["hobbies"] = json!(["coffee"]);
+    candidate_profile["astrology_consent"] = json!(true);
+    save(&app, &other_token, candidate_profile).await;
 
     let (save_status, saved) = request(
         &app,
@@ -62,6 +71,65 @@ async fn chart_clear_removes_legacy_profile_chart_and_survives_reload() {
     .await;
     assert_eq!(save_status, StatusCode::OK, "{saved}");
 
+    let prompt = "male in Thailand who likes coffee";
+    let (search_status, first_search) = request(
+        &app,
+        "POST",
+        "/v1/matches",
+        &token,
+        Some(json!({"prompt":prompt})),
+    )
+    .await;
+    assert_eq!(search_status, StatusCode::OK, "{first_search}");
+    let first_candidate = first_search["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["profile"]["id"] == other_id)
+        .expect("opted-in candidate must be returned");
+    assert!(first_candidate["reason"]
+        .as_str()
+        .unwrap()
+        .contains("Astrology & Birth Chart"));
+
+    let search_id = Uuid::new_v4();
+    let timestamp = chrono::Utc::now();
+    store
+        .record(&[
+            MatchImpression::new(
+                &id,
+                "candidate",
+                search_id,
+                json!({"match_explanation":{"birth_chart":{"text":"PRIVATE_CHART_SNAPSHOT_CANARY"}}}),
+                timestamp,
+            ),
+            MatchImpression::new(
+                &other_id,
+                &id,
+                Uuid::new_v4(),
+                json!({"match_explanation":{"birth_chart":{"text":"PRIVATE_CHART_SNAPSHOT_CANARY"}}}),
+                timestamp,
+            ),
+        ])
+        .await
+        .unwrap();
+    let history_before_clear = request(&app, "GET", "/v2/match-history", &token, None)
+        .await
+        .1;
+    assert_eq!(history_before_clear["count"], 1);
+    assert!(
+        !history_before_clear
+            .to_string()
+            .contains("PRIVATE_CHART_SNAPSHOT_CANARY"),
+        "legacy chart evidence must be redacted from history reads"
+    );
+    assert_eq!(
+        request(&app, "GET", "/v2/match-history", &other_token, None)
+            .await
+            .1["count"],
+        1
+    );
+
     let profile_after_save = request(&app, "GET", "/v1/profile", &token, None).await.1;
     assert_eq!(
         profile_after_save["birth_chart"].as_str(),
@@ -69,8 +137,7 @@ async fn chart_clear_removes_legacy_profile_chart_and_survives_reload() {
         "{profile_after_save}"
     );
 
-    let (clear_status, cleared) =
-        request(&app, "DELETE", "/v2/persona/chart", &token, None).await;
+    let (clear_status, cleared) = request(&app, "DELETE", "/v2/persona/chart", &token, None).await;
     assert_eq!(clear_status, StatusCode::OK, "{cleared}");
     assert_eq!(cleared["cleared"], true);
 
@@ -85,6 +152,42 @@ async fn chart_clear_removes_legacy_profile_chart_and_survives_reload() {
         reloaded_persona.get("birth_chart_summary").is_none()
             || reloaded_persona["birth_chart_summary"].is_null(),
         "cleared chart remained in persona reload: {reloaded_persona}"
+    );
+    assert_eq!(
+        request(&app, "GET", "/v2/match-history", &token, None)
+            .await
+            .1["count"],
+        0,
+        "clearing a chart must invalidate snapshots created while it was enabled"
+    );
+    assert_eq!(
+        request(&app, "GET", "/v2/match-history", &other_token, None)
+            .await
+            .1["count"],
+        0,
+        "clearing a chart must invalidate snapshots that contain the profile as a candidate"
+    );
+    let (search_status, after_clear) = request(
+        &app,
+        "POST",
+        "/v1/matches",
+        &token,
+        Some(json!({"prompt":prompt})),
+    )
+    .await;
+    assert_eq!(search_status, StatusCode::OK, "{after_clear}");
+    let cleared_candidate = after_clear["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["profile"]["id"] == other_id)
+        .expect("candidate must still be searchable after chart clear");
+    assert!(
+        !cleared_candidate["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Astrology"),
+        "clearing chart consent must disable DOB-based scoring and bypass cached results: {after_clear}"
     );
 }
 
@@ -841,7 +944,8 @@ async fn agent_to_agent_natal_chart_vision_discovery_ping_relogin_notification_a
             "hobbies": ["hiking", "coffee", "art", "photography"],
             "preferences": "Looking for a man in Thailand for a serious relationship, non-smoker",
             "country": "Thailand",
-            "birth_chart": target_chart_summary
+            "birth_chart": target_chart_summary,
+            "astrology_consent": true
         }),
     )
     .await;
@@ -905,7 +1009,8 @@ async fn agent_to_agent_natal_chart_vision_discovery_ping_relogin_notification_a
             "hobbies": ["hiking", "coffee", "photography", "running"],
             "preferences": "Looking for a woman in Thailand for a serious relationship",
             "country": "Thailand",
-            "birth_chart": agent_a_chart
+            "birth_chart": agent_a_chart,
+            "astrology_consent": true
         }),
     )
     .await;
