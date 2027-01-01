@@ -1114,7 +1114,7 @@ impl ProviderPersonaAI {
                 retried = true;
                 continue;
             }
-            tracing::warn!(status, provider_message=%message.chars().take(600).collect::<String>(), "Semantic judgment provider rejected request");
+            tracing::warn!(status, "Semantic judgment provider rejected request");
             return Err(unavailable("Semantic judgment provider unavailable"));
         };
         Ok(body)
@@ -1319,7 +1319,12 @@ impl PersonaAI for ProviderPersonaAI {
                         Ordering::Relaxed,
                     );
                 }
-                tracing::warn!(status, batch=api_texts.len(), latency_ms=started.elapsed().as_millis() as u64, provider_message=%message.chars().take(600).collect::<String>(), "Embedding provider rejected the request");
+                tracing::warn!(
+                    status,
+                    batch = api_texts.len(),
+                    latency_ms = started.elapsed().as_millis() as u64,
+                    "Embedding provider rejected the request"
+                );
                 return Err(unavailable("Embedding provider rejected the request"));
             }
             let body: Value = response
