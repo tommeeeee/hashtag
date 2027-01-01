@@ -1,0 +1,152 @@
+{
+  "metadata": {
+    "syntheticOnly": true,
+    "realMemberDataIncluded": false,
+    "realPreferenceOutcomesIncluded": false,
+    "description": "Hand-authored synthetic eligibility regressions for the offline oracle."
+  },
+  "defaults": {
+    "user": {
+      "id": "synthetic-regression-user",
+      "age": 30,
+      "region": "bangkok",
+      "languages": ["th"],
+      "smoking": "non_smoker",
+      "interests": ["cooking"],
+      "relationshipIntent": "serious",
+      "partnerPreferences": {}
+    },
+    "candidate": {
+      "id": "synthetic-regression-candidate",
+      "age": 32,
+      "region": "bangkok",
+      "languages": ["th"],
+      "smoking": "non_smoker",
+      "interests": ["cooking"],
+      "relationshipIntent": "serious",
+      "partnerPreferences": {}
+    }
+  },
+  "cases": [
+    {
+      "id": "thai-multi-constraint-match",
+      "prompt": "ค้นหาผู้ใหญ่ อายุ 25-35 ปี พูดภาษาไทย อยู่กรุงเทพฯ ไม่สูบบุหรี่ ชอบทำอาหาร และต้องการความสัมพันธ์จริงจัง",
+      "constraints": {
+        "ageRange": [25, 35],
+        "languageGroup": "th",
+        "region": "bangkok",
+        "smoking": "non_smoker",
+        "interest": "cooking",
+        "intent": "serious"
+      },
+      "expected": { "eligible": true, "reason": null }
+    },
+    {
+      "id": "thai-age-hard-constraint",
+      "prompt": "อายุ 25-35 ปี",
+      "constraints": { "ageRange": [25, 35] },
+      "candidate": { "age": 36 },
+      "expected": { "eligible": false, "reason": "query_age_range" }
+    },
+    {
+      "id": "thai-language-hard-constraint",
+      "prompt": "พูดภาษาไทย",
+      "constraints": { "languageGroup": "th" },
+      "candidate": { "languages": ["en"] },
+      "expected": { "eligible": false, "reason": "query_language" }
+    },
+    {
+      "id": "thai-region-hard-constraint",
+      "prompt": "อยู่กรุงเทพฯ",
+      "constraints": { "region": "bangkok" },
+      "candidate": { "region": "north" },
+      "expected": { "eligible": false, "reason": "query_region" }
+    },
+    {
+      "id": "thai-smoking-hard-constraint",
+      "prompt": "ไม่สูบบุหรี่",
+      "constraints": { "smoking": "non_smoker" },
+      "candidate": { "smoking": "smoker" },
+      "expected": { "eligible": false, "reason": "query_smoking" }
+    },
+    {
+      "id": "thai-interest-hard-constraint",
+      "prompt": "ชอบทำอาหาร",
+      "constraints": { "interest": "cooking" },
+      "candidate": { "interests": ["books"] },
+      "expected": { "eligible": false, "reason": "query_interest" }
+    },
+    {
+      "id": "thai-intent-hard-constraint",
+      "prompt": "ต้องการความสัมพันธ์จริงจัง",
+      "constraints": { "intent": "serious" },
+      "candidate": { "relationshipIntent": "friendship" },
+      "expected": { "eligible": false, "reason": "query_intent" }
+    },
+    {
+      "id": "thai-optional-filter-opt-out",
+      "prompt": "ไม่จำกัดภูมิภาค ภาษา ความสนใจ หรือรูปแบบความสัมพันธ์",
+      "constraints": {},
+      "candidate": {
+        "region": "north",
+        "languages": ["en"],
+        "smoking": "smoker",
+        "interests": ["books"],
+        "relationshipIntent": "friendship"
+      },
+      "expected": { "eligible": true, "reason": null }
+    },
+    {
+      "id": "missing-age-is-not-an-adult-match",
+      "prompt": "อายุ 25-35 ปี",
+      "constraints": { "ageRange": [25, 35] },
+      "candidate": { "age": null },
+      "expected": { "eligible": false, "reason": "adult_only" }
+    },
+    {
+      "id": "missing-required-language-does-not-match",
+      "prompt": "พูดภาษาไทย",
+      "constraints": { "languageGroup": "th" },
+      "candidate": { "languages": null },
+      "expected": { "eligible": false, "reason": "query_language" }
+    },
+    {
+      "id": "missing-required-region-does-not-match",
+      "prompt": "อยู่กรุงเทพฯ",
+      "constraints": { "region": "bangkok" },
+      "candidate": { "region": null },
+      "expected": { "eligible": false, "reason": "query_region" }
+    },
+    {
+      "id": "missing-required-smoking-data-does-not-match",
+      "prompt": "ไม่สูบบุหรี่",
+      "constraints": { "smoking": "non_smoker" },
+      "candidate": { "smoking": null },
+      "expected": { "eligible": false, "reason": "query_smoking" }
+    },
+    {
+      "id": "missing-required-interest-does-not-match",
+      "prompt": "ชอบทำอาหาร",
+      "constraints": { "interest": "cooking" },
+      "candidate": { "interests": null },
+      "expected": { "eligible": false, "reason": "query_interest" }
+    },
+    {
+      "id": "missing-required-intent-does-not-match",
+      "prompt": "ต้องการความสัมพันธ์จริงจัง",
+      "constraints": { "intent": "serious" },
+      "candidate": { "relationshipIntent": null },
+      "expected": { "eligible": false, "reason": "query_intent" }
+    },
+    {
+      "id": "missing-user-smoking-fails-explicit-reciprocal-requirement",
+      "prompt": "ผู้สมัครต้องการคนที่ไม่สูบบุหรี่",
+      "constraints": {},
+      "user": { "smoking": null },
+      "candidate": {
+        "partnerPreferences": { "mustBeNonSmoker": true }
+      },
+      "expected": { "eligible": false, "reason": "reciprocal_smoking_preference" }
+    }
+  ]
+}

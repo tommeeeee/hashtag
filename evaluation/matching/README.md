@@ -18,6 +18,14 @@ node evaluation/matching/run.mjs --seed=hashtag-matching-eval-v1 --out-dir=evalu
 
 By default, generated files are written to the ignored `evaluation/matching/generated/` directory. The report includes SHA-256 digests for every JSONL output; the same seed and generator version produce the same rows and report. Use a different seed and output directory to generate an independent fixture.
 
+Run the offline regression assertions with:
+
+```sh
+npm run test:matching-eval
+```
+
+`fixtures/regression-cases.json` is a small, hand-authored synthetic corpus checked against the independent eligibility oracle. It covers Thai prompts with multiple simultaneous constraints, individual hard-filter failures, explicitly omitted optional filters, missing required candidate values, and missing user data for an explicit reciprocal requirement. In these cases, “opt-out” means only that omitted query filters do not restrict eligibility; it does not model account visibility, consent, or production matching behavior. The corpus contains no real member data or preference outcomes.
+
 ## Dataset and split contract
 
 - 10,000 synthetic profiles; every generated age is an integer from 18 through 75.
