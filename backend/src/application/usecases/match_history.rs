@@ -292,6 +292,7 @@ mod tests {
             Uuid::new_v4(),
             json!({
                 "tier": "primary",
+                "privacy_version": 1,
                 "match_percent": 90.0,
                 "shared_attributes": shared,
             }),
