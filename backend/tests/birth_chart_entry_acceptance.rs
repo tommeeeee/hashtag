@@ -209,20 +209,24 @@ async fn birth_record_generates_private_natal_and_bazi_revisions_and_delete_remo
     let (owner, owner_id) = create_session(&store).await;
     let (other, _) = create_session(&store).await;
 
-    let (status, charts) = request_json(
+    let (status, saved_exact) = put_details(
         &app,
-        "POST",
-        "/v1/profile/charts",
         &owner,
-        Some(json!({
+        json!({
             "birth_date":"2000-02-29",
-            "birth_time":"12:00",
-            "timezone":"Asia/Bangkok",
-            "utc_offset_minutes":420,
-            "use_for_matching":false
-        })),
+            "birth_date_precision":"exact",
+            "birth_calendar":"gregorian",
+            "birth_time_local":"12:00",
+            "birth_time_precision":"exact",
+            "birth_place_id":"bangkok-th",
+            "astrology_consent":true,
+            "birth_chart_matching_consent":false
+        }),
     )
     .await;
+    assert_eq!(status, StatusCode::OK, "{saved_exact}");
+
+    let (status, charts) = request_json(&app, "POST", "/v1/profile/charts", &owner, None).await;
     assert_eq!(status, StatusCode::OK, "{charts}");
     assert_eq!(charts["western"]["system"], "western.natal");
     assert_eq!(charts["bazi"]["system"], "bazi.four-pillars");
@@ -236,7 +240,7 @@ async fn birth_record_generates_private_natal_and_bazi_revisions_and_delete_remo
         assert!(chart["derived"]
             .as_array()
             .is_some_and(|facts| !facts.is_empty()));
-        assert_eq!(chart["source"]["kind"], "birth_record");
+        assert_eq!(chart["source"]["kind"], "profile_details");
     }
     assert!(charts["western"]["facts"]
         .as_array()
@@ -249,18 +253,23 @@ async fn birth_record_generates_private_natal_and_bazi_revisions_and_delete_remo
         .iter()
         .any(|fact| fact["key"] == "bazi.hour_pillar"));
 
-    let (status, date_only) = request_json(
+    let (status, saved_unknown) = put_details(
         &app,
-        "POST",
-        "/v1/profile/charts",
         &owner,
-        Some(json!({
+        json!({
             "birth_date":"2000-02-29",
-            "timezone":"Asia/Bangkok",
-            "use_for_matching":false
-        })),
+            "birth_date_precision":"exact",
+            "birth_calendar":"gregorian",
+            "birth_time_precision":"unknown",
+            "birth_place_id":"bangkok-th",
+            "astrology_consent":true,
+            "birth_chart_matching_consent":false
+        }),
     )
     .await;
+    assert_eq!(status, StatusCode::OK, "{saved_unknown}");
+
+    let (status, date_only) = request_json(&app, "POST", "/v1/profile/charts", &owner, None).await;
     assert_eq!(status, StatusCode::OK, "{date_only}");
     assert_eq!(date_only["western"]["context"]["time_precision"], "unknown");
     assert!(date_only["western"]["uncertainties"]
@@ -317,24 +326,15 @@ async fn revoking_astrology_consent_purges_structured_chart_revisions() {
             "birth_date_precision":"exact",
             "birth_calendar":"gregorian",
             "birth_time_precision":"unknown",
-            "astrology_consent":true
+            "birth_place_id":"new-york-us",
+            "astrology_consent":true,
+            "birth_chart_matching_consent":true
         }),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{saved}");
 
-    let (status, charts) = request_json(
-        &app,
-        "POST",
-        "/v1/profile/charts",
-        &owner,
-        Some(json!({
-            "birth_date":"1990-01-15",
-            "timezone":"America/New_York",
-            "use_for_matching":true
-        })),
-    )
-    .await;
+    let (status, charts) = request_json(&app, "POST", "/v1/profile/charts", &owner, None).await;
     assert_eq!(status, StatusCode::OK, "{charts}");
     assert_eq!(
         store

@@ -105,13 +105,22 @@
       "POST",
       "DELETE"
     ],
-    "request_fields": [
-      "birth_date",
-      "birth_time",
-      "timezone",
-      "utc_offset_minutes",
-      "use_for_matching"
-    ],
+    "request_body": "none",
+    "saved_profile_derivation": {
+      "record_kind": "profile_details",
+      "required": [
+        "birth_date",
+        "birth_date_precision",
+        "birth_time_local",
+        "birth_time_precision",
+        "birth_place",
+        "astrology_consent",
+        "birth_chart_matching_consent"
+      ],
+      "birth_place_catalog_lookup": true,
+      "exact_gregorian_date_required": true,
+      "astrology_consent_required": true
+    },
     "revision_review_status": "pending",
     "owner_scoped": true,
     "required_systems": [
