@@ -5,8 +5,9 @@ use super::super::{
     token, ApiResult, AppState,
 };
 use crate::application::usecases::profile::{
-    birth_charts_clear as clear_birth_charts, birth_charts_generate as generate_birth_charts,
-    birth_charts_get as get_birth_charts, profile_get as get_profile, profile_put as put_profile,
+    birth_charts_clear as clear_birth_charts, birth_charts_confirm as confirm_birth_charts,
+    birth_charts_generate as generate_birth_charts, birth_charts_get as get_birth_charts,
+    profile_get as get_profile, profile_put as put_profile,
 };
 use crate::domain::entities::Profile;
 use axum::{
@@ -79,6 +80,24 @@ pub(crate) async fn birth_charts_generate(
     )
     .await?;
     Ok(Json(generate_birth_charts(&service, tok).await?))
+}
+
+pub(crate) async fn birth_charts_confirm(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult {
+    let tok = token(&headers);
+    let uid = authenticate_token(service.repository.as_ref(), tok).await?;
+    enforce_user_rate_limit(
+        service.repository.as_ref(),
+        service.rate_limiter.as_ref(),
+        &uid,
+        "birth_charts_confirm",
+        60,
+        10,
+    )
+    .await?;
+    Ok(Json(confirm_birth_charts(&service, tok).await?))
 }
 
 pub(crate) async fn birth_charts_clear(

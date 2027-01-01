@@ -2,7 +2,7 @@
 use crate::domain::{
     birth_chart::NatalChartInterpretation,
     match_spec::{MatchFacts, MatchSpec},
-};
+    };
 use crate::{
     application::{
         ports::Repository,
@@ -10,6 +10,8 @@ use crate::{
         services::support::user,
     },
     domain::{
+        chart_generation::ChartRevision,
+        compatibility::{self, CompatibilityParticipant, CompatibilityRequest, GateStatus, MutualConsent},
         error::{AppError, ErrorKind},
         match_history::MatchImpression,
         persona::{
@@ -120,20 +122,36 @@ fn simple_preferences(spec: &MatchSpec) -> Option<crate::domain::persona::Partne
         return None;
     }
     let mut prefs = crate::domain::persona::PartnerPreferences::default();
-    let gender = match spec.remaining.trim() {
-        "" | "คน" => return Some(prefs),
-        "หนุ่ม" | "ผู้ชาย" => "male",
-        "สาว" | "ผู้หญิง" => "female",
-        _ => return None,
-    };
-    prefs.criteria.push(Criterion {
-        attribute: "gender".into(),
-        value: gender.into(),
-        kind: "hard".into(),
-        weight: 1.,
-        evidence: spec.remaining.clone(),
-        ..Default::default()
+    let gender = spec.gender.or_else(|| match spec.remaining.trim() {
+        "หนุ่ม" | "ผู้ชาย" => Some("male"),
+        "สาว" | "ผู้หญิง" => Some("female"),
+        _ => None,
     });
+    if gender.is_none() && !matches!(spec.remaining.trim(), "" | "คน") {
+        return None;
+    }
+    if let Some(gender) = gender {
+        prefs.criteria.push(Criterion {
+            attribute: "gender".into(),
+            value: gender.into(),
+            kind: "hard".into(),
+            weight: 1.,
+            evidence: spec.remaining.clone(),
+            ..Default::default()
+        });
+    }
+    if let Some((min_age, max_age)) = spec.age {
+        prefs.criteria.push(Criterion {
+            attribute: "age".into(),
+            value: String::new(),
+            kind: "hard".into(),
+            weight: 1.,
+            min: Some(f64::from(min_age)),
+            max: Some(f64::from(max_age)),
+            evidence: spec.remaining.clone(),
+            ..Default::default()
+        });
+    }
     Some(prefs)
 }
 
@@ -393,17 +411,17 @@ pub async fn search(
             .ok()
             .filter(|c| c.validate().is_ok()),
     };
-    if spec.compatibility && viewer_chart.is_none() {
-        return Err(invalid("เพิ่มรูป Birth Chart ในหน้าโปรไฟล์ก่อนค้นหาคนดวงเข้ากัน"));
-    }
-    let viewer_facts = service
+    let viewer_facts_record = service
         .repository
         .get(FACTS, &uid)
-        .await?
-        .and_then(|v| serde_json::from_value::<MatchFacts>(v).ok())
+        .await?;
+    let viewer_facts = viewer_facts_record
+        .as_ref()
+        .and_then(|value| serde_json::from_value::<MatchFacts>(value.clone()).ok())
         .unwrap_or_default();
     let mut query_vector = vec![];
     let mut llm_retrieval = false;
+    let deterministic_prompt = spec.compatibility || spec.mbti.is_some();
     let interpreted_preferences;
     if let Some(prompt) = input.prompt.as_deref() {
         if !(3..=6000).contains(&prompt.trim().chars().count()) {
@@ -412,7 +430,9 @@ pub async fn search(
         let self_prompt = record["self_prompt"]
             .as_str()
             .ok_or_else(|| internal("Missing self narrative"))?;
-        viewer.partner_preferences = partner_preferences(service, self_prompt, &spec).await?;
+        if !deterministic_prompt {
+            viewer.partner_preferences = partner_preferences(service, self_prompt, &spec).await?;
+        }
         if record["embedding_model"].as_str() != Some(service.ai.embedding_model()) {
             return Err(invalid(
                 "Embedding model changed; reconfirm your story before searching",
@@ -421,18 +441,56 @@ pub async fn search(
         let texts = embedding_texts(&viewer)?;
         // Missing vectors must not rank by the old stored preference. Use a fresh bounded
         // candidate scan and LLM semantic judgments for the new spec instead.
-        match service.ai.embeddings(&[texts[1].clone()]).await {
-            Ok(mut vectors) if vectors.len() == 1 => query_vector = vectors.remove(0),
-            Ok(_) => return Err(internal("Expected one search embedding")),
-            Err(e) => {
-                tracing::warn!(error = %e, "Query embedding unavailable; using fresh candidates and LLM semantics");
-                llm_retrieval = true;
+        if !deterministic_prompt {
+            match service.ai.embeddings(&[texts[1].clone()]).await {
+                Ok(mut vectors) if vectors.len() == 1 => query_vector = vectors.remove(0),
+                Ok(_) => return Err(internal("Expected one search embedding")),
+                Err(e) => {
+                    tracing::warn!(error = %e, "Query embedding unavailable; using fresh candidates and LLM semantics");
+                    llm_retrieval = true;
+                }
             }
         }
     }
     if input.prompt.is_none() {
         if let Some(prefs) = simple_preferences(&spec) {
             viewer.partner_preferences = prefs;
+        }
+    }
+    if let Some(gender) = spec.gender {
+        if !viewer
+            .partner_preferences
+            .criteria
+            .iter()
+            .any(|criterion| criterion.attribute.eq_ignore_ascii_case("gender"))
+        {
+            viewer.partner_preferences.criteria.push(Criterion {
+                attribute: "gender".into(),
+                value: gender.into(),
+                kind: "hard".into(),
+                weight: 1.0,
+                evidence: "Explicit match prompt".into(),
+                ..Default::default()
+            });
+        }
+    }
+    if let Some((min_age, max_age)) = spec.age {
+        if !viewer
+            .partner_preferences
+            .criteria
+            .iter()
+            .any(|criterion| criterion.attribute.eq_ignore_ascii_case("age"))
+        {
+            viewer.partner_preferences.criteria.push(Criterion {
+                attribute: "age".into(),
+                value: String::new(),
+                kind: "hard".into(),
+                weight: 1.0,
+                min: Some(f64::from(min_age)),
+                max: Some(f64::from(max_age)),
+                evidence: "Explicit match prompt".into(),
+                ..Default::default()
+            });
         }
     }
     // A concrete gender requirement must gate eligibility exactly, even when the extractor
@@ -538,11 +596,15 @@ pub async fn search(
         pool.retain(|(id, _)| id != &uid && !blocked.contains(id) && !exclude.contains(id));
         let (primary, also, exclusions) = score_pool(
             service,
+            &uid,
             viewer.clone(),
             pool,
             &spec,
             viewer_chart.as_ref(),
             &viewer_facts,
+            viewer_details.as_ref(),
+            viewer_facts_record.as_ref(),
+            deterministic_prompt,
         )
         .await?;
         let enough = primary.len() + also.len() >= 5;
@@ -783,11 +845,15 @@ async fn llm_pool_matcher(
 
 async fn score_pool(
     service: &PersonaServices,
+    viewer_id: &str,
     viewer: Persona,
     pool: Vec<(String, Value)>,
     spec: &MatchSpec,
     viewer_chart: Option<&NatalChartInterpretation>,
     viewer_facts: &MatchFacts,
+    viewer_details: Option<&Value>,
+    viewer_facts_record: Option<&Value>,
+    deterministic_prompt: bool,
 ) -> Result<(Vec<Value>, Vec<Value>, [usize; 4]), AppError> {
     // FairFace writes photo archetypes to the profile record, not the persona. Backfill
     // them so appearance specs match real users with photos, not only mock fixtures.
@@ -796,11 +862,6 @@ async fn score_pool(
         .repository
         .get_many("profile_details", &candidate_ids)
         .await?;
-    let facts = if spec.needs_facts() {
-        service.repository.get_many(FACTS, &candidate_ids).await?
-    } else {
-        HashMap::new()
-    };
     let reverse: HashMap<_, _> = pool
         .iter()
         .filter_map(|(id, r)| {
@@ -813,6 +874,22 @@ async fn score_pool(
             ))
         })
         .collect();
+    let needs_pair_preferences = spec.compatibility
+        || spec.mbti.is_some()
+        || reverse.values().any(|value| {
+            value
+                .as_ref()
+                .is_ok_and(|parsed| parsed.compatibility || parsed.mbti.is_some())
+        });
+    let facts = if spec.needs_facts() || needs_pair_preferences {
+        service.repository.get_many(FACTS, &candidate_ids).await?
+    } else {
+        HashMap::new()
+    };
+    let needs_compatibility = spec.compatibility
+        || reverse
+            .values()
+            .any(|value| value.as_ref().is_ok_and(|parsed| parsed.compatibility));
     let charts = if spec.compatibility
         || spec.sun.is_some()
         || reverse
@@ -823,7 +900,18 @@ async fn score_pool(
     } else {
         HashMap::new()
     };
+    let chart_revisions = if needs_compatibility {
+        let mut owners = candidate_ids.clone();
+        owners.push(viewer_id.to_owned());
+        service
+            .repository
+            .list_by_owners("birth_chart_revision", &owners)
+            .await?
+    } else {
+        HashMap::new()
+    };
     let mut fits = HashMap::new();
+    let mut chart_compatibilities = HashMap::new();
     let mut filtered = 0;
     let profile_records = service
         .repository
@@ -882,33 +970,145 @@ async fn score_pool(
         };
         apply_matching_mbti(&mut candidate, matching_details.get(&id))?;
         strip_chart(&mut candidate);
+        let candidate_spec = reverse
+            .get(&id)
+            .and_then(|value| value.as_ref().ok());
+        if reverse.contains_key(&id) && candidate_spec.is_none() {
+            filtered += 1;
+            continue;
+        }
+        let fact = facts
+            .get(&id)
+            .and_then(|v| serde_json::from_value::<MatchFacts>(v.clone()).ok())
+            .unwrap_or_default();
+        let chart = charts
+            .get(&id)
+            .or_else(|| record.get("birth_chart"))
+            .and_then(|v| serde_json::from_value(v.clone()).ok());
+        let mut chart_report = None;
+        if needs_compatibility {
+            let first = participant_charts(chart_revisions.get(viewer_id));
+            let second = participant_charts(chart_revisions.get(&id));
+            if let (Some((first_western, first_bazi)), Some((second_western, second_bazi))) =
+                (first, second)
+            {
+                let report = compatibility::evaluate(CompatibilityRequest {
+                    first: CompatibilityParticipant {
+                        expected_western_revision: first_western.revision,
+                        expected_bazi_revision: first_bazi.revision,
+                        western: &first_western,
+                        bazi: &first_bazi,
+                    },
+                    second: CompatibilityParticipant {
+                        expected_western_revision: second_western.revision,
+                        expected_bazi_revision: second_bazi.revision,
+                        western: &second_western,
+                        bazi: &second_bazi,
+                    },
+                    mutual_consent: MutualConsent {
+                        first: viewer_details
+                            .is_some_and(|details| details["birth_chart_matching_consent"] == true),
+                        second: matching_details
+                            .get(&id)
+                            .is_some_and(|details| details["birth_chart_matching_consent"] == true),
+                    },
+                });
+                if (spec.compatibility
+                    || candidate_spec.is_some_and(|parsed| parsed.compatibility))
+                    && report.gate != GateStatus::Ready
+                {
+                    filtered += 1;
+                    continue;
+                }
+                chart_report = Some(report);
+            } else if spec.compatibility
+                || candidate_spec.is_some_and(|parsed| parsed.compatibility)
+            {
+                filtered += 1;
+                continue;
+            }
+        }
         if spec.active() || reverse.contains_key(&id) {
-            let fact = facts
-                .get(&id)
-                .and_then(|v| serde_json::from_value::<MatchFacts>(v.clone()).ok())
-                .unwrap_or_default();
-            let chart = charts
-                .get(&id)
-                .or_else(|| record.get("birth_chart"))
-                .and_then(|v| serde_json::from_value(v.clone()).ok());
-            let Some(fit) = spec
-                .chart_fit(viewer_chart, chart.as_ref())
+            let chart_fit = if spec.compatibility {
+                chart_report
+                    .as_ref()
+                    .and_then(|report| report.index)
+                    .map(|value| value.round().clamp(0.0, 100.0) as u8)
+            } else {
+                spec.chart_fit(viewer_chart, chart.as_ref())
+            };
+            let Some(fit) = chart_fit
                 .filter(|_| spec.accepts(&fact, &candidate.self_profile))
             else {
                 filtered += 1;
                 continue;
             };
-            if let Some(other) = reverse.get(&id) {
-                if !other.as_ref().is_ok_and(|other| {
-                    other.accepts(viewer_facts, &viewer.self_profile)
-                        && other.chart_fit(chart.as_ref(), viewer_chart).is_some()
-                }) {
+            if let Some(other) = candidate_spec {
+                if !other.accepts(viewer_facts, &viewer.self_profile)
+                    || (other.compatibility
+                        && !chart_report
+                            .as_ref()
+                            .is_some_and(|report| report.gate == GateStatus::Ready))
+                    || (!other.compatibility
+                        && other.chart_fit(chart.as_ref(), viewer_chart).is_none())
+                {
+                    filtered += 1;
+                    continue;
+                }
+            }
+            let preferences = pair_preferences_for(
+                &viewer,
+                Some(&candidate),
+                spec,
+                candidate_spec,
+                needs_compatibility,
+            );
+            let needs_pair_score = preferences.0.mbti.is_some()
+                || preferences.0.natal_synastry.is_some()
+                || preferences.0.bazi.is_some()
+                || preferences.1.mbti.is_some()
+                || preferences.1.natal_synastry.is_some()
+                || preferences.1.bazi.is_some();
+            if needs_pair_score {
+                let requester_facts = viewer_facts_record
+                    .and_then(|value| serde_json::from_value::<MatchFacts>(value.clone()).ok());
+                let candidate_facts = facts
+                    .get(&id)
+                    .and_then(|value| serde_json::from_value::<MatchFacts>(value.clone()).ok());
+                let requester = pair_match_profile(
+                    &viewer,
+                    requester_facts.as_ref(),
+                    viewer_details,
+                    &preferences.0,
+                );
+                let other = pair_match_profile(
+                    &candidate,
+                    candidate_facts.as_ref(),
+                    matching_details.get(&id),
+                    &preferences.1,
+                );
+                let evidence = chart_report
+                    .as_ref()
+                    .map(pair_chart_evidence)
+                    .unwrap_or_default();
+                let pair = crate::domain::pair_preferences::score_pair(
+                    &requester,
+                    &other,
+                    &evidence,
+                )
+                .map_err(|_| internal("Invalid deterministic match preferences"))?;
+                if !pair.eligible {
                     filtered += 1;
                     continue;
                 }
             }
             if fit > 0 {
                 fits.insert(id.clone(), fit);
+            }
+            if spec.compatibility {
+                if let Some(report) = chart_report.as_ref() {
+                    chart_compatibilities.insert(id.clone(), compatibility_summary(report));
+                }
             }
         }
         if let Some(v) = visuals.get(&id) {
@@ -995,6 +1195,9 @@ async fn score_pool(
         collect_specs(candidate, &mut texts, &mut seen);
     }
     let (matcher, semantic_method): (Box<dyn SemanticMatcher>, &str) =
+        if deterministic_prompt || needs_pair_preferences {
+        (Box::new(LexicalMatcher), "deterministic")
+    } else {
         match service.ai.embeddings(&texts).await {
             Ok(vectors) if vectors.len() == texts.len() => {
                 let map = texts
@@ -1008,7 +1211,8 @@ async fn score_pool(
                 let matcher = llm_pool_matcher(service, &viewer, &candidates).await?;
                 (matcher, "llm")
             }
-        };
+        }
+    };
 
     // Scoring is CPU-bound; keep it off the async executor threads.
     let (primary, also, exclusions) = tokio::task::spawn_blocking(move || {
@@ -1058,8 +1262,12 @@ async fn score_pool(
                 shared.as_array().map(Vec::as_slice).unwrap_or(&[]),
             );
             if let Some(points) = fit {
-                explanation.birth_chart=Some(crate::domain::persona::ExplanationEntry{
-                    label:"Birth Chart".into(),text:format!("ดวงเข้ากัน {points}/100 จากราศีอาทิตย์ จันทร์ ลัคนา และคู่ศุกร์–อังคาร (เพื่อความบันเทิง)")});
+                explanation.birth_chart = Some(crate::domain::persona::ExplanationEntry {
+                    label: "Birth Chart".into(),
+                    text: format!(
+                        "Chart compatibility index: {points}/100 from confirmed, consented chart evidence."
+                    ),
+                });
             }
             let Ok(mut value) = serde_json::to_value(score) else {
                 continue;
@@ -1072,6 +1280,9 @@ async fn score_pool(
             value["shared_attributes"] = shared;
             value["match_explanation"] = serde_json::to_value(&explanation).unwrap_or(Value::Null);
             value["profile"] = public_profile(&id, &candidate);
+            if let Some(compatibility) = chart_compatibilities.get(&id) {
+                value["chart_compatibility"] = compatibility.clone();
+            }
             // Strip the other user's private reverse preferences before this value leaves
             // the service as a search result, an agent reply, or a stored history snapshot.
             crate::domain::persona::redact_private_preferences(&mut value);
@@ -1086,6 +1297,381 @@ async fn score_pool(
     .await
     .map_err(|_| internal("Scoring worker failed"))?;
     Ok((primary, also, exclusions))
+}
+
+fn participant_charts(
+    revisions: Option<&Vec<Value>>,
+) -> Option<(ChartRevision, ChartRevision)> {
+    let revisions = revisions?;
+    let latest = |system: &str| {
+        revisions
+            .iter()
+            .filter(|value| value["system"].as_str() == Some(system))
+            .max_by_key(|value| value["revision"].as_u64().unwrap_or_default())
+            .cloned()
+            .and_then(|value| serde_json::from_value(value).ok())
+    };
+    Some((latest("western.natal")?, latest("bazi.four-pillars")?))
+}
+
+fn pair_preferences_for(
+    requester_persona: &Persona,
+    other_persona: Option<&Persona>,
+    requester_spec: &MatchSpec,
+    other: Option<&MatchSpec>,
+    needs_compatibility: bool,
+) -> (
+    crate::domain::pair_preferences::MatchPreferences,
+    crate::domain::pair_preferences::MatchPreferences,
+) {
+    use crate::domain::pair_preferences::{ChartPreference, MatchPreferences, MbtiPreference};
+
+    fn for_prompt(
+        prompt: Option<&MatchSpec>,
+        needs_compatibility: bool,
+    ) -> MatchPreferences {
+        let mut preferences = MatchPreferences::default();
+        if needs_compatibility && prompt.is_some_and(|spec| spec.compatibility) {
+            preferences.natal_synastry = Some(ChartPreference {
+                weight_bps: 6_000,
+                ..Default::default()
+            });
+            preferences.bazi = Some(ChartPreference {
+                weight_bps: 4_000,
+                ..Default::default()
+            });
+        }
+        if let Some(value) = prompt.and_then(|spec| spec.mbti.as_deref()) {
+            if let Some(mbti) = pair_mbti(value) {
+                preferences.mbti = Some(MbtiPreference {
+                    preferred_types: vec![mbti],
+                    required: true,
+                    weight_bps: 10_000,
+                });
+            }
+        }
+        preferences
+    }
+
+    let mut requester_preferences = for_prompt(Some(requester_spec), needs_compatibility);
+    add_persona_preferences(
+        &mut requester_preferences,
+        &requester_persona.partner_preferences,
+    );
+    let mut other_preferences = for_prompt(other, needs_compatibility);
+    if let Some(persona) = other_persona {
+        add_persona_preferences(&mut other_preferences, &persona.partner_preferences);
+    }
+    (requester_preferences, other_preferences)
+}
+
+fn pair_match_profile(
+    persona: &Persona,
+    facts: Option<&MatchFacts>,
+    details: Option<&Value>,
+    preferences: &crate::domain::pair_preferences::MatchPreferences,
+) -> crate::domain::pair_preferences::MatchProfile {
+    use crate::domain::pair_preferences::{MatchProfile, MatchingConsent};
+
+    let consent = MatchingConsent {
+        mbti: details.is_some_and(|value| value["mbti_matching_consent"] == true),
+        natal_synastry: details
+            .is_some_and(|value| value["birth_chart_matching_consent"] == true),
+        bazi: details.is_some_and(|value| value["birth_chart_matching_consent"] == true),
+    };
+    let mbti = if consent.mbti {
+        details
+            .and_then(|value| value["mbti_type"].as_str())
+            .and_then(pair_mbti)
+    } else {
+        None
+    };
+    let explicit_university = facts
+        .map(|value| value.university.trim())
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            persona
+                .self_profile
+                .education
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .map(str::to_owned)
+        });
+    MatchProfile {
+        age_years: persona
+            .self_profile
+            .age
+            .and_then(|value| u8::try_from(value).ok()),
+        monthly_income_thb: facts.and_then(|value| value.monthly_thb),
+        university: explicit_university,
+        interests: facts.map(|value| value.interests.clone()),
+        explicit_styles: facts
+            .map(|value| value.look.trim())
+            .filter(|value| !value.is_empty())
+            .map(|value| vec![value.to_owned()]),
+        mbti,
+        consent,
+        preferences: preferences.clone(),
+        ..Default::default()
+    }
+}
+
+fn pair_mbti(value: &str) -> Option<crate::domain::pair_preferences::MbtiType> {
+    use crate::domain::pair_preferences::MbtiType::*;
+    match value.trim().to_ascii_uppercase().as_str() {
+        "INTJ" => Some(Intj),
+        "INTP" => Some(Intp),
+        "ENTJ" => Some(Entj),
+        "ENTP" => Some(Entp),
+        "INFJ" => Some(Infj),
+        "INFP" => Some(Infp),
+        "ENFJ" => Some(Enfj),
+        "ENFP" => Some(Enfp),
+        "ISTJ" => Some(Istj),
+        "ISFJ" => Some(Isfj),
+        "ESTJ" => Some(Estj),
+        "ESFJ" => Some(Esfj),
+        "ISTP" => Some(Istp),
+        "ISFP" => Some(Isfp),
+        "ESTP" => Some(Estp),
+        "ESFP" => Some(Esfp),
+        _ => None,
+    }
+}
+
+fn add_persona_preferences(
+    target: &mut crate::domain::pair_preferences::MatchPreferences,
+    source: &crate::domain::persona::PartnerPreferences,
+) {
+    use crate::domain::pair_preferences::{
+        AgePreference, IncomePreference, SetPreference, UniversityPreference,
+    };
+
+    fn weight(value: f64) -> u32 {
+        if value.is_finite() && (0.0..=1.0).contains(&value) {
+            (value * 10_000.0).round() as u32
+        } else {
+            0
+        }
+    }
+    fn integer(value: Option<f64>) -> Option<u32> {
+        value
+            .filter(|value| value.is_finite() && *value >= 0.0 && value.fract() == 0.0)
+            .and_then(|value| u32::try_from(value as u64).ok())
+    }
+    fn hard(kind: &str) -> bool {
+        matches!(
+            kind.trim().to_ascii_lowercase().as_str(),
+            "hard" | "dealbreaker" | "required"
+        )
+    }
+    fn add_set(
+        target: &mut Option<SetPreference>,
+        value: &str,
+        is_required: bool,
+        weight_bps: u32,
+    ) {
+        if value.trim().is_empty() {
+            return;
+        }
+        let preference = target.get_or_insert_with(SetPreference::default);
+        let values = if is_required {
+            &mut preference.required
+        } else {
+            &mut preference.preferred
+        };
+        if !values.iter().any(|existing| existing.eq_ignore_ascii_case(value.trim())) {
+            values.push(value.trim().to_owned());
+        }
+        preference.weight_bps = preference.weight_bps.max(weight_bps);
+    }
+
+    for criterion in &source.criteria {
+        let attribute = criterion.attribute.trim().to_ascii_lowercase();
+        let is_required = hard(&criterion.kind);
+        let weight_bps = weight(criterion.weight);
+        match attribute.as_str() {
+            "age" => {
+                if !is_required {
+                    continue;
+                }
+                let min_years = integer(criterion.min)
+                    .or_else(|| criterion.value.trim().parse::<u32>().ok())
+                    .and_then(|value| u8::try_from(value).ok());
+                let max_years = integer(criterion.max).and_then(|value| u8::try_from(value).ok());
+                if min_years.is_some() || max_years.is_some() {
+                    let preference = target.age.get_or_insert_with(AgePreference::default);
+                    preference.min_years = match (preference.min_years, min_years) {
+                        (Some(current), Some(next)) => Some(current.max(next)),
+                        (current, next) => current.or(next),
+                    };
+                    preference.max_years = match (preference.max_years, max_years) {
+                        (Some(current), Some(next)) => Some(current.min(next)),
+                        (current, next) => current.or(next),
+                    };
+                    preference.required = true;
+                    preference.weight_bps = preference.weight_bps.max(weight_bps);
+                }
+            }
+            "income" | "salary" | "monthly_income" | "monthly_salary" => {
+                if !is_required {
+                    continue;
+                }
+                let min_monthly_thb = integer(criterion.min)
+                    .or_else(|| criterion.value.trim().parse::<u32>().ok());
+                let max_monthly_thb = integer(criterion.max);
+                if min_monthly_thb.is_some() || max_monthly_thb.is_some() {
+                    let preference = target
+                        .income
+                        .get_or_insert_with(IncomePreference::default);
+                    preference.min_monthly_thb = match
+                        (preference.min_monthly_thb, min_monthly_thb)
+                    {
+                        (Some(current), Some(next)) => Some(current.max(next)),
+                        (current, next) => current.or(next),
+                    };
+                    preference.max_monthly_thb = match
+                        (preference.max_monthly_thb, max_monthly_thb)
+                    {
+                        (Some(current), Some(next)) => Some(current.min(next)),
+                        (current, next) => current.or(next),
+                    };
+                    preference.required = true;
+                    preference.weight_bps = preference.weight_bps.max(weight_bps);
+                }
+            }
+            "university" | "education" => {
+                if criterion.value.trim().is_empty() {
+                    continue;
+                }
+                let preference = target
+                    .university
+                    .get_or_insert_with(UniversityPreference::default);
+                if is_required {
+                    preference.required.get_or_insert_with(|| criterion.value.trim().into());
+                } else {
+                    preference
+                        .preferred
+                        .get_or_insert_with(|| criterion.value.trim().into());
+                }
+                preference.weight_bps = preference.weight_bps.max(weight_bps);
+            }
+            "interest" | "hobby" | "pet_affinity" => {
+                add_set(&mut target.interests, &criterion.value, is_required, weight_bps);
+            }
+            "goal" | "relationship_goal" | "life_goal" => {
+                add_set(&mut target.goals, &criterion.value, is_required, weight_bps);
+            }
+            "style" | "look" | "appearance_style" => {
+                add_set(
+                    &mut target.explicit_styles,
+                    &criterion.value,
+                    is_required,
+                    weight_bps,
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+fn pair_chart_evidence(
+    report: &compatibility::CompatibilityReport,
+) -> crate::domain::pair_preferences::PairEvidence {
+    use crate::domain::pair_preferences::ChartEvidence;
+
+    let bazi_contribution = report
+        .rules
+        .iter()
+        .filter(|rule| {
+            matches!(
+                rule.domain,
+                compatibility::RuleDomain::BaziDayMaster
+                    | compatibility::RuleDomain::BaziBranchElements
+                    | compatibility::RuleDomain::BaziBranchInteraction
+            )
+        })
+        .map(|rule| rule.contribution)
+        .sum::<f64>();
+    let evidence = |contribution: f64, available: f64, coverage: f64| {
+        (available > 0.0).then(|| ChartEvidence {
+            score_bps: ((50.0 + 50.0 * contribution / available).clamp(0.0, 100.0) * 100.0)
+                .round() as u16,
+            coverage_bps: (coverage.clamp(0.0, 100.0) * 100.0).round() as u16,
+        })
+    };
+    crate::domain::pair_preferences::PairEvidence {
+        natal_synastry: evidence(
+            report
+                .rules
+                .iter()
+                .filter(|rule| rule.domain == compatibility::RuleDomain::WesternSynastry)
+                .map(|rule| rule.contribution)
+                .sum(),
+            report.coverage.western_synastry.available_weight,
+            report.coverage.western_synastry.percent,
+        ),
+        bazi: evidence(
+            bazi_contribution,
+            report.coverage.bazi.available_weight,
+            report.coverage.bazi.percent,
+        ),
+    }
+}
+
+fn compatibility_summary(report: &compatibility::CompatibilityReport) -> Value {
+    let round_percent = |value: f64| (value * 100.0).round() / 100.0;
+    let system_index = |domain: compatibility::RuleDomain, available: f64| {
+        if available <= 0.0 {
+            return None;
+        }
+        let contribution = report
+            .rules
+            .iter()
+            .filter(|rule| rule.domain == domain)
+            .map(|rule| rule.contribution)
+            .sum::<f64>();
+        Some(round_percent(
+            (50.0 + 50.0 * contribution / available).clamp(0.0, 100.0),
+        ))
+    };
+    let bazi_contribution = report
+        .rules
+        .iter()
+        .filter(|rule| {
+            matches!(
+                rule.domain,
+                compatibility::RuleDomain::BaziDayMaster
+                    | compatibility::RuleDomain::BaziBranchElements
+                    | compatibility::RuleDomain::BaziBranchInteraction
+            )
+        })
+        .map(|rule| rule.contribution)
+        .sum::<f64>();
+    let bazi = (report.coverage.bazi.available_weight > 0.0).then(|| {
+        round_percent(
+            (50.0 + 50.0 * bazi_contribution / report.coverage.bazi.available_weight)
+                .clamp(0.0, 100.0),
+        )
+    });
+    json!({
+        "percent": report.index.map(round_percent),
+        "western_natal": {
+            "percent": system_index(
+                compatibility::RuleDomain::WesternSynastry,
+                report.coverage.western_synastry.available_weight,
+            ),
+            "evidence_coverage_percent": round_percent(report.coverage.western_synastry.percent),
+        },
+        "bazi": {
+            "percent": bazi,
+            "evidence_coverage_percent": round_percent(report.coverage.bazi.percent),
+        },
+        "evidence_coverage_percent": round_percent(report.coverage.overall.percent),
+        "unknown_evidence_count": report.unknowns.len(),
+        "interpretation": report.method.interpretation,
+    })
 }
 
 /// Collect both directions of a viewer's blocks with a single query.

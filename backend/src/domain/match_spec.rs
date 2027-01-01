@@ -33,6 +33,9 @@ impl MatchFacts {
 #[derive(Default, Debug, Serialize)]
 pub struct MatchSpec {
     pub compatibility: bool,
+    pub mbti: Option<String>,
+    pub gender: Option<&'static str>,
+    pub age: Option<(u8, u8)>,
     pub sun: Option<u8>,
     pub chula: bool,
     pub look: Option<&'static str>,
@@ -46,6 +49,21 @@ static SALARY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
     r"เงินเดือน\s*(อย่างน้อย|ขั้นต่ำ|ไม่ต่ำกว่า|ตั้งแต่|มากกว่า|เกิน|ไม่เกิน|ต่ำกว่า|เท่ากับ)?\s*([0-9][0-9,]*[0-9]|[0-9])\s*([kK]|หมื่น|แสน)?\s*(?:บาท)?\s*(?:([-–]|ถึง)\s*([0-9][0-9,]*[0-9]|[0-9])\s*([kK]|หมื่น|แสน)?\s*(?:บาท)?)?\s*(ขึ้นไป|\+)?"
 ).expect("static salary grammar")
+});
+static MBTI: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:\bmbti\s*(?:is|=|:)?\s*|\bpersonality\s+type\s*(?:is|=|:)?\s*|บุคลิกภาพ\s*(?:แบบ)?\s*|ชอบ\s+mbti\s+)(INTJ|INTP|ENTJ|ENTP|INFJ|INFP|ENFJ|ENFP|ISTJ|ISFJ|ESTJ|ESFJ|ISTP|ISFP|ESTP|ESFP)\b",
+    )
+    .expect("static MBTI prompt grammar")
+});
+static GENDER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(male|man|men|female|woman|women)\b").expect("static gender prompt grammar")
+});
+static AGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:\bage(?:d)?\s*|อายุ\s*)([0-9]{1,3})(?:\s*(?:-|–|to|ถึง)\s*([0-9]{1,3})|\s*(\+|plus))?",
+    )
+    .expect("static age prompt grammar")
 });
 const BAD_PAY: &str = "ระบุเงินเดือนต่อเดือน เช่น เงินเดือน 50,000 ขึ้นไป หรือ เงินเดือน 50000-80000";
 
@@ -113,6 +131,19 @@ impl MatchSpec {
         if text.contains("เงินเดือน") {
             return Err(BAD_PAY);
         }
+        let mbti_matches: Vec<String> = MBTI
+            .captures_iter(&text)
+            .filter_map(|capture| capture.get(1).map(|value| value.as_str().to_ascii_uppercase()))
+            .collect();
+        if mbti_matches.len() > 1 {
+            return Err("Please specify one MBTI type per search.");
+        }
+        if let Some(value) = mbti_matches.first() {
+            s.mbti = Some(value.clone());
+            if let Some(found) = MBTI.find(&text) {
+                text.replace_range(found.range(), " ");
+            }
+        }
         text = text
             .replace("ราศรี", "ราศี")
             .replace("ราศี ", "ราศี")
@@ -134,9 +165,74 @@ impl MatchSpec {
             "ดวงสมพงศ",
             "เข้ากันตามดวง",
             "birth chart compatibility",
+            "natal compatibility",
+            "natal chart compatibility",
+            "western natal compatibility",
+            "astrological compatibility",
+            "bazi compatibility",
+            "ba zi compatibility",
+            "compatibility by bazi",
+            "four pillars compatibility",
+            "four pillars match",
+            "ปาจื้อเข้ากัน",
+            "ปาจื่อเข้ากัน",
+            "ดวงจีนเข้ากัน",
+            "เข้ากันตามปาจื้อ",
+            "เข้ากันตามปาจื่อ",
+            "ดูดวงคู่",
             "synastry",
         ] {
-            s.compatibility |= remove(&mut text, phrase);
+            s.compatibility |= if phrase.is_ascii() {
+                remove_ascii_case_insensitive(&mut text, phrase)
+            } else {
+                remove(&mut text, phrase)
+            };
+        }
+        for (phrase, gender) in [
+            ("ผู้ชาย", "male"),
+            ("หนุ่ม", "male"),
+            ("ผู้หญิง", "female"),
+            ("สาว", "female"),
+        ] {
+            if remove(&mut text, phrase) && s.gender.replace(gender).is_some() {
+                return Err("Please specify one gender per search.");
+            }
+        }
+        for found in GENDER.captures_iter(&text) {
+            let Some(word) = found.get(1) else {
+                continue;
+            };
+            let gender = match word.as_str().to_ascii_lowercase().as_str() {
+                "male" | "man" | "men" => "male",
+                "female" | "woman" | "women" => "female",
+                _ => continue,
+            };
+            if s.gender.replace(gender).is_some() {
+                return Err("Please specify one gender per search.");
+            }
+        }
+        text = GENDER.replace_all(&text, " ").into_owned();
+        if AGE.find_iter(&text).nth(1).is_some() {
+            return Err("Please specify one age range per search.");
+        }
+        if let Some(captures) = AGE.captures(&text) {
+            let start = captures[1]
+                .parse::<u8>()
+                .ok()
+                .filter(|value| (18..=120).contains(value))
+                .ok_or("Please specify an age from 18 through 120.")?;
+            let end = captures
+                .get(2)
+                .map(|value| value.as_str().parse::<u8>())
+                .transpose()
+                .map_err(|_| "Please specify an age from 18 through 120.")?
+                .or_else(|| captures.get(3).map(|_| 120))
+                .unwrap_or(start);
+            if !(18..=120).contains(&end) || start > end {
+                return Err("Please specify a valid age range from 18 through 120.");
+            }
+            s.age = Some((start, end));
+            text.replace_range(captures.get(0).unwrap().range(), " ");
         }
         for (i, (_, th)) in super::birth_chart::SIGNS.iter().enumerate() {
             if remove(&mut text, &format!("ราศี{th}")) && s.sun.replace(i as u8).is_some() {
@@ -221,7 +317,12 @@ impl MatchSpec {
     }
 
     pub fn active(&self) -> bool {
-        self.compatibility || self.sun.is_some() || self.needs_facts()
+        self.compatibility
+            || self.mbti.is_some()
+            || self.gender.is_some()
+            || self.age.is_some()
+            || self.sun.is_some()
+            || self.needs_facts()
     }
     pub fn needs_facts(&self) -> bool {
         self.chula
@@ -288,6 +389,15 @@ impl MatchSpec {
     }
 }
 
+fn remove_ascii_case_insensitive(text: &mut String, phrase: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    let Some(start) = lower.find(phrase) else {
+        return false;
+    };
+    text.replace_range(start..start + phrase.len(), " ");
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,5 +450,29 @@ mod tests {
         let spec = MatchSpec::parse("ดวงเข้ากัน").unwrap();
         assert_eq!(spec.chart_fit(Some(&a), Some(&b)), None);
         assert_eq!(spec.chart_fit(Some(&a), Some(&make("Leo"))), Some(100));
+    }
+
+    #[test]
+    fn explicit_chart_and_mbti_prompts_are_parsed_in_thai_and_english() {
+        for prompt in [
+            "ดวงจีนเข้ากัน",
+            "ปาจื้อเข้ากัน",
+            "BaZi compatibility",
+            "Four Pillars compatibility",
+            "synastry",
+        ] {
+            assert!(MatchSpec::parse(prompt).unwrap().compatibility, "{prompt}");
+        }
+        for prompt in ["MBTI INTJ", "personality type: infj", "บุคลิกภาพแบบ ENFP"] {
+            let spec = MatchSpec::parse(prompt).unwrap();
+            assert!(spec.remaining.is_empty(), "{prompt}: {}", spec.remaining);
+            assert!(spec.mbti.is_some(), "{prompt}");
+        }
+        let english = MatchSpec::parse("BaZi compatibility with a male, age 25-35").unwrap();
+        assert_eq!(english.gender, Some("male"));
+        assert_eq!(english.age, Some((25, 35)));
+        let thai = MatchSpec::parse("ดวงจีนเข้ากัน ผู้ชาย อายุ 25-35").unwrap();
+        assert_eq!(thai.gender, Some("male"));
+        assert_eq!(thai.age, Some((25, 35)));
     }
 }

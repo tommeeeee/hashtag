@@ -98,6 +98,40 @@ pub async fn birth_charts_generate(
     Ok(json!({"western":charts.western,"bazi":charts.bazi}))
 }
 
+pub async fn birth_charts_confirm(service: &Services, token: Option<&str>) -> AppResult {
+    let uid = user(service.repository.as_ref(), token).await?;
+    require_astrology_consent(service.repository.as_ref(), &uid).await?;
+    let revisions = service
+        .repository
+        .list("birth_chart_revision", Some(&uid))
+        .await?;
+    let latest = |system: &str| {
+        revisions
+            .iter()
+            .filter(|value| value["system"].as_str() == Some(system))
+            .max_by_key(|value| value["revision"].as_u64().unwrap_or_default())
+    };
+    let mut confirmed = Vec::new();
+    for system in ["western.natal", "bazi.four-pillars"] {
+        let value = latest(system).ok_or_else(|| {
+            invalid("Generate both natal and BaZi charts before confirming them")
+        })?;
+        let mut chart: ChartRevision = serde_json::from_value(value.clone())
+            .map_err(|_| invalid("The latest generated chart revision is invalid"))?;
+        if chart.system != system || chart.revision == 0 {
+            return Err(invalid("The latest generated chart revision is invalid"));
+        }
+        chart.review = json!({
+            "status":"confirmed",
+            "confirmed_revision":chart.revision,
+            "confirmed_at":Utc::now().to_rfc3339()
+        });
+        persist_chart(service, &uid, &chart).await?;
+        confirmed.push(system);
+    }
+    Ok(json!({"confirmed":true,"systems":confirmed}))
+}
+
 fn birth_input_from_profile_details(
     details: &Value,
     place_id: &str,

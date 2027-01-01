@@ -26,7 +26,7 @@ fn fact_filter(
         } else {
             "json_extract(p.data,'$.birth_chart.sun_sign')"
         };
-        sql.push_str(&format!(" AND (EXISTS (SELECT 1 FROM records c WHERE c.kind='natal_chart' AND c.id=p.owner AND c.data<>'null') OR ({legacy}) IS NOT NULL)"));
+        sql.push_str(&format!(" AND (EXISTS (SELECT 1 FROM records c WHERE c.kind='birth_chart_revision' AND c.owner=p.owner) OR EXISTS (SELECT 1 FROM records c WHERE c.kind='natal_chart' AND c.id=p.owner AND c.data<>'null') OR ({legacy}) IS NOT NULL)"));
     }
     if options.look.is_some() || options.monthly_thb.is_some() {
         sql.push_str(
