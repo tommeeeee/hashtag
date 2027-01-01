@@ -10,3 +10,4 @@ pub mod birth_chart;
 pub mod chart_platform;
 pub mod visual_profile;
 pub mod match_spec;
+pub mod thai_astrology;
