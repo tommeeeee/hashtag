@@ -500,6 +500,13 @@ pub trait Repository: Send + Sync {
         peer: &str,
         data: Value,
     ) -> Result<(), AppError>;
+    async fn delete_owned(&self, kind: &str, id: &str, owner: &str) -> Result<bool, AppError> {
+        let _ = (kind, id, owner);
+        Err(AppError(
+            crate::domain::error::ErrorKind::Unavailable,
+            "Owned record deletion is not supported by this repository".into(),
+        ))
+    }
     async fn create(
         &self,
         kind: &str,

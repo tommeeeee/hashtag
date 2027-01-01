@@ -105,6 +105,11 @@ impl Repository for Store {
             .await
             .map_err(persistence)
     }
+    async fn delete_owned(&self, kind: &str, id: &str, owner: &str) -> Result<bool, AppError> {
+        Store::delete_owned(self, kind, id, owner)
+            .await
+            .map_err(persistence)
+    }
     async fn create(
         &self,
         kind: &str,
