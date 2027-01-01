@@ -2,12 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import {
   api,
-  clearGeneratedCharts,
-  generateCharts,
-  getGeneratedCharts,
   BirthCalendar,
-  GeneratedChartRevision,
-  GeneratedCharts,
   BirthPlace,
   DatePrecision,
   DstOccurrence,
@@ -60,13 +55,7 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
   const [saving, setSaving] = useState(false);
   const [ageEligible, setAgeEligible] = useState(false);
   const [canonicalBirthDate, setCanonicalBirthDate] = useState('');
-  const [charts, setCharts] = useState<GeneratedCharts>({western: null, bazi: null});
-  const [chartsLoading, setChartsLoading] = useState(false);
-  const [chartsBusy, setChartsBusy] = useState(false);
   const [useChartsForMatching, setUseChartsForMatching] = useState(false);
-  const [confirmDeleteCharts, setConfirmDeleteCharts] = useState(false);
-  const [chartMessage, setChartMessage] = useState('');
-  const [chartError, setChartError] = useState('');
   const [showDstChoice, setShowDstChoice] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
@@ -90,7 +79,6 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
         setPlace(details.birth_place);
         setPlaceQuery(details.birth_place ? `${details.birth_place.city}, ${details.birth_place.country}` : '');
         setAstrologyConsent(details.astrology_consent);
-        setChartsLoading(details.astrology_consent);
         setUseChartsForMatching(details.birth_chart_matching_consent);
         setDstOccurrence(details.dst_occurrence);
         setAgeEligible(result.age_eligible);
@@ -107,31 +95,6 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
       active = false;
     };
   }, [onAgeEligibilityChange]);
-
-  useEffect(() => {
-    if (!astrologyConsent) return;
-    let active = true;
-    getGeneratedCharts()
-      .then(result => {
-        if (!active) return;
-        const next = {
-          western: result.western ?? null,
-          bazi: result.bazi ?? null,
-        };
-        setCharts(next);
-      })
-      .catch(reason => {
-        if (active) {
-          setChartError(reason instanceof Error ? reason.message : 'Could not load generated charts');
-        }
-      })
-      .finally(() => {
-        if (active) setChartsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [astrologyConsent]);
 
   useEffect(() => {
     if (!astrologyConsent || placeQuery.trim().length < 2 || place) {
@@ -167,7 +130,6 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
     setError('');
     setSaved('');
     try {
-      if (!astrologyConsent) await clearGeneratedCharts();
       const result = await api<ProfileDetailsResponse>('/v1/profile/details', 'PUT', {
         mbti_type: mbti,
         mbti_display_consent: displayConsent,
@@ -186,12 +148,6 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
       setCanonicalBirthDate(result.details.birth_date ?? '');
       setUseChartsForMatching(result.details.birth_chart_matching_consent);
       setDetailsDirty(false);
-      if (result.charts_invalidated) {
-        setCharts({western: null, bazi: null});
-        setChartMessage(result.astrology_data_cleared
-          ? 'Birth-chart revisions and cached search results were deleted.'
-          : 'Birth details changed. Previous chart revisions and cached search results were deleted.');
-      }
       onAgeEligibilityChange?.(result.age_eligible);
       setSaved('Saved. Your age eligibility is checked independently of astrology consent.');
       setShowDstChoice(false);
@@ -201,50 +157,6 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
       setShowDstChoice(message.toLowerCase().includes('occurs twice'));
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function createCharts() {
-    if (detailsDirty) {
-      setChartError('Save your birth details before creating charts.');
-      return;
-    }
-    if (!canonicalBirthDate || datePrecision !== 'exact' || !place || !ageEligible) {
-      setChartError('Save an exact date, choose the confirmed birth city, and verify 18+ before creating charts.');
-      return;
-    }
-    if (!astrologyConsent) {
-      setChartError('Opt in to astrology before creating charts.');
-      return;
-    }
-    setChartsBusy(true);
-    setChartError('');
-    setChartMessage('');
-    try {
-      const result = await generateCharts();
-      setCharts({western: result.western, bazi: result.bazi});
-      setChartMessage('Western natal and BaZi charts were calculated from the confirmed details above.');
-    } catch (reason) {
-      setChartError(reason instanceof Error ? reason.message : 'Could not create birth charts');
-    } finally {
-      setChartsBusy(false);
-    }
-  }
-
-  async function deleteCharts() {
-    setChartsBusy(true);
-    setChartError('');
-    setChartMessage('');
-    try {
-      await clearGeneratedCharts();
-      setCharts({western: null, bazi: null});
-      setUseChartsForMatching(false);
-      setConfirmDeleteCharts(false);
-      setChartMessage('All generated chart revisions were deleted.');
-    } catch (reason) {
-      setChartError(reason instanceof Error ? reason.message : 'Could not delete generated charts');
-    } finally {
-      setChartsBusy(false);
     }
   }
 
@@ -390,11 +302,8 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
       {consentToggle('I separately consent to storing and using my birth details for astrology', astrologyConsent, value => {
         setAstrologyConsent(value);
         markDetailsDirty();
-        setChartsLoading(value);
         if (!value) {
-          setCharts({western: null, bazi: null});
           setUseChartsForMatching(false);
-          setChartsLoading(false);
           setBirthTime('');
           setTimePrecision('unknown');
           setPlace(null);
@@ -465,47 +374,6 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
               markDetailsDirty();
             },
           )}
-          <Text style={s.note}>
-            Both charts use only the saved birth date, exact local time, and the confirmed IANA time zone. Approximate or unknown time is omitted; no ascendant or houses are invented.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Create both birth charts"
-            disabled={chartsBusy || chartsLoading || detailsDirty || !astrologyConsent || !ageEligible || datePrecision !== 'exact' || !place}
-            onPress={() => void createCharts()}
-            style={[s.saveButton, (chartsBusy || chartsLoading || detailsDirty || !astrologyConsent || !ageEligible || datePrecision !== 'exact' || !place) && s.disabled]}
-          >
-            <Text style={s.saveText}>{chartsBusy ? 'Calculating…' : 'Create both charts'}</Text>
-          </Pressable>
-          {chartsLoading && <Text style={s.note}>Loading saved chart revisions…</Text>}
-          {[
-            ['western', 'Western natal chart', charts.western],
-            ['bazi', 'BaZi four pillars', charts.bazi],
-          ].map(([key, title, revision]) => (
-            <ChartRevisionView key={key as string} title={title as string} revision={revision as ChartRevision | null} />
-          ))}
-          {(charts.western || charts.bazi) && (
-            <>
-              <Text style={s.note}>
-                ยังไม่มีคำแปลหรือตีความดวงภาษาไทยสำหรับผลคำนวณนี้ ขณะนี้แสดงเฉพาะข้อเท็จจริงจากกฎที่ระบุ ไม่ได้ทำนายผลความสัมพันธ์
-              </Text>
-              {confirmDeleteCharts ? (
-                <View style={s.row}>
-                  <Text style={s.note}>Delete all generated chart revisions for your account?</Text>
-                  <Pressable accessibilityRole="button" onPress={() => void deleteCharts()} disabled={chartsBusy} style={s.deleteButton}>
-                    <Text style={s.deleteText}>{chartsBusy ? 'Deleting…' : 'Confirm delete'}</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" onPress={() => setConfirmDeleteCharts(false)} style={s.choice}>
-                    <Text style={s.choiceText}>Keep charts</Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <Pressable accessibilityRole="button" onPress={() => setConfirmDeleteCharts(true)} style={s.deleteButton}>
-                  <Text style={s.deleteText}>Delete all generated charts</Text>
-                </Pressable>
-              )}
-            </>
-          )}
         </>
       )}
       {!astrologyConsent && (
@@ -547,8 +415,6 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
       )}
       {!!error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
       {!!saved && <Text accessibilityLiveRegion="polite" style={s.saved}>{saved}</Text>}
-      {!!chartError && <Text accessibilityRole="alert" style={ui.error}>{chartError}</Text>}
-      {!!chartMessage && <Text accessibilityLiveRegion="polite" style={s.saved}>{chartMessage}</Text>}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Save profile details"
@@ -558,42 +424,6 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
       >
         <Text style={s.saveText}>{saving ? 'Saving…' : 'Save profile details'}</Text>
       </Pressable>
-    </View>
-  );
-}
-
-function ChartRevisionView({title, revision}: {title: string; revision: GeneratedChartRevision | null}) {
-  if (!revision) return null;
-  const formatValue = (value: unknown) =>
-    typeof value === 'string' ? value : JSON.stringify(value);
-  return (
-    <View style={s.chartCard} testID={`chart-revision-${revision.system}`}>
-      <Text style={s.chartHeading}>{title} · revision {revision.revision}</Text>
-      <Text style={s.note}>{revision.school} · rules {revision.calculation_version}</Text>
-      {revision.facts.map(fact => (
-        <View key={fact.id} style={s.factRow}>
-          <Text style={s.factText}>
-            {fact.key}: {fact.value === null ? `Unknown${fact.reason ? ` (${fact.reason})` : ''}` : formatValue(fact.value)}
-            {fact.unit ? ` ${fact.unit}` : ''} · {fact.status}
-          </Text>
-        </View>
-      ))}
-      {revision.derived.map(fact => (
-        <View key={fact.id} style={s.factRow}>
-          <Text style={s.factText}>
-            {fact.key}: {fact.value === null ? `Unknown${fact.reason ? ` (${fact.reason})` : ''}` : formatValue(fact.value)}
-            {' · '}{fact.status} · {fact.rule_id}
-          </Text>
-        </View>
-      ))}
-      {!!revision.uncertainties.length && (
-        <Text style={s.note}>
-          Uncertainties: {revision.uncertainties.map(formatValue).join(' · ')}
-        </Text>
-      )}
-      <Text style={s.note}>
-        Interpretation: unavailable. This view contains calculated chart facts only.
-      </Text>
     </View>
   );
 }

@@ -9,6 +9,15 @@ use hastag_api::{
 use serde_json::{json, Value};
 use uuid::Uuid;
 
+async fn opt_into_astrology(app: &Router, token: &str) {
+    let (status, saved) = request(
+        app, "PUT", "/v1/profile/details", token,
+        Some(json!({"astrology_consent": true})),
+    ).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["details"]["astrology_consent"], true);
+}
+
 async fn register(app: &Router, email: &str) -> (String, String) {
     let (status, value) = request(
         app,
@@ -52,6 +61,7 @@ async fn chart_clear_removes_legacy_profile_chart_and_survives_reload() {
 
     save(&app, &token, profile("Chart User", "female", "Thailand")).await;
 
+    opt_into_astrology(&app, &token).await;
     let (save_status, saved) = request(
         &app,
         "POST",
@@ -795,6 +805,7 @@ async fn agent_to_agent_natal_chart_vision_discovery_ping_relogin_notification_a
     let (target_initial_token, target_user_id) =
         authenticate_phone(&app, &store, target_phone).await;
 
+    opt_into_astrology(&app, &target_initial_token).await;
     // Target user uploads their Natal Chart image to Vision LLM interpreter
     let t0 = Instant::now();
     let sample_chart_img =
@@ -874,6 +885,7 @@ async fn agent_to_agent_natal_chart_vision_discovery_ping_relogin_notification_a
     let (agent_a_token, _agent_a_id) = authenticate_phone(&app, &store, seeker_phone).await;
     let auth_ms = t_auth.elapsed().as_secs_f64() * 1000.0;
 
+    opt_into_astrology(&app, &agent_a_token).await;
     // Agent A uploads their own Natal Chart image (Aries - Fire element, compatible with Leo)
     let (a_chart_status, a_chart_res) = request(
         &app,
