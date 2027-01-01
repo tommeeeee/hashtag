@@ -55,7 +55,6 @@ pub(crate) async fn birth_place_search(
 }
 
 use crate::application::usecases::profile::BirthChartImageInput;
-use crate::domain::chart_generation::BirthRecordInput;
 
 pub(crate) async fn birth_charts_get(
     State(service): State<AppState>,
@@ -67,7 +66,6 @@ pub(crate) async fn birth_charts_get(
 pub(crate) async fn birth_charts_generate(
     State(service): State<AppState>,
     headers: HeaderMap,
-    Json(input): Json<BirthRecordInput>,
 ) -> ApiResult {
     let tok = token(&headers);
     let uid = authenticate_token(service.repository.as_ref(), tok).await?;
@@ -80,7 +78,7 @@ pub(crate) async fn birth_charts_generate(
         10,
     )
     .await?;
-    Ok(Json(generate_birth_charts(&service, tok, input).await?))
+    Ok(Json(generate_birth_charts(&service, tok).await?))
 }
 
 pub(crate) async fn birth_charts_clear(
