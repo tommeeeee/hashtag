@@ -88,6 +88,36 @@ pub(crate) async fn birth_charts_clear(
     Ok(Json(clear_birth_charts(&service, token(&headers)).await?))
 }
 
+pub(crate) async fn birth_charts_interpret(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<crate::application::usecases::chart_interpretation::InterpretChartsRequest>,
+) -> ApiResult {
+    let tok = token(&headers);
+    let uid = authenticate_token(service.repository.as_ref(), tok).await?;
+    enforce_user_rate_limit(
+        service.repository.as_ref(),
+        service.rate_limiter.as_ref(),
+        &uid,
+        "birth_charts_interpret",
+        60,
+        5,
+    )
+    .await?;
+    enforce_user_rate_limit(
+        service.repository.as_ref(),
+        service.rate_limiter.as_ref(),
+        &uid,
+        "birth_charts_interpret_daily",
+        86_400,
+        30,
+    )
+    .await?;
+    Ok(Json(
+        crate::application::usecases::chart_interpretation::interpret(&service, tok, input).await?,
+    ))
+}
+
 pub(crate) async fn birth_chart_interpret(
     State(service): State<AppState>,
     headers: HeaderMap,

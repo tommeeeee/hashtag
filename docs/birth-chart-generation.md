@@ -52,8 +52,33 @@ facts, uncertainties, and review/consent state together.
   are not inferred.
 - These outputs are calculation records, not validated predictions or relationship
   probabilities. No synastry score is produced by this feature.
-- This endpoint does not interpret Thai astrology charts. A Thai-system adapter,
-  licensed/auditable rule catalog, and reviewed fixtures remain separate work.
+
+## Thai interpretation
+
+`POST /v1/profile/charts/interpret` accepts
+`{"provider_consent":true,"western_chart_id":"...","bazi_chart_id":"..."}`.
+The authenticated owner must have `astrology_consent` enabled, and every request
+must separately include `provider_consent:true`. Both IDs must identify that
+owner's latest generated Western and BaZi revisions. Sending
+`provider_consent:false` clears the owner's cached interpretation.
+The response contains `western` and `bazi` objects with a Thai `summary` and
+`insights` (`text` plus cited `fact_keys`), and a top-level `cached` boolean.
+
+The endpoint sends only non-unknown computed chart facts (keys, values, and
+calculation status) to the configured `PersonaAI.chat_complete` provider. It does
+not send chart IDs, birth dates/times, location, partner data, or source metadata.
+Responses are Thai JSON; each insight must cite known fact keys from its own
+system. Unsupported citations, missing Thai text, and unmarked ambiguity are
+rejected. Unknown facts are omitted. This is a cautious, entertainment-only
+interpretation, not a prediction or deterministic chart score.
+
+The provider must be configured in real provider mode (`PERSONA_AI_MODE=provider`,
+with the existing `AI_API_KEY` or `AGENT_API_KEY` and optional `AGENT_BASE_URL`
+and `AGENT_MODEL`). Local/demo AI is not used as a fallback; the endpoint returns
+unavailable when no external chat provider is configured. Calls have a 25-second
+timeout and per-owner limits of 5/minute and 30/day. Valid results are cached
+per owner and chart revision; revoking astrology consent, changing chart inputs,
+regenerating charts, or deleting charts invalidates that cache.
 
 ## Calculation references
 

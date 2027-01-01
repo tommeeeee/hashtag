@@ -68,6 +68,29 @@ export type GeneratedCharts = {
   bazi: GeneratedChartRevision | null;
 };
 
+export type GeneratedChartInterpretation = {
+  western: {
+    summary: string;
+    insights: { text: string; fact_keys: string[] }[];
+  };
+  bazi: {
+    summary: string;
+    insights: { text: string; fact_keys: string[] }[];
+  };
+  cached: boolean;
+};
+
+export async function interpretGeneratedCharts(
+  westernChartId: string,
+  baziChartId: string,
+): Promise<GeneratedChartInterpretation> {
+  return api('/v1/profile/charts/interpret', 'POST', {
+    provider_consent: true,
+    western_chart_id: westernChartId,
+    bazi_chart_id: baziChartId,
+  });
+}
+
 export async function getGeneratedCharts(): Promise<GeneratedCharts> {
   return api('/v1/profile/charts');
 }

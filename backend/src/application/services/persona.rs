@@ -27,6 +27,10 @@ pub trait PersonaAI: Send + Sync {
     }
     async fn embeddings(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, AppError>;
     fn mode(&self) -> &str;
+    /// True only when chat completions are sent to a configured external provider.
+    fn external_chat_provider(&self) -> bool {
+        false
+    }
     fn embedding_model(&self) -> &str {
         "unknown"
     }

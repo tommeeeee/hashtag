@@ -93,6 +93,10 @@ pub fn router(services: impl Into<Arc<Services>>) -> Router {
                     .delete(profile::birth_charts_clear),
             )
             .route(
+                "/v1/profile/charts/interpret",
+                post(profile::birth_charts_interpret),
+            )
+            .route(
                 "/v1/profile/details",
                 get(profile::profile_details_get).put(profile::profile_details_put),
             )
