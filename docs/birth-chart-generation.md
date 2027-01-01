@@ -2,8 +2,10 @@
 
 `POST /v1/profile/charts` takes no request body. It derives separate `western.natal`
 and `bazi.four-pillars` revisions from the authenticated member's saved profile
-details, including birth date, time precision, city coordinates, IANA timezone, and
-astrology consent. It fails when required saved details are missing. Calculation makes no
+details (`kind=profile_details`, `id=owner uid`), including birth date and precision,
+time and precision, saved city, and consent. The city's coordinates and IANA timezone
+are loaded from the system-owned `birth_place` catalog using the saved place ID, not
+from request data. It fails when required saved details are missing. Calculation makes no
 outbound astrology-provider, vision, or model calls; normal authenticated
 repository and rate-limit operations still apply. Each revision is stored
 owner-scoped in the existing records repository as `birth_chart_revision`; the existing
@@ -11,15 +13,18 @@ owner-scoped in the existing records repository as `birth_chart_revision`; the e
 `GET /v1/profile/charts` returns the latest revision per system. `DELETE` removes
 the authenticated owner's saved chart revisions.
 
-The saved record must contain a valid Gregorian birth date (`YYYY-MM-DD`) and an
-IANA timezone. Birth time remains optional. For repeated local times during a
-daylight-saving fold, the saved profile details must preserve the chosen UTC offset;
-nonexistent local times and offsets inconsistent with the IANA zone are rejected.
-The calculation range is 1800–2200. Consent is read from the saved profile and
-recorded as metadata only. Both revisions start with review state `pending`; this
-endpoint does not enable chart-based ranking. Generated revisions keep calculation
-conventions, source birth-record fields, input precision, facts, derived facts,
-uncertainties, and review/consent state together.
+The saved record must contain a valid exact Gregorian birth date (`YYYY-MM-DD`).
+Approximate or unknown dates cannot generate charts. Exact local birth time is used
+only when its saved precision is `exact`; approximate or unknown time is not used for
+time-dependent facts. For repeated local times during a daylight-saving fold, the
+saved profile details must preserve the selected UTC offset; nonexistent local times
+and offsets inconsistent with the IANA zone are rejected. The calculation range is
+1800–2200. `astrology_consent` is required to generate charts.
+`birth_chart_matching_consent` is recorded separately as `consent.use_for_matching`;
+both consent values are metadata only and do not enable chart-based ranking. Both
+revisions start with review state `pending`. Generated revisions keep calculation
+conventions, source birth-record fields, input precision, location, facts, derived
+facts, uncertainties, and review/consent state together.
 
 ## Calculation scope
 
@@ -32,8 +37,8 @@ uncertainties, and review/consent state together.
   Without a time, the engine uses the full UTC interval of the local civil date:
   it records a Sun sign only when that sign is stable across the interval, otherwise
   it marks the possible signs ambiguous. It never substitutes noon. Other planetary
-  positions are unknown. Ascendant, axes, and houses are omitted because this input
-  does not include birth coordinates.
+  positions are unknown.   Ascendant, axes, and houses are omitted because no axis or house calculation is
+  configured, even though saved coordinates are included for auditable provenance.
 - BaZi uses the solar-longitude boundary at 315° (Li Chun) for the year, successive
   30° Jie sectors for the month, a sexagenary Julian-day calculation for the day,
   and local civil midnight for day rollover. The revision states those conventions;

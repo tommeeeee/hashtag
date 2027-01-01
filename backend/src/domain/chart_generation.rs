@@ -30,6 +30,7 @@ pub struct BirthRecordInput {
     pub birth_date_entered: Option<String>,
     pub birth_date_precision: String,
     pub birth_calendar: String,
+    pub birth_time_entered: Option<String>,
     pub birth_time_precision: String,
     pub birth_place: BirthPlaceInput,
     pub astrology_consent: bool,
@@ -324,7 +325,7 @@ fn chart_base(
             "birth_date_entered":input.birth_date_entered,
             "birth_date_precision":input.birth_date_precision,
             "birth_calendar":input.birth_calendar,
-            "birth_time_local":time_local,
+            "birth_time_local":input.birth_time_entered,
             "birth_time_precision":input.birth_time_precision,
             "timezone":birth.timezone.name(),
             "birth_place":{
@@ -458,7 +459,7 @@ fn western_chart(
             ));
         }
         chart.uncertainties.push(
-            "Natal axes, angles, and houses are omitted because no birth coordinates were supplied."
+            "Natal axes and houses are omitted because no axis or house calculation is configured."
                 .into(),
         );
     } else {
@@ -498,6 +499,7 @@ fn western_chart(
                 .into(),
         );
     }
+    record_nonexact_time_uncertainty(&mut chart, input);
     Ok(chart)
 }
 
@@ -838,7 +840,17 @@ fn bazi_chart(
                 .into(),
         );
     }
+    record_nonexact_time_uncertainty(&mut chart, input);
     Ok(chart)
+}
+
+fn record_nonexact_time_uncertainty(chart: &mut ChartRevision, input: &BirthRecordInput) {
+    if input.birth_time_precision == "approximate" {
+        chart.uncertainties.push(
+            "The saved birth time is approximate and was not used for time-dependent chart facts."
+                .into(),
+        );
+    }
 }
 
 fn local_day_utc_range(
@@ -960,8 +972,25 @@ mod tests {
             birth_date: date.into(),
             birth_time: time.map(str::to_owned),
             timezone: timezone.into(),
-            utc_offset_minutes: None,
-            use_for_matching: false,
+            utc_offset_seconds: None,
+            birth_date_entered: Some(date.into()),
+            birth_date_precision: "exact".into(),
+            birth_calendar: "gregorian".into(),
+            birth_time_entered: time.map(str::to_owned),
+            birth_time_precision: if time.is_some() {
+                "exact".into()
+            } else {
+                "unknown".into()
+            },
+            birth_place: BirthPlaceInput {
+                id: "test-place".into(),
+                city: "Test City".into(),
+                country: "Test Country".into(),
+                latitude: 0.0,
+                longitude: 0.0,
+            },
+            astrology_consent: true,
+            birth_chart_matching_consent: false,
         }
     }
 
@@ -992,7 +1021,7 @@ mod tests {
     #[test]
     fn revisions_keep_auditable_system_school_and_consent_metadata_separate() {
         let mut birth = input("2000-01-01", Some("12:00"), "UTC");
-        birth.use_for_matching = true;
+        birth.birth_chart_matching_consent = true;
         let charts = generate(&birth, "owner", 3, 5).unwrap();
         let western = serde_json::to_value(charts.western).unwrap();
         let bazi = serde_json::to_value(charts.bazi).unwrap();
@@ -1200,7 +1229,7 @@ mod tests {
         let fold = input("2024-11-03", Some("01:30"), "America/New_York");
         assert!(resolve_input(&fold).unwrap_err().contains("occurs twice"));
         let mut selected = fold;
-        selected.utc_offset_minutes = Some(-300);
+        selected.utc_offset_seconds = Some(-300 * 60);
         assert!(resolve_input(&selected).is_ok());
     }
 
@@ -1225,7 +1254,7 @@ mod tests {
         )
         .is_err());
         let mut bad_offset = input("2024-01-01", Some("12:00"), "Asia/Bangkok");
-        bad_offset.utc_offset_minutes = Some(i32::MAX);
+        bad_offset.utc_offset_seconds = Some(i32::MAX);
         assert!(resolve_input(&bad_offset).is_err());
     }
 }

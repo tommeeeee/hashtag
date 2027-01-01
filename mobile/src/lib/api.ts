@@ -51,7 +51,7 @@ export type GeneratedChartRevision = {
   }[];
   uncertainties: string[];
   review: { status: string; confirmed_revision?: number | null };
-  consent: { use_for_matching: boolean };
+  consent: { astrology_consent: boolean; use_for_matching: boolean };
 };
 
 export type ChartFactStatus =
