@@ -56,6 +56,9 @@ export default function MatchDetailModal({
                   <Text style={styles.modalName} numberOfLines={1}>
                     {match.display_name}
                   </Text>
+                  {!!match.profile.mbti_type && (
+                    <Text style={styles.modalMode}>MBTI · {match.profile.mbti_type}</Text>
+                  )}
                   <Text style={styles.modalFit}>{match.ranking_available === false ? 'ผ่านเงื่อนไขที่ระบุ · ยังไม่มีคะแนนจัดอันดับ' : `🎯 ตรงกับสเปคที่ระบุ ${percentage(match.score)}`}</Text>
                   {!!match.assessment_mode && (
                     <Text style={styles.modalMode}>

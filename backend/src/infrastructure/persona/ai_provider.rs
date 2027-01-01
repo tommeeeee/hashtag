@@ -150,7 +150,10 @@ impl ProviderPersonaAI {
         })
     }
 
-    pub(super) fn extract_rules(self_prompt: &str, partner_prompt: &str) -> Result<Persona, AppError> {
+    pub(super) fn extract_rules(
+        self_prompt: &str,
+        partner_prompt: &str,
+    ) -> Result<Persona, AppError> {
         // Explicit deterministic demo parser; never choose a persona fixture by name.
         let mut p = Persona::default();
         p.schema_version = 3;
@@ -179,8 +182,8 @@ impl ProviderPersonaAI {
             }
         }
         for (value, aliases) in [
-            ("female", vec!["ผู้หญิง", "female", "woman","สาว"]),
-            ("male", vec!["ผู้ชาย", "male", "man","หนุ่ม"]),
+            ("female", vec!["ผู้หญิง", "female", "woman", "สาว"]),
+            ("male", vec!["ผู้ชาย", "male", "man", "หนุ่ม"]),
         ] {
             if aliases
                 .iter()
@@ -216,9 +219,9 @@ impl ProviderPersonaAI {
             ("pet_affinity", vec!["แมว", "cats", "cat"]),
             ("pet_affinity", vec!["สุนัข", "หมา", "dogs", "dog"]),
             ("hobby", vec!["กาแฟ", "coffee"]),
-            ("hobby", vec!["คาเฟ่","cafe"]),
-            ("hobby", vec!["ออกกำลังกาย","exercise"]),
-            ("music", vec!["เพลงป๊อป","pop music"]),
+            ("hobby", vec!["คาเฟ่", "cafe"]),
+            ("hobby", vec!["ออกกำลังกาย", "exercise"]),
+            ("music", vec!["เพลงป๊อป", "pop music"]),
             ("hobby", vec!["วิ่ง", "running"]),
             ("hobby", vec!["อ่านหนังสือ", "reading"]),
             ("hobby", vec!["ทำอาหาร", "cooking"]),
@@ -265,8 +268,8 @@ impl ProviderPersonaAI {
             }
         }
         for (value, aliases) in [
-            ("female", vec!["ผู้หญิง", "female", "woman","สาว"]),
-            ("male", vec!["ผู้ชาย", "male", "man","หนุ่ม"]),
+            ("female", vec!["ผู้หญิง", "female", "woman", "สาว"]),
+            ("male", vec!["ผู้ชาย", "male", "man", "หนุ่ม"]),
         ] {
             if let Some(evidence) = aliases.iter().find_map(|a| demo_literal(partner_prompt, a)) {
                 let clause = partner_prompt

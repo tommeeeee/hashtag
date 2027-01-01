@@ -34,6 +34,29 @@ impl Repository for MemoryRepository {
         let map = self.data.lock().unwrap();
         Ok(map.get(&format!("{kind}:{id}")).cloned())
     }
+    async fn delete_owner_records(&self, kind: &str, owner: &str) -> Result<u64, AppError> {
+        let mut map = self.data.lock().unwrap();
+        let keys: Vec<String> = map
+            .iter()
+            .filter(|(key, value)| {
+                key.starts_with(&format!("{kind}:"))
+                    && value.get("owner").and_then(Value::as_str) == Some(owner)
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in &keys {
+            map.remove(key);
+        }
+        Ok(keys.len() as u64)
+    }
+    async fn delete(&self, kind: &str, id: &str) -> Result<bool, AppError> {
+        Ok(self
+            .data
+            .lock()
+            .unwrap()
+            .remove(&format!("{kind}:{id}"))
+            .is_some())
+    }
     async fn list(&self, kind: &str, owner: Option<&str>) -> Result<Vec<Value>, AppError> {
         let map = self.data.lock().unwrap();
         let mut res = Vec::new();

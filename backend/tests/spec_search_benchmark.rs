@@ -759,46 +759,232 @@ fn scenario_case(s: &SpecScenario) -> Case {
 fn benchmark_full_spec_coverage_matrix() {
     let scenarios: Vec<SpecScenario> = vec![
         // Appearance — every look the product taxonomy distinguishes.
-        SpecScenario { name: "appearance: ตี๋", dimension: "appearance", spec: "ตี๋", relevant: &["ตี๋", "หมวย", "East Asian", "Chinese-looking"], distractors: &["ฝรั่ง", "เข้ม", "Western"] },
-        SpecScenario { name: "appearance: หมวย", dimension: "appearance", spec: "หมวย", relevant: &["หมวย", "ตี๋", "East Asian"], distractors: &["ฝรั่ง", "น้ำผึ้ง", "Western"] },
-        SpecScenario { name: "appearance: เข้ม", dimension: "appearance", spec: "เข้ม", relevant: &["เข้ม", "ผิวแทน", "tan", "warm_tan"], distractors: &["ตี๋", "ขาว", "fair"] },
-        SpecScenario { name: "appearance: น้ำผึ้ง", dimension: "appearance", spec: "น้ำผึ้ง", relevant: &["น้ำผึ้ง", "ผิวแทน", "tan"], distractors: &["หมวย", "ขาว", "fair"] },
-        SpecScenario { name: "appearance: ฝรั่ง", dimension: "appearance", spec: "ฝรั่ง", relevant: &["ฝรั่ง", "farang", "Western", "Caucasian"], distractors: &["ตี๋", "เข้ม", "Asian"] },
-        SpecScenario { name: "appearance: ลูกครึ่ง", dimension: "appearance", spec: "ลูกครึ่ง", relevant: &["ลูกครึ่ง", "mixed", "half-Thai"], distractors: &["ฝรั่ง", "ตี๋", "เข้ม"] },
-        SpecScenario { name: "appearance: สูงขาว", dimension: "appearance", spec: "สูงขาว", relevant: &["สูงขาว", "ขาว", "fair"], distractors: &["เตี้ย", "แทน", "dark"] },
+        SpecScenario {
+            name: "appearance: ตี๋",
+            dimension: "appearance",
+            spec: "ตี๋",
+            relevant: &["ตี๋", "หมวย", "East Asian", "Chinese-looking"],
+            distractors: &["ฝรั่ง", "เข้ม", "Western"],
+        },
+        SpecScenario {
+            name: "appearance: หมวย",
+            dimension: "appearance",
+            spec: "หมวย",
+            relevant: &["หมวย", "ตี๋", "East Asian"],
+            distractors: &["ฝรั่ง", "น้ำผึ้ง", "Western"],
+        },
+        SpecScenario {
+            name: "appearance: เข้ม",
+            dimension: "appearance",
+            spec: "เข้ม",
+            relevant: &["เข้ม", "ผิวแทน", "tan", "warm_tan"],
+            distractors: &["ตี๋", "ขาว", "fair"],
+        },
+        SpecScenario {
+            name: "appearance: น้ำผึ้ง",
+            dimension: "appearance",
+            spec: "น้ำผึ้ง",
+            relevant: &["น้ำผึ้ง", "ผิวแทน", "tan"],
+            distractors: &["หมวย", "ขาว", "fair"],
+        },
+        SpecScenario {
+            name: "appearance: ฝรั่ง",
+            dimension: "appearance",
+            spec: "ฝรั่ง",
+            relevant: &["ฝรั่ง", "farang", "Western", "Caucasian"],
+            distractors: &["ตี๋", "เข้ม", "Asian"],
+        },
+        SpecScenario {
+            name: "appearance: ลูกครึ่ง",
+            dimension: "appearance",
+            spec: "ลูกครึ่ง",
+            relevant: &["ลูกครึ่ง", "mixed", "half-Thai"],
+            distractors: &["ฝรั่ง", "ตี๋", "เข้ม"],
+        },
+        SpecScenario {
+            name: "appearance: สูงขาว",
+            dimension: "appearance",
+            spec: "สูงขาว",
+            relevant: &["สูงขาว", "ขาว", "fair"],
+            distractors: &["เตี้ย", "แทน", "dark"],
+        },
         // Education
-        SpecScenario { name: "education: จุฬา", dimension: "education", spec: "จุฬา", relevant: &["จุฬา", "จุฬาลงกรณ์", "Chulalongkorn"], distractors: &["ธรรมศาสตร์", "มหิดล", "เชียงใหม่"] },
-        SpecScenario { name: "education: ธรรมศาสตร์", dimension: "education", spec: "ธรรมศาสตร์", relevant: &["ธรรมศาสตร์", "Thammasat"], distractors: &["จุฬา", "มหิดล"] },
-        SpecScenario { name: "education: มหิดล", dimension: "education", spec: "มหิดล", relevant: &["มหิดล", "Mahidol"], distractors: &["จุฬา", "ธรรมศาสตร์"] },
-        SpecScenario { name: "education: เชียงใหม่", dimension: "education", spec: "เชียงใหม่", relevant: &["เชียงใหม่", "Chiang Mai"], distractors: &["จุฬา", "กรุงเทพ"] },
+        SpecScenario {
+            name: "education: จุฬา",
+            dimension: "education",
+            spec: "จุฬา",
+            relevant: &["จุฬา", "จุฬาลงกรณ์", "Chulalongkorn"],
+            distractors: &["ธรรมศาสตร์", "มหิดล", "เชียงใหม่"],
+        },
+        SpecScenario {
+            name: "education: ธรรมศาสตร์",
+            dimension: "education",
+            spec: "ธรรมศาสตร์",
+            relevant: &["ธรรมศาสตร์", "Thammasat"],
+            distractors: &["จุฬา", "มหิดล"],
+        },
+        SpecScenario {
+            name: "education: มหิดล",
+            dimension: "education",
+            spec: "มหิดล",
+            relevant: &["มหิดล", "Mahidol"],
+            distractors: &["จุฬา", "ธรรมศาสตร์"],
+        },
+        SpecScenario {
+            name: "education: เชียงใหม่",
+            dimension: "education",
+            spec: "เชียงใหม่",
+            relevant: &["เชียงใหม่", "Chiang Mai"],
+            distractors: &["จุฬา", "กรุงเทพ"],
+        },
         // Attraction
-        SpecScenario { name: "attraction: สายฝอ", dimension: "attraction", spec: "สายฝอ", relevant: &["สายฝอ", "ชอบฝรั่ง", "into Westerners"], distractors: &["สายเกาหลี", "ชอบคนตี๋"] },
-        SpecScenario { name: "attraction: สายเกาหลี", dimension: "attraction", spec: "สายเกาหลี", relevant: &["สายเกาหลี", "ชอบโอปป้า", "into Koreans"], distractors: &["สายฝอ", "ชอบฝรั่ง"] },
-        SpecScenario { name: "attraction: ชอบคนตี๋", dimension: "attraction", spec: "ชอบคนตี๋", relevant: &["ชอบคนตี๋", "ชอบหนุ่มตี๋"], distractors: &["ชอบฝรั่ง", "สายฝอ"] },
+        SpecScenario {
+            name: "attraction: สายฝอ",
+            dimension: "attraction",
+            spec: "สายฝอ",
+            relevant: &["สายฝอ", "ชอบฝรั่ง", "into Westerners"],
+            distractors: &["สายเกาหลี", "ชอบคนตี๋"],
+        },
+        SpecScenario {
+            name: "attraction: สายเกาหลี",
+            dimension: "attraction",
+            spec: "สายเกาหลี",
+            relevant: &["สายเกาหลี", "ชอบโอปป้า", "into Koreans"],
+            distractors: &["สายฝอ", "ชอบฝรั่ง"],
+        },
+        SpecScenario {
+            name: "attraction: ชอบคนตี๋",
+            dimension: "attraction",
+            spec: "ชอบคนตี๋",
+            relevant: &["ชอบคนตี๋", "ชอบหนุ่มตี๋"],
+            distractors: &["ชอบฝรั่ง", "สายฝอ"],
+        },
         // Lifestyle
-        SpecScenario { name: "lifestyle: วิ่งมาราธอน", dimension: "lifestyle", spec: "วิ่งมาราธอน", relevant: &["วิ่งมาราธอน", "วิ่ง", "running", "marathon"], distractors: &["ว่ายน้ำ", "ปีนเขา", "cycling"] },
-        SpecScenario { name: "lifestyle: ปีนเขา", dimension: "lifestyle", spec: "ปีนเขา", relevant: &["ปีนเขา", "hiking", "trekking"], distractors: &["ว่ายน้ำ", "วิ่ง"] },
-        SpecScenario { name: "lifestyle: คาเฟ่", dimension: "lifestyle", spec: "คาเฟ่", relevant: &["คาเฟ่", "cafe", "กาแฟ"], distractors: &["ฟิตเนส", "บาร์"] },
-        SpecScenario { name: "lifestyle: ฟิตเนส", dimension: "lifestyle", spec: "ฟิตเนส", relevant: &["ฟิตเนส", "gym", "เวท"], distractors: &["คาเฟ่", "นอน"] },
+        SpecScenario {
+            name: "lifestyle: วิ่งมาราธอน",
+            dimension: "lifestyle",
+            spec: "วิ่งมาราธอน",
+            relevant: &["วิ่งมาราธอน", "วิ่ง", "running", "marathon"],
+            distractors: &["ว่ายน้ำ", "ปีนเขา", "cycling"],
+        },
+        SpecScenario {
+            name: "lifestyle: ปีนเขา",
+            dimension: "lifestyle",
+            spec: "ปีนเขา",
+            relevant: &["ปีนเขา", "hiking", "trekking"],
+            distractors: &["ว่ายน้ำ", "วิ่ง"],
+        },
+        SpecScenario {
+            name: "lifestyle: คาเฟ่",
+            dimension: "lifestyle",
+            spec: "คาเฟ่",
+            relevant: &["คาเฟ่", "cafe", "กาแฟ"],
+            distractors: &["ฟิตเนส", "บาร์"],
+        },
+        SpecScenario {
+            name: "lifestyle: ฟิตเนส",
+            dimension: "lifestyle",
+            spec: "ฟิตเนส",
+            relevant: &["ฟิตเนส", "gym", "เวท"],
+            distractors: &["คาเฟ่", "นอน"],
+        },
         // Personality
-        SpecScenario { name: "personality: introvert", dimension: "personality", spec: "introvert", relevant: &["introvert", "เก็บตัว"], distractors: &["extrovert", "ชอบปาร์ตี้"] },
-        SpecScenario { name: "personality: ใจเย็น", dimension: "personality", spec: "ใจเย็น", relevant: &["ใจเย็น", "calm", "สงบ"], distractors: &["ใจร้อน", "หงุดหงิด"] },
-        SpecScenario { name: "personality: ตลก", dimension: "personality", spec: "ตลก", relevant: &["ตลก", "funny", "อารมณ์ดี"], distractors: &["จริงจัง", "เคร่งเครียด"] },
+        SpecScenario {
+            name: "personality: introvert",
+            dimension: "personality",
+            spec: "introvert",
+            relevant: &["introvert", "เก็บตัว"],
+            distractors: &["extrovert", "ชอบปาร์ตี้"],
+        },
+        SpecScenario {
+            name: "personality: ใจเย็น",
+            dimension: "personality",
+            spec: "ใจเย็น",
+            relevant: &["ใจเย็น", "calm", "สงบ"],
+            distractors: &["ใจร้อน", "หงุดหงิด"],
+        },
+        SpecScenario {
+            name: "personality: ตลก",
+            dimension: "personality",
+            spec: "ตลก",
+            relevant: &["ตลก", "funny", "อารมณ์ดี"],
+            distractors: &["จริงจัง", "เคร่งเครียด"],
+        },
         // Pets
-        SpecScenario { name: "pets: รักแมว", dimension: "pets", spec: "รักแมว", relevant: &["รักแมว", "cat lover", "เลี้ยงแมว"], distractors: &["รักหมา", "เลี้ยงหมา"] },
-        SpecScenario { name: "pets: รักหมา", dimension: "pets", spec: "รักหมา", relevant: &["รักหมา", "dog lover", "เลี้ยงหมา"], distractors: &["รักแมว", "เลี้ยงแมว"] },
+        SpecScenario {
+            name: "pets: รักแมว",
+            dimension: "pets",
+            spec: "รักแมว",
+            relevant: &["รักแมว", "cat lover", "เลี้ยงแมว"],
+            distractors: &["รักหมา", "เลี้ยงหมา"],
+        },
+        SpecScenario {
+            name: "pets: รักหมา",
+            dimension: "pets",
+            spec: "รักหมา",
+            relevant: &["รักหมา", "dog lover", "เลี้ยงหมา"],
+            distractors: &["รักแมว", "เลี้ยงแมว"],
+        },
         // Occupation
-        SpecScenario { name: "occupation: โปรแกรมเมอร์", dimension: "occupation", spec: "โปรแกรมเมอร์", relevant: &["โปรแกรมเมอร์", "developer", "engineer"], distractors: &["แพทย์", "ครู", "ทนาย"] },
-        SpecScenario { name: "occupation: แพทย์", dimension: "occupation", spec: "แพทย์", relevant: &["แพทย์", "doctor", "หมอ"], distractors: &["โปรแกรมเมอร์", "ครู"] },
+        SpecScenario {
+            name: "occupation: โปรแกรมเมอร์",
+            dimension: "occupation",
+            spec: "โปรแกรมเมอร์",
+            relevant: &["โปรแกรมเมอร์", "developer", "engineer"],
+            distractors: &["แพทย์", "ครู", "ทนาย"],
+        },
+        SpecScenario {
+            name: "occupation: แพทย์",
+            dimension: "occupation",
+            spec: "แพทย์",
+            relevant: &["แพทย์", "doctor", "หมอ"],
+            distractors: &["โปรแกรมเมอร์", "ครู"],
+        },
         // Location
-        SpecScenario { name: "location: กรุงเทพ", dimension: "location", spec: "กรุงเทพ", relevant: &["กรุงเทพ", "Bangkok", "กทม"], distractors: &["เชียงใหม่", "ภูเก็ต", "อีสาน"] },
-        SpecScenario { name: "location: เชียงใหม่", dimension: "location", spec: "เชียงใหม่", relevant: &["เชียงใหม่", "Chiang Mai"], distractors: &["กรุงเทพ", "ภูเก็ต"] },
+        SpecScenario {
+            name: "location: กรุงเทพ",
+            dimension: "location",
+            spec: "กรุงเทพ",
+            relevant: &["กรุงเทพ", "Bangkok", "กทม"],
+            distractors: &["เชียงใหม่", "ภูเก็ต", "อีสาน"],
+        },
+        SpecScenario {
+            name: "location: เชียงใหม่",
+            dimension: "location",
+            spec: "เชียงใหม่",
+            relevant: &["เชียงใหม่", "Chiang Mai"],
+            distractors: &["กรุงเทพ", "ภูเก็ต"],
+        },
         // Values
-        SpecScenario { name: "values: ครอบครัว", dimension: "values", spec: "ครอบครัว", relevant: &["ครอบครัว", "family-oriented"], distractors: &["ปาร์ตี้", "อิสระ"] },
-        SpecScenario { name: "values: ความมั่นคง", dimension: "values", spec: "ความมั่นคง", relevant: &["มั่นคง", "stable", "security"], distractors: &["ผจญภัย", "เสี่ยง"] },
+        SpecScenario {
+            name: "values: ครอบครัว",
+            dimension: "values",
+            spec: "ครอบครัว",
+            relevant: &["ครอบครัว", "family-oriented"],
+            distractors: &["ปาร์ตี้", "อิสระ"],
+        },
+        SpecScenario {
+            name: "values: ความมั่นคง",
+            dimension: "values",
+            spec: "ความมั่นคง",
+            relevant: &["มั่นคง", "stable", "security"],
+            distractors: &["ผจญภัย", "เสี่ยง"],
+        },
         // Habits
-        SpecScenario { name: "habits: ไม่สูบบุหรี่", dimension: "habits", spec: "ไม่สูบบุหรี่", relevant: &["ไม่สูบบุหรี่", "non-smoker"], distractors: &["สูบบุหรี่", "smoker"] },
-        SpecScenario { name: "habits: ดื่มsocial", dimension: "habits", spec: "ดื่มsocial", relevant: &["ดื่มsocial", "social drinker"], distractors: &["ไม่ดื่ม", "ดื่มหนัก"] },
+        SpecScenario {
+            name: "habits: ไม่สูบบุหรี่",
+            dimension: "habits",
+            spec: "ไม่สูบบุหรี่",
+            relevant: &["ไม่สูบบุหรี่", "non-smoker"],
+            distractors: &["สูบบุหรี่", "smoker"],
+        },
+        SpecScenario {
+            name: "habits: ดื่มsocial",
+            dimension: "habits",
+            spec: "ดื่มsocial",
+            relevant: &["ดื่มsocial", "social drinker"],
+            distractors: &["ไม่ดื่ม", "ดื่มหนัก"],
+        },
     ];
 
     let lexical = LexicalMatcher;
@@ -806,7 +992,10 @@ fn benchmark_full_spec_coverage_matrix() {
         "\n============ FULL SPEC COVERAGE MATRIX ({} scenarios) ============",
         scenarios.len()
     );
-    println!("{:<32} {:>14} {:>14}", "SCENARIO", "LEXICAL P/R", "DENSE P/R");
+    println!(
+        "{:<32} {:>14} {:>14}",
+        "SCENARIO", "LEXICAL P/R", "DENSE P/R"
+    );
     println!("------------------------------------------------------------");
     let mut fail = 0;
     for s in &scenarios {
@@ -846,33 +1035,51 @@ fn benchmark_filter_type_matrix() {
     let soft = persona(vec![], vec![node("appearance", "ตี๋")]);
     let tee_soft = forward_pct(&soft, &tee, &lex).unwrap_or(0.0);
     let farang_soft = forward_pct(&soft, &farang, &lex).unwrap_or(0.0);
-    assert!(tee_soft > farang_soft + 30.0, "soft spec must rank match above non-match");
+    assert!(
+        tee_soft > farang_soft + 30.0,
+        "soft spec must rank match above non-match"
+    );
 
     // Hard requirement: match eligible, conflict excluded outright.
     let mut hard = persona(vec![], vec![]);
-    hard.partner_preferences.criteria.push(hastag_api::domain::persona::Criterion {
-        attribute: "appearance".into(),
-        value: "ตี๋".into(),
-        kind: "hard".into(),
-        weight: 1.0,
-        evidence: "ขอตี๋".into(),
-        ..Default::default()
-    });
-    assert!(score_pair_with_matcher(&hard, &tee, &lex).is_ok(), "hard match must pass");
-    assert!(score_pair_with_matcher(&hard, &farang, &lex).is_err(), "hard conflict must exclude");
+    hard.partner_preferences
+        .criteria
+        .push(hastag_api::domain::persona::Criterion {
+            attribute: "appearance".into(),
+            value: "ตี๋".into(),
+            kind: "hard".into(),
+            weight: 1.0,
+            evidence: "ขอตี๋".into(),
+            ..Default::default()
+        });
+    assert!(
+        score_pair_with_matcher(&hard, &tee, &lex).is_ok(),
+        "hard match must pass"
+    );
+    assert!(
+        score_pair_with_matcher(&hard, &farang, &lex).is_err(),
+        "hard conflict must exclude"
+    );
 
     // Dealmaker: a matching candidate is boosted (weight >= soft baseline).
     let mut maker = persona(vec![], vec![node("appearance", "ตี๋")]);
     maker.partner_preferences.discovered_attributes[0].filter_type = AttributeFilterType::Dealmaker;
     let maker_score = forward_pct(&maker, &tee, &lex).unwrap_or(0.0);
-    assert!(maker_score >= tee_soft, "dealmaker must not score below soft baseline");
+    assert!(
+        maker_score >= tee_soft,
+        "dealmaker must not score below soft baseline"
+    );
 
     // Dealbreaker (avoid ตี๋): a ตี๋ candidate is penalized below a non-ตี๋ candidate.
     let mut avoid = persona(vec![], vec![node("appearance", "avoid ตี๋")]);
-    avoid.partner_preferences.discovered_attributes[0].filter_type = AttributeFilterType::Dealbreaker;
+    avoid.partner_preferences.discovered_attributes[0].filter_type =
+        AttributeFilterType::Dealbreaker;
     let avoid_tee = forward_pct(&avoid, &tee, &lex).unwrap_or(0.0);
     let avoid_farang = forward_pct(&avoid, &farang, &lex).unwrap_or(0.0);
-    assert!(avoid_farang >= avoid_tee, "avoid-ตี๋ must not rank ตี๋ above ฝรั่ง");
+    assert!(
+        avoid_farang >= avoid_tee,
+        "avoid-ตี๋ must not rank ตี๋ above ฝรั่ง"
+    );
 
     println!(
         "\n=== FILTER TYPE MATRIX ===\nsoft: ตี๋={tee_soft:.1} ฝรั่ง={farang_soft:.1} | hard: match=OK conflict=excluded\n\
@@ -889,17 +1096,29 @@ fn benchmark_closed_enum_matrix() {
         ("mbti", "INTJ", "ENFP"),
         ("relationship_goal", "serious", "casual"),
     ] {
-        let mut viewer = Persona { schema_version: 3, ..Default::default() };
-        viewer.partner_preferences.criteria.push(hastag_api::domain::persona::Criterion {
-            attribute: attr.into(),
-            value: want.into(),
-            kind: "hard".into(),
-            weight: 1.0,
-            evidence: "spec".into(),
+        let mut viewer = Persona {
+            schema_version: 3,
             ..Default::default()
-        });
-        let mut match_p = Persona { schema_version: 3, ..Default::default() };
-        let mut other_p = Persona { schema_version: 3, ..Default::default() };
+        };
+        viewer
+            .partner_preferences
+            .criteria
+            .push(hastag_api::domain::persona::Criterion {
+                attribute: attr.into(),
+                value: want.into(),
+                kind: "hard".into(),
+                weight: 1.0,
+                evidence: "spec".into(),
+                ..Default::default()
+            });
+        let mut match_p = Persona {
+            schema_version: 3,
+            ..Default::default()
+        };
+        let mut other_p = Persona {
+            schema_version: 3,
+            ..Default::default()
+        };
         match attr {
             "gender" => {
                 match_p.self_profile.gender = Some(want.into());
@@ -947,13 +1166,49 @@ fn benchmark_combined_specs_matrix() {
     ]);
 
     // (name, viewer specs, full-match self nodes, partial self nodes, non-match self nodes)
-    type Combo = (&'static str, Vec<(&'static str, &'static str)>, Vec<(&'static str, &'static str)>, Vec<(&'static str, &'static str)>, Vec<(&'static str, &'static str)>);
+    type Combo = (
+        &'static str,
+        Vec<(&'static str, &'static str)>,
+        Vec<(&'static str, &'static str)>,
+        Vec<(&'static str, &'static str)>,
+        Vec<(&'static str, &'static str)>,
+    );
     let combos: Vec<Combo> = vec![
-        ("หนุ่มตี๋จากจุฬา", vec![("appearance", "ตี๋"), ("education", "จุฬา")], vec![("appearance", "ตี๋"), ("education", "จุฬา")], vec![("appearance", "ตี๋"), ("education", "เชียงใหม่")], vec![("appearance", "ฝรั่ง"), ("education", "ธรรมศาสตร์")]),
-        ("สาวหมวยสายฝอ", vec![("appearance", "หมวย"), ("attraction", "สายฝอ")], vec![("appearance", "หมวย"), ("attraction", "สายฝอ")], vec![("appearance", "หมวย"), ("attraction", "สายเกาหลี")], vec![("appearance", "ฝรั่ง"), ("attraction", "สายเกาหลี")]),
-        ("คนเข้มรักแมว", vec![("appearance", "เข้ม"), ("pets", "รักแมว")], vec![("appearance", "เข้ม"), ("pets", "รักแมว")], vec![("appearance", "เข้ม"), ("pets", "รักนก")], vec![("appearance", "ตี๋"), ("pets", "รักนก")]),
-        ("ฝรั่งใจเย็น", vec![("appearance", "ฝรั่ง"), ("personality", "ใจเย็น")], vec![("appearance", "ฝรั่ง"), ("personality", "ใจเย็น")], vec![("appearance", "ฝรั่ง"), ("personality", "ใจร้อน")], vec![("appearance", "ตี๋"), ("personality", "ใจร้อน")]),
-        ("โปรแกรมเมอร์รักหมา", vec![("occupation", "โปรแกรมเมอร์"), ("pets", "รักหมา")], vec![("occupation", "โปรแกรมเมอร์"), ("pets", "รักหมา")], vec![("occupation", "โปรแกรมเมอร์"), ("pets", "รักแมว")], vec![("occupation", "แพทย์"), ("pets", "รักแมว")]),
+        (
+            "หนุ่มตี๋จากจุฬา",
+            vec![("appearance", "ตี๋"), ("education", "จุฬา")],
+            vec![("appearance", "ตี๋"), ("education", "จุฬา")],
+            vec![("appearance", "ตี๋"), ("education", "เชียงใหม่")],
+            vec![("appearance", "ฝรั่ง"), ("education", "ธรรมศาสตร์")],
+        ),
+        (
+            "สาวหมวยสายฝอ",
+            vec![("appearance", "หมวย"), ("attraction", "สายฝอ")],
+            vec![("appearance", "หมวย"), ("attraction", "สายฝอ")],
+            vec![("appearance", "หมวย"), ("attraction", "สายเกาหลี")],
+            vec![("appearance", "ฝรั่ง"), ("attraction", "สายเกาหลี")],
+        ),
+        (
+            "คนเข้มรักแมว",
+            vec![("appearance", "เข้ม"), ("pets", "รักแมว")],
+            vec![("appearance", "เข้ม"), ("pets", "รักแมว")],
+            vec![("appearance", "เข้ม"), ("pets", "รักนก")],
+            vec![("appearance", "ตี๋"), ("pets", "รักนก")],
+        ),
+        (
+            "ฝรั่งใจเย็น",
+            vec![("appearance", "ฝรั่ง"), ("personality", "ใจเย็น")],
+            vec![("appearance", "ฝรั่ง"), ("personality", "ใจเย็น")],
+            vec![("appearance", "ฝรั่ง"), ("personality", "ใจร้อน")],
+            vec![("appearance", "ตี๋"), ("personality", "ใจร้อน")],
+        ),
+        (
+            "โปรแกรมเมอร์รักหมา",
+            vec![("occupation", "โปรแกรมเมอร์"), ("pets", "รักหมา")],
+            vec![("occupation", "โปรแกรมเมอร์"), ("pets", "รักหมา")],
+            vec![("occupation", "โปรแกรมเมอร์"), ("pets", "รักแมว")],
+            vec![("occupation", "แพทย์"), ("pets", "รักแมว")],
+        ),
     ];
 
     println!("\n=== COMBINED SPECS MATRIX (full > partial > non-match) ===");
@@ -966,7 +1221,10 @@ fn benchmark_combined_specs_matrix() {
         let p = forward_pct(&viewer, &partial_p, &dense).unwrap_or(0.0);
         let n = forward_pct(&viewer, &non_p, &dense).unwrap_or(0.0);
         println!("{:<24} full={f:.1} partial={p:.1} non={n:.1}", name);
-        assert!(f >= 70.0, "{name}: full match must be primary (>=70), got {f}");
+        assert!(
+            f >= 70.0,
+            "{name}: full match must be primary (>=70), got {f}"
+        );
         assert!(f > p, "{name}: full must outrank partial");
         assert!(p > n, "{name}: partial must outrank non-match");
         assert!(p < 70.0, "{name}: partial must not reach primary, got {p}");
@@ -985,11 +1243,15 @@ fn benchmark_visual_signal_matrix() {
         &["ฝรั่ง", "farang", "western"],
     ]);
     println!("\n=== VISUAL SIGNAL MATRIX (skin tone vs spec; race constant) ===");
-    for (spec, matching_tone) in [("ตี๋", "fair"), ("เข้ม", "warm_tan"), ("ผิวเข้ม", "deep_tan")] {
+    for (spec, matching_tone) in [("ตี๋", "fair"), ("เข้ม", "warm_tan"), ("ผิวเข้ม", "deep_tan")]
+    {
         let viewer = persona(vec![], vec![node("appearance", spec)]);
         let mut scores = Vec::new();
         for tone in ["fair", "warm_tan", "deep_tan"] {
-            let mut c = Persona { schema_version: 3, ..Default::default() };
+            let mut c = Persona {
+                schema_version: 3,
+                ..Default::default()
+            };
             c.self_profile.visual_archetypes = vec!["หนุ่มตี๋".into()];
             c.self_profile.visual_confidence = Some(0.229);
             c.self_profile.visual_skin_tone = Some(tone.into());
@@ -1003,9 +1265,18 @@ fn benchmark_visual_signal_matrix() {
             .filter(|(t, _)| *t != matching_tone)
             .map(|(_, s)| *s)
             .fold(0.0f64, f64::max);
-        println!("spec {:<10} matching({})={matching:.1} others_max={others_max:.1}", spec, matching_tone);
-        assert!(matching >= 70.0, "skin tone {matching_tone} must satisfy spec {spec}");
-        assert!(matching > others_max + 20.0, "skin tone must separate {spec} from other tones");
+        println!(
+            "spec {:<10} matching({})={matching:.1} others_max={others_max:.1}",
+            spec, matching_tone
+        );
+        assert!(
+            matching >= 70.0,
+            "skin tone {matching_tone} must satisfy spec {spec}"
+        );
+        assert!(
+            matching > others_max + 20.0,
+            "skin tone must separate {spec} from other tones"
+        );
     }
     println!("============================================================\n");
 }

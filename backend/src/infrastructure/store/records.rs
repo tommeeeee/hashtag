@@ -68,6 +68,34 @@ impl Store {
         Ok(fetched)
     }
 
+    pub async fn delete_record(&self, kind: &str, id: &str) -> Result<bool, DbErr> {
+        let result = record::Entity::delete_by_id((kind.to_owned(), id.to_owned()))
+            .exec(&self.db)
+            .await?;
+        if matches!(kind, "session" | "persona" | "profile") {
+            if let Ok(mut cache) = self.session_cache.write() {
+                cache.remove(&format!("{kind}:{id}"));
+            }
+        }
+        Ok(result.rows_affected == 1)
+    }
+
+    pub async fn delete_owner_records(&self, kind: &str, owner: &str) -> Result<u64, DbErr> {
+        let result = record::Entity::delete_many()
+            .filter(
+                Condition::all()
+                    .add(record::Column::Kind.eq(kind))
+                    .add(record::Column::Owner.eq(owner)),
+            )
+            .exec(&self.db)
+            .await?;
+        if let Ok(mut cache) = self.session_cache.write() {
+            let prefix = format!("{kind}:");
+            cache.retain(|key, _| !key.starts_with(&prefix));
+        }
+        Ok(result.rows_affected)
+    }
+
     pub async fn get_many(
         &self,
         kind: &str,

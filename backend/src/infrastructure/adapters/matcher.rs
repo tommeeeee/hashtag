@@ -71,6 +71,12 @@ impl Matcher for ProviderMatcher {
         let _ = cache.set_search_results(&cache_key, &results, 900).await;
         Ok(results)
     }
+    async fn invalidate_user_search_cache(&self, user_id: &str) -> Result<(), AppError> {
+        RedisAdapter::get_shared()
+            .invalidate_search_results_for_user(user_id)
+            .await
+            .map_err(|error| AppError(ErrorKind::Internal, error.to_string()))
+    }
     async fn search_with_criteria(
         &self,
         prompt: &str,

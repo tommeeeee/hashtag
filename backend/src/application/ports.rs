@@ -206,6 +206,9 @@ pub trait QueryCachePort: Send + Sync {
         results: &[MatchResult],
         ttl_secs: u64,
     ) -> Result<(), DomainError>;
+    async fn invalidate_search_results_for_user(&self, _user_id: &str) -> Result<(), DomainError> {
+        Ok(())
+    }
 }
 
 /// Port for publishing asynchronous domain events to Kafka topics.
@@ -359,6 +362,18 @@ fn message_order_key(value: &Value) -> (DateTime<Utc>, String) {
 #[async_trait]
 pub trait Repository: Send + Sync {
     async fn get(&self, kind: &str, id: &str) -> Result<Option<Value>, AppError>;
+    async fn delete_owner_records(&self, _kind: &str, _owner: &str) -> Result<u64, AppError> {
+        Err(AppError(
+            crate::domain::error::ErrorKind::Internal,
+            "Repository owner-scoped deletion is not supported".into(),
+        ))
+    }
+    async fn delete(&self, _kind: &str, _id: &str) -> Result<bool, AppError> {
+        Err(AppError(
+            crate::domain::error::ErrorKind::Internal,
+            "Repository deletion is not supported".into(),
+        ))
+    }
     async fn get_many(
         &self,
         kind: &str,
@@ -622,6 +637,9 @@ pub trait Repository: Send + Sync {
 pub trait Matcher: Send + Sync {
     async fn index_profile(&self, profile: &Profile) -> Result<(), AppError>;
     async fn search(&self, prompt: &str, user_id: &str) -> Result<Vec<MatchResult>, AppError>;
+    async fn invalidate_user_search_cache(&self, _user_id: &str) -> Result<(), AppError> {
+        Ok(())
+    }
     async fn search_with_criteria(
         &self,
         prompt: &str,

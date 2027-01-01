@@ -4,10 +4,12 @@ use super::super::services::{
     support::{compute_profile_fingerprint, invalid, missing, user},
     AppResult, Services,
 };
+use super::profile_details::require_astrology_consent;
 use crate::domain::{
     chart_generation::{self, BirthRecordInput, ChartRevision},
     entities::{Candidate, Profile},
     error::AppError,
+    profile_details::ProfileDetails,
 };
 use chrono::Utc;
 use serde_json::{json, Value};
@@ -156,7 +158,18 @@ pub(crate) fn format_social_profile(
     uid: &str,
     persona_rec: Option<&Value>,
     profile_rec: Option<&Value>,
+    details_rec: Option<&Value>,
 ) -> Result<Option<Value>, AppError> {
+    let display_mbti = details_rec
+        .map(|record| {
+            serde_json::from_value::<ProfileDetails>(record.clone())
+                .map_err(|_| invalid("Invalid saved profile details"))
+        })
+        .transpose()?
+        .filter(|details| details.mbti_display_consent)
+        .and_then(|details| details.mbti_type)
+        .map(|value| serde_json::to_value(value).map_err(|_| invalid("Invalid MBTI type")))
+        .transpose()?;
     if let Some(record) = persona_rec {
         let persona: crate::domain::persona::Persona =
             serde_json::from_value(record["persona"].clone())
@@ -180,7 +193,7 @@ pub(crate) fn format_social_profile(
                     .and_then(|v| v.as_str().map(String::from))
             });
 
-        return Ok(Some(json!({
+        let mut public = json!({
             "id": uid,
             "display_name": p.display_name.unwrap_or_else(|| format!("Member {}", uid.chars().take(6).collect::<String>())),
             "education": p.education.unwrap_or_default(),
@@ -190,14 +203,21 @@ pub(crate) fn format_social_profile(
             "hobbies": p.traits.into_iter().map(|t| t.value).collect::<Vec<_>>(),
             "visual_archetypes": archetypes,
             "visual_summary": summary,
-        })));
+        });
+        if let Some(mbti) = display_mbti {
+            public["mbti_type"] = mbti;
+        }
+        return Ok(Some(public));
     }
     if let Some(profile) = profile_rec {
         let p: Profile = serde_json::from_value(profile.clone())
             .map_err(|_| invalid("Invalid stored profile"))?;
-        return serde_json::to_value(Candidate::from(&p))
-            .map(Some)
-            .map_err(|_| invalid("Invalid public profile"));
+        let mut public = serde_json::to_value(Candidate::from(&p))
+            .map_err(|_| invalid("Invalid public profile"))?;
+        if let Some(mbti) = display_mbti {
+            public["mbti_type"] = mbti;
+        }
+        return Ok(Some(public));
     }
     Ok(None)
 }
@@ -208,11 +228,13 @@ pub(crate) async fn social_profile(
     uid: &str,
 ) -> Result<Option<Value>, AppError> {
     let repo = service.repository.as_ref();
+    let details = repo.get("profile_details", uid).await?;
+    let profile = repo.get("profile", uid).await?;
     if let Some(record) = repo.get("persona", uid).await? {
-        return format_social_profile(uid, Some(&record), None);
+        return format_social_profile(uid, Some(&record), profile.as_ref(), details.as_ref());
     }
-    if let Some(profile) = repo.get("profile", uid).await? {
-        return format_social_profile(uid, None, Some(&profile));
+    if profile.is_some() {
+        return format_social_profile(uid, None, profile.as_ref(), details.as_ref());
     }
     Ok(None)
 }
@@ -236,6 +258,7 @@ pub async fn interpret_birth_chart(
 ) -> AppResult {
     let uid = user(service.repository.as_ref(), token).await?;
     tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    require_astrology_consent(service.repository.as_ref(), &uid).await?;
     let existing = service.repository.get("profile", &uid).await?;
     let birth_date = input.birth_date.or_else(|| {
         existing
@@ -280,4 +303,52 @@ pub async fn interpret_birth_chart(
         "interpretation": reading,
         "birth_chart": reading.summary_text
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn profile_record() -> Value {
+        json!({
+            "id":"owner",
+            "display_name":"Member",
+            "status":"available",
+            "education":"University",
+            "birth_date":"1990-01-01",
+            "gender":"woman",
+            "occupation":"Designer",
+            "hobbies":["reading"],
+            "preferences":"kind",
+            "country":"Thailand",
+            "birth_chart":"private"
+        })
+    }
+
+    #[test]
+    fn public_mbti_requires_display_consent_not_matching_consent() {
+        let profile = profile_record();
+        let details = json!({
+            "mbti_type":"INFJ",
+            "mbti_display_consent":true,
+            "mbti_matching_consent":false
+        });
+        let public = format_social_profile("owner", None, Some(&profile), Some(&details))
+            .unwrap()
+            .unwrap();
+        assert_eq!(public["mbti_type"], "INFJ");
+        for field in ["birth_date", "birth_chart", "status", "preferences"] {
+            assert!(public.get(field).is_none());
+        }
+
+        let hidden = json!({
+            "mbti_type":"INFJ",
+            "mbti_display_consent":false,
+            "mbti_matching_consent":true
+        });
+        let public = format_social_profile("owner", None, Some(&profile), Some(&hidden))
+            .unwrap()
+            .unwrap();
+        assert!(public.get("mbti_type").is_none());
+    }
 }

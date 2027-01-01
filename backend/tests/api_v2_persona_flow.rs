@@ -89,6 +89,39 @@ async fn authentication_adulthood_and_owner_bound_drafts() {
             .0,
         StatusCode::BAD_REQUEST
     );
+    store
+        .put(
+            "profile_details",
+            &alice_id,
+            &alice_id,
+            "",
+            json!({"birth_date":null,"birth_date_precision":"unknown"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/v2/persona/extract",
+            &alice,
+            Some(narratives(MALI, WANT_MAN)),
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST,
+        "a self-attestation cannot replace an exact birth date"
+    );
+    store
+        .put(
+            "profile_details",
+            &alice_id,
+            &alice_id,
+            "",
+            json!({"birth_date":"1995-01-01","birth_date_precision":"exact"}),
+        )
+        .await
+        .unwrap();
     assert_eq!(
         call(
             &app,

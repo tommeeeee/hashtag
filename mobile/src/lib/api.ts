@@ -83,10 +83,63 @@ export async function clearGeneratedCharts(): Promise<void> {
   await api('/v1/profile/charts', 'DELETE');
 }
 
+export type MbtiType =
+  | 'INTJ' | 'INTP' | 'ENTJ' | 'ENTP'
+  | 'INFJ' | 'INFP' | 'ENFJ' | 'ENFP'
+  | 'ISTJ' | 'ISFJ' | 'ESTJ' | 'ESFJ'
+  | 'ISTP' | 'ISFP' | 'ESTP' | 'ESFP';
+
+export const MBTI_TYPES: MbtiType[] = [
+  'INTJ', 'INTP', 'ENTJ', 'ENTP',
+  'INFJ', 'INFP', 'ENFJ', 'ENFP',
+  'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ',
+  'ISTP', 'ISFP', 'ESTP', 'ESFP',
+];
+
+export type DatePrecision = 'exact' | 'approximate' | 'unknown';
+export type BirthCalendar = 'gregorian' | 'thai_buddhist';
+export type DstOccurrence = 'earlier' | 'later';
+
+export type BirthPlace = {
+  id: string;
+  city: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+  time_zone: string;
+  aliases: string[];
+};
+
+export type ProfileDetails = {
+  mbti_type: MbtiType | null;
+  mbti_display_consent: boolean;
+  mbti_matching_consent: boolean;
+  birth_date: string | null;
+  birth_date_entered: string | null;
+  birth_date_precision: DatePrecision;
+  birth_calendar: BirthCalendar;
+  birth_time_local: string | null;
+  birth_time_precision: DatePrecision;
+  birth_place: BirthPlace | null;
+  dst_occurrence: DstOccurrence | null;
+  birth_utc_offset_seconds: number | null;
+  birth_instant_utc: string | null;
+  astrology_consent: boolean;
+  birth_chart_matching_consent: boolean;
+};
+
+export type ProfileDetailsResponse = {
+  details: ProfileDetails;
+  age_eligible: boolean;
+  astrology_data_cleared?: boolean;
+  charts_invalidated?: boolean;
+  search_results_invalidated?: boolean;
+};
+
 export type Candidate = Pick<
   Profile,
   'display_name' | 'education' | 'gender' | 'occupation' | 'hobbies' | 'country'
-> & { id: string };
+> & { id: string; mbti_type?: MbtiType };
 
 export type Match = {
   profile: Candidate;
