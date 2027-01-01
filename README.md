@@ -70,7 +70,7 @@ Each run gets a unique Compose project and removes only its containers, network 
 It executes:
 
 ```sh
-PROJECT=hashtag-baseline-demo
+PROJECT="hashtag-baseline-manual-$(date +%s)-$$"
 docker compose -p "$PROJECT" -f infra/compose.baseline.yaml run --rm rust-baseline
 docker compose -p "$PROJECT" -f infra/compose.baseline.yaml run --rm js-baseline
 docker compose -p "$PROJECT" -f infra/compose.baseline.yaml up -d --build --wait api-sqlite
