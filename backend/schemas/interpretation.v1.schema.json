@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hashtag:interpretation:1.0",
+  "title": "Chart interpretation v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "interpretation_id", "chart_id", "revision",
+    "system", "rule_version", "evidence_fact_ids", "findings", "coverage",
+    "uncertainties", "missing_prerequisites", "expires_at"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "interpretation_id": { "type": "string", "minLength": 1 },
+    "chart_id": { "type": "string", "minLength": 1 },
+    "revision": { "type": "integer", "minimum": 1 },
+    "system": { "type": "string", "minLength": 1 },
+    "school": { "type": ["string", "null"] },
+    "rule_version": { "type": "string", "minLength": 1 },
+    "evidence_fact_ids": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["signal", "evidence_ids", "permitted_explanation"],
+        "properties": {
+          "signal": { "enum": ["positive", "tension", "neutral"] },
+          "evidence_ids": { "type": "array", "items": { "type": "string" } },
+          "permitted_explanation": { "type": "string" }
+        }
+      }
+    },
+    "coverage": { "enum": ["complete", "partial", "insufficient"] },
+    "uncertainties": { "type": "array", "items": { "type": "string" } },
+    "missing_prerequisites": { "type": "array", "items": { "type": "string" } },
+    "expires_at": { "type": "string", "format": "date-time" }
+  },
+  "description": "Evidence-linked interpretation of one chart revision; deliberately defines no score."
+}

@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hashtag:chart-revision:1.0",
+  "title": "Chart revision v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "chart_id", "revision", "subject_ref", "system", "source", "context", "facts", "derived", "review", "consent"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "chart_id": { "type": "string", "minLength": 1 },
+    "revision": { "type": "integer", "minimum": 1 },
+    "subject_ref": { "type": "string", "minLength": 1 },
+    "system": { "type": "string", "minLength": 1, "description": "Open system identifier; new systems do not require a core schema/table change." },
+    "school": { "type": ["string", "null"] },
+    "source": { "$ref": "#/$defs/chartSource" },
+    "context": { "$ref": "#/$defs/chartContext" },
+    "facts": { "type": "array", "items": { "$ref": "#/$defs/observedFact" } },
+    "derived": { "type": "array", "items": { "$ref": "#/$defs/derivedFact" } },
+    "review": { "$ref": "#/$defs/review" },
+    "consent": { "$ref": "#/$defs/consent" }
+  },
+  "$defs": {
+    "sourceKind": { "enum": ["image", "document", "manual", "import"] },
+    "chartSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/sourceKind" },
+        "document_ref": { "type": ["string", "null"] },
+        "page": { "type": ["integer", "null"], "minimum": 1 },
+        "extractor": { "type": ["string", "null"] },
+        "model": { "type": ["string", "null"] },
+        "prompt_version": { "type": ["string", "null"] },
+        "schema_version": { "type": ["string", "null"] },
+        "input_hash": { "type": ["string", "null"], "description": "Owner-scoped hash; never a global member-content hash." }
+      }
+    },
+    "chartContext": {
+      "type": "object",
+      "properties": {
+        "calendar": { "type": ["string", "null"] },
+        "time_precision": { "type": ["string", "null"] },
+        "timezone": { "type": ["string", "null"] },
+        "zodiac": { "type": ["string", "null"] },
+        "house_system": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true,
+      "description": "System-specific context is namespaced and remains open for new systems."
+    },
+    "factStatus": {
+      "enum": ["observed", "computed", "user_corrected", "unknown", "ambiguous", "conflicting", "not_applicable"]
+    },
+    "valueType": {
+      "enum": ["angle", "instant", "interval", "enum", "quantity", "text", "entity_ref", "ordered_list", "graph_edge"]
+    },
+    "factValue": {
+      "oneOf": [
+        { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "angle" }, "value": { "type": "number" } }, "additionalProperties": false },
+        { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "instant" }, "value": { "type": "string", "format": "date-time" } }, "additionalProperties": false },
+        { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "interval" }, "value": { "$ref": "#/$defs/interval" } }, "additionalProperties": false },
+        { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "enum" }, "value": { "type": "string" } }, "additionalProperties": false },
+        { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "quantity" }, "value": { "type": "number" } }, "additionalProperties": false },
+        { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "text" }, "value": { "type": "string" } }, "additionalProperties": false },
+        { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "entity_ref" }, "value": { "$ref": "#/$defs/entityRef" } }, "additionalProperties": false },
+        { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "ordered_list" }, "value": { "type": "array", "items": {} } }, "additionalProperties": false },
+        { "type": "object", "required": ["type", "value"], "properties": { "type": { "const": "graph_edge" }, "value": { "$ref": "#/$defs/graphEdge" } }, "additionalProperties": false }
+      ]
+    },
+    "interval": {
+      "type": "object",
+      "required": ["start", "end"],
+      "properties": {
+        "start": {},
+        "end": {},
+        "start_inclusive": { "type": "boolean" },
+        "end_inclusive": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "entityRef": {
+      "type": "object",
+      "required": ["namespace", "entity_id"],
+      "properties": {
+        "namespace": { "type": "string", "minLength": 1 },
+        "entity_id": { "type": "string", "minLength": 1 },
+        "label": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "graphEdge": {
+      "type": "object",
+      "required": ["source", "target", "relation"],
+      "properties": {
+        "source": { "$ref": "#/$defs/entityRef" },
+        "target": { "$ref": "#/$defs/entityRef" },
+        "relation": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "page": { "type": ["integer", "null"], "minimum": 1 },
+        "bbox_norm": {
+          "type": ["array", "null"],
+          "items": { "type": "number", "minimum": 0, "maximum": 1 },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "raw_redacted": { "type": ["string", "null"] },
+        "model": { "type": ["string", "null"] },
+        "prompt_version": { "type": ["string", "null"] },
+        "schema_version": { "type": ["string", "null"] },
+        "input_hash": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "correction": {
+      "type": "object",
+      "required": ["corrected_at", "corrected_by", "previous_status", "corrected_status"],
+      "properties": {
+        "corrected_at": { "type": "string", "format": "date-time" },
+        "corrected_by": { "type": "string" },
+        "previous_value": { "oneOf": [{ "$ref": "#/$defs/factValue" }, { "type": "null" }] },
+        "corrected_value": { "oneOf": [{ "$ref": "#/$defs/factValue" }, { "type": "null" }] },
+        "previous_status": { "$ref": "#/$defs/factStatus" },
+        "corrected_status": { "$ref": "#/$defs/factStatus" }
+      },
+      "additionalProperties": false
+    },
+    "observedFactBase": {
+      "type": "object",
+      "required": ["id", "key", "type", "status", "value"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "key": { "type": "string", "minLength": 1 },
+        "type": { "$ref": "#/$defs/valueType" },
+        "status": { "$ref": "#/$defs/factStatus" },
+        "reason": { "type": ["string", "null"] },
+        "namespace": { "type": ["string", "null"] },
+        "unit": { "type": ["string", "null"] },
+        "frame": { "type": ["string", "null"] },
+        "evidence": { "oneOf": [{ "$ref": "#/$defs/evidence" }, { "type": "null" }] },
+        "extractor_confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "corrections": { "type": "array", "items": { "$ref": "#/$defs/correction" } },
+        "extensions": { "type": "object" }
+      }
+    },
+    "observedFact": {
+      "oneOf": [
+        { "allOf": [{ "$ref": "#/$defs/observedFactBase" }, { "properties": { "type": { "const": "angle" }, "value": { "oneOf": [{ "type": "number" }, { "type": "null" }] } } }] },
+        { "allOf": [{ "$ref": "#/$defs/observedFactBase" }, { "properties": { "type": { "const": "instant" }, "value": { "oneOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] } } }] },
+        { "allOf": [{ "$ref": "#/$defs/observedFactBase" }, { "properties": { "type": { "const": "interval" }, "value": { "oneOf": [{ "$ref": "#/$defs/interval" }, { "type": "null" }] } } }] },
+        { "allOf": [{ "$ref": "#/$defs/observedFactBase" }, { "properties": { "type": { "const": "enum" }, "value": { "oneOf": [{ "type": "string" }, { "type": "null" }] } } }] },
+        { "allOf": [{ "$ref": "#/$defs/observedFactBase" }, { "properties": { "type": { "const": "quantity" }, "value": { "oneOf": [{ "type": "number" }, { "type": "null" }] } } }] },
+        { "allOf": [{ "$ref": "#/$defs/observedFactBase" }, { "properties": { "type": { "const": "text" }, "value": { "oneOf": [{ "type": "string" }, { "type": "null" }] } } }] },
+        { "allOf": [{ "$ref": "#/$defs/observedFactBase" }, { "properties": { "type": { "const": "entity_ref" }, "value": { "oneOf": [{ "$ref": "#/$defs/entityRef" }, { "type": "null" }] } } }] },
+        { "allOf": [{ "$ref": "#/$defs/observedFactBase" }, { "properties": { "type": { "const": "ordered_list" }, "value": { "oneOf": [{ "type": "array" }, { "type": "null" }] } } }] },
+        { "allOf": [{ "$ref": "#/$defs/observedFactBase" }, { "properties": { "type": { "const": "graph_edge" }, "value": { "oneOf": [{ "$ref": "#/$defs/graphEdge" }, { "type": "null" }] } } }] }
+      ]
+    },
+    "derivedFact": {
+      "allOf": [
+        { "$ref": "#/$defs/observedFact" },
+        {
+          "type": "object",
+          "required": ["inputs", "rule_id"],
+          "properties": {
+            "inputs": { "type": "array", "items": { "type": "string" } },
+            "rule_id": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["pending", "confirmed", "rejected"] },
+        "confirmed_revision": { "type": ["integer", "null"], "minimum": 1 },
+        "reviewed_by": { "type": ["string", "null"] },
+        "reviewed_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "consent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow_image_read": { "type": "boolean", "default": false },
+        "allow_external_vision": { "type": "boolean", "default": false },
+        "allow_persistence": { "type": "boolean", "default": false },
+        "use_for_matching": { "type": "boolean", "default": false },
+        "allow_disclosure": { "type": "boolean", "default": false },
+        "version": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    }
+  }
+}

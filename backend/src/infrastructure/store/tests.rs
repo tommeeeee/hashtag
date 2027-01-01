@@ -4,7 +4,7 @@ use crate::domain::{
     entities::{NotificationItem, OutboxEvent},
     rag_chunks::{ChunkAspect, HardFilterMetadata, ProfileChunk},
 };
-use sea_orm::EntityTrait;
+use sea_orm::{ConnectionTrait, EntityTrait, Statement};
 use uuid::Uuid;
 
 use serde_json::json;
@@ -404,4 +404,114 @@ async fn test_profile_chunk_embedding_persistence() {
         .unwrap()
         .unwrap();
     assert!(fetched_none.embedding.is_none());
+}
+
+#[tokio::test]
+async fn chart_platform_migration_supports_multiple_charts_and_revisions_per_owner() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let owner = store
+        .create_user_with_phone("+66855550123", "Synthetic owner")
+        .await
+        .unwrap();
+    let backend = store.db.get_database_backend();
+
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_source_documents (document_ref, owner_id, kind) VALUES (?, ?, ?)",
+            vec!["synthetic-doc".into(), owner.id.into(), "manual".into()],
+        ))
+        .await
+        .unwrap();
+
+    for chart_id in ["synthetic-chart-a", "synthetic-chart-b"] {
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO charts (chart_id, owner_id, system) VALUES (?, ?, ?)",
+                vec![
+                    chart_id.into(),
+                    owner.id.into(),
+                    "fixture.synthetic.contract".into(),
+                ],
+            ))
+            .await
+            .unwrap();
+    }
+
+    for (chart_id, revision, document_ref) in [
+        ("synthetic-chart-a", 1, Some("synthetic-doc")),
+        ("synthetic-chart-a", 2, None),
+        ("synthetic-chart-b", 1, None),
+    ] {
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO chart_revisions (chart_id, revision, owner_id, schema_version, source_document_ref) VALUES (?, ?, ?, ?, ?)",
+                vec![
+                    chart_id.into(),
+                    revision.into(),
+                    owner.id.into(),
+                    "1.0".into(),
+                    document_ref.map(Into::into).unwrap_or(sea_orm::Value::String(None)),
+                ],
+            ))
+            .await
+            .unwrap();
+    }
+
+    let counts = store
+        .db
+        .query_one(Statement::from_sql_and_values(
+            backend,
+            "SELECT COUNT(*) AS chart_count FROM charts WHERE owner_id = ?",
+            vec![owner.id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(counts.try_get::<i64>("", "chart_count").unwrap(), 2);
+
+    let revisions = store
+        .db
+        .query_one(Statement::from_sql_and_values(
+            backend,
+            "SELECT COUNT(*) AS revision_count FROM chart_revisions WHERE chart_id = ?",
+            vec!["synthetic-chart-a".into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(revisions.try_get::<i64>("", "revision_count").unwrap(), 2);
+
+    let interpretations = store
+        .db
+        .query_one(Statement::from_sql_and_values(
+            backend,
+            "SELECT COUNT(*) AS interpretation_count FROM chart_interpretations WHERE chart_id = ?",
+            vec!["synthetic-chart-a".into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        interpretations
+            .try_get::<i64>("", "interpretation_count")
+            .unwrap(),
+        0
+    );
+
+    assert!(store
+        .db
+        .execute(Statement::from_string(
+            backend,
+            "INSERT INTO chart_facts (fact_id, chart_id, revision, fact_kind, fact_key, value_type, status) \
+             VALUES ('bad-fact', 'synthetic-chart-a', 1, 'observed', 'fixture.key', 'text', 'invented-status')"
+                .to_owned(),
+        ))
+        .await
+        .is_err());
 }

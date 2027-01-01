@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hashtag:source-document:1.0",
+  "title": "Chart source document v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["document_ref", "owner_ref", "kind"],
+  "properties": {
+    "document_ref": { "type": "string", "minLength": 1 },
+    "owner_ref": { "type": "string", "minLength": 1 },
+    "kind": { "enum": ["image", "document", "manual", "import"] },
+    "media_type": { "type": ["string", "null"] },
+    "input_hash": { "type": ["string", "null"], "description": "Owner-scoped input hash." },
+    "retention_policy": { "type": ["string", "null"] },
+    "expires_at": { "type": ["string", "null"], "format": "date-time" },
+    "metadata": { "type": "object" }
+  }
+}
