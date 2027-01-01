@@ -36,7 +36,7 @@ async fn birth_place_lookup_and_birth_details_are_owner_scoped_and_revoke_clears
         "mbti_type":"INFJ",
         "mbti_display_consent":true,
         "mbti_matching_consent":false,
-        "birth_date":"2004-11-07",
+        "birth_date":"2004-10-31",
         "birth_date_precision":"exact",
         "birth_calendar":"gregorian",
         "birth_time_local":"01:30",
@@ -102,7 +102,7 @@ async fn birth_place_lookup_and_birth_details_are_owner_scoped_and_revoke_clears
             "mbti_type":"INFJ",
             "mbti_display_consent":true,
             "mbti_matching_consent":false,
-            "birth_date":"2004-11-07",
+            "birth_date":"2004-10-31",
             "birth_date_precision":"exact",
             "birth_calendar":"gregorian",
             "birth_time_precision":"unknown",
@@ -138,7 +138,7 @@ async fn birth_place_lookup_and_birth_details_are_owner_scoped_and_revoke_clears
     let (status, bob_details) = call(&app, "GET", "/v1/profile/details", &bob, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bob_details["details"]["mbti_type"], Value::Null);
-    assert_ne!(bob_details["details"]["birth_date"], json!("2004-11-07"));
+    assert_ne!(bob_details["details"]["birth_date"], json!("2004-10-31"));
 }
 
 #[tokio::test]
