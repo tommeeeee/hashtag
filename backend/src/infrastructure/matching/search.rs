@@ -5,7 +5,39 @@ use crate::domain::entities::{Candidate, Profile};
 use crate::domain::rag_chunks::ChunkAspect;
 use crate::infrastructure::hybrid_rag::HybridRagEngine;
 use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
-use std::collections::{HashMap, HashSet};
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+
+struct RankedProfile {
+    profile: Profile,
+    similarity: f64,
+    index: usize,
+}
+
+impl PartialEq for RankedProfile {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for RankedProfile {}
+
+impl PartialOrd for RankedProfile {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for RankedProfile {
+    fn cmp(&self, other: &Self) -> Ordering {
+        other
+            .similarity
+            .total_cmp(&self.similarity)
+            .then_with(|| self.profile.id.cmp(&other.profile.id))
+            .then_with(|| self.index.cmp(&other.index))
+    }
+}
+
 pub async fn find_matches(
     prompt: &str,
     profiles: Vec<Profile>,
@@ -164,17 +196,22 @@ pub(super) fn rank_qualified_profiles(
     plan: &crate::application::query_planner::QueryPlan,
 ) -> Vec<(Profile, CandidateEvaluation)> {
     let engine = HybridRagEngine::new();
-    let mut evaluated: Vec<(Profile, CandidateEvaluation)> = Vec::new();
-    for p in profiles {
+    let mut top_profiles = BinaryHeap::with_capacity(MAX_RESULTS + 1);
+    for (index, p) in profiles.into_iter().enumerate() {
         let Some(vec) = vectors.get(&p.id) else {
             continue;
         };
-        let Some(mut eval) = score_candidate(&p, user, criteria, query_vector, vec) else {
+        let Some(base_similarity) = ranking_base_similarity(&p, user, criteria, query_vector, vec)
+        else {
             continue;
         };
 
         let chunks = profile_to_chunks(&p);
-        let mut aspect_scores = HashMap::new();
+        let mut lifestyle = 0.0;
+        let mut personality = 0.0;
+        let mut persona = 0.0;
+        let mut reverse = 0.0;
+        let mut max_aspect = 0.0f32;
         for chunk in &chunks {
             if let Some(sub_q) = plan
                 .aspect_queries
@@ -183,43 +220,83 @@ pub(super) fn rank_qualified_profiles(
             {
                 let scored =
                     engine.score_chunk(chunk, sub_q, Some(query_vector), &plan.expanded_tags);
-                aspect_scores.insert(chunk.aspect, scored.combined_score);
+                max_aspect = max_aspect.max(scored.combined_score);
+                match chunk.aspect {
+                    ChunkAspect::LifestyleHobbies => lifestyle = scored.combined_score,
+                    ChunkAspect::PersonalityValues => personality = scored.combined_score,
+                    ChunkAspect::SynthesizedPersonaTags => persona = scored.combined_score,
+                    ChunkAspect::IdealPartnerCriteria => reverse = scored.combined_score,
+                }
             }
         }
 
-        let lifestyle = *aspect_scores
-            .get(&ChunkAspect::LifestyleHobbies)
-            .unwrap_or(&0.0);
-        let personality = *aspect_scores
-            .get(&ChunkAspect::PersonalityValues)
-            .unwrap_or(&0.0);
-        let persona = *aspect_scores
-            .get(&ChunkAspect::SynthesizedPersonaTags)
-            .unwrap_or(&0.0);
         let forward_raw = 0.50 * lifestyle + 0.30 * personality + 0.20 * persona;
-        let reverse_raw = *aspect_scores
-            .get(&ChunkAspect::IdealPartnerCriteria)
-            .unwrap_or(&0.0);
-        let max_aspect = aspect_scores.values().cloned().fold(0.0f32, f32::max);
         let boost = if max_aspect > 0.6 {
             (max_aspect - 0.6) * 0.25
         } else {
             0.0
         };
-        let two_way = plan.forward_weight * forward_raw + plan.reverse_weight * reverse_raw + boost;
+        let two_way = plan.forward_weight * forward_raw + plan.reverse_weight * reverse + boost;
 
-        eval.vector_similarity =
-            (eval.vector_similarity * 0.50 + two_way as f64 * 0.50).clamp(0.0, 1.0);
-        evaluated.push((p, eval));
+        let ranked = RankedProfile {
+            profile: p,
+            similarity: (base_similarity * 0.50 + two_way as f64 * 0.50).clamp(0.0, 1.0),
+            index,
+        };
+        if top_profiles.len() < MAX_RESULTS {
+            top_profiles.push(ranked);
+        } else if ranked < *top_profiles.peek().expect("non-empty bounded heap") {
+            top_profiles.pop();
+            top_profiles.push(ranked);
+        }
     }
 
-    evaluated.sort_by(|a, b| {
-        b.1.vector_similarity
-            .total_cmp(&a.1.vector_similarity)
-            .then(a.0.id.cmp(&b.0.id))
+    let mut top_profiles = top_profiles.into_vec();
+    top_profiles.sort_by(|a, b| {
+        b.similarity
+            .total_cmp(&a.similarity)
+            .then(a.profile.id.cmp(&b.profile.id))
+            .then(a.index.cmp(&b.index))
     });
-    evaluated.truncate(MAX_RESULTS);
-    evaluated
+
+    top_profiles
+        .into_iter()
+        .filter_map(|ranked| {
+            let mut evaluation = score_candidate(
+                &ranked.profile,
+                user,
+                criteria,
+                query_vector,
+                vectors.get(&ranked.profile.id)?,
+            )?;
+            evaluation.vector_similarity = ranked.similarity;
+            Some((ranked.profile, evaluation))
+        })
+        .collect()
+}
+
+fn ranking_base_similarity(
+    profile: &Profile,
+    user: Option<&Profile>,
+    criteria: &PromptCriteria,
+    query_vector: &[f32],
+    profile_vector: &[f32],
+) -> Option<f64> {
+    evaluate_candidate_hard_filters(profile, user, criteria).ok()?;
+    let raw_similarity = cosine(query_vector, profile_vector).clamp(0.0, 1.0);
+    let (astrology_bonus, _) = evaluate_astrology_and_birth_chart(profile, user);
+    let visual_match = criteria.tags.iter().any(|tag| {
+        let tag_lower = tag.to_lowercase();
+        profile.visual_archetypes.iter().any(|archetype| {
+            let archetype_lower = archetype.to_lowercase();
+            archetype_lower.contains(&tag_lower) || tag_lower.contains(&archetype_lower)
+        }) || profile
+            .visual_summary
+            .as_ref()
+            .is_some_and(|summary| summary.to_lowercase().contains(&tag_lower))
+    });
+    let visual_bonus = if visual_match { 0.08 } else { 0.0 };
+    Some((raw_similarity + astrology_bonus + visual_bonus).clamp(0.0, 1.0))
 }
 
 pub(super) async fn explain_matches(

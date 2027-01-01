@@ -175,6 +175,153 @@ fn benchmark_ranking_path_10k_profiles() {
 }
 
 #[test]
+fn optimized_ranking_matches_full_sort_reference() {
+    let user = test_profile(
+        "ranking-user",
+        "Ranking User",
+        "male",
+        "Thailand",
+        vec!["hiking", "coffee"],
+        "Looking for a female partner",
+    );
+    let criteria =
+        demo_prompt_criteria("female in Thailand who likes hiking and coffee, no smoking");
+    let prompt = "female hiking coffee";
+    let query_vector = demo_embedding(prompt);
+    let plan = QueryPlanner::new().plan_match_query(prompt, Some("hiking coffee"));
+    let mut profiles = Vec::new();
+    for index in 0..48 {
+        let mut profile = test_profile(
+            &format!("rank-{index:02}"),
+            &format!("Candidate {index}"),
+            if index % 9 == 0 { "male" } else { "female" },
+            if index % 11 == 0 { "Japan" } else { "Thailand" },
+            match index % 4 {
+                0 => vec!["hiking", "coffee", "reading"],
+                1 => vec!["hiking", "coffee", "music"],
+                2 => vec!["hiking", "coffee", "art"],
+                _ => vec!["hiking", "coffee", "travel"],
+            },
+            if index % 13 == 0 {
+                "Looking for a man; smoking"
+            } else {
+                "Looking for a man; serious relationship"
+            },
+        );
+        profile.birth_date = [
+            "1980-05-15",
+            "1981-06-25",
+            "1982-03-25",
+            "1983-09-10",
+            "1984-11-25",
+            "1985-01-30",
+            "not-a-date",
+        ][index % 7]
+            .into();
+        if index % 7 == 0 {
+            profile.visual_archetypes.push("hiking".into());
+        } else if index % 7 == 1 {
+            profile.visual_summary = Some("hiking archetype".into());
+        }
+        profiles.push(profile);
+    }
+    profiles.push(profiles[3].clone());
+
+    let vectors: HashMap<String, Vec<f32>> = profiles
+        .iter()
+        .map(|profile| {
+            (
+                profile.id.clone(),
+                demo_embedding(&profile.searchable_content()),
+            )
+        })
+        .collect();
+    let reference = {
+        let engine = crate::infrastructure::hybrid_rag::HybridRagEngine::new();
+        let mut evaluated = Vec::new();
+        for profile in profiles.clone() {
+            let Some(vector) = vectors.get(&profile.id) else {
+                continue;
+            };
+            let Some(mut evaluation) =
+                score_candidate(&profile, Some(&user), &criteria, &query_vector, vector)
+            else {
+                continue;
+            };
+            let chunks = profile_to_chunks(&profile);
+            let mut aspect_scores = HashMap::new();
+            for chunk in &chunks {
+                if let Some(sub_query) = plan
+                    .aspect_queries
+                    .iter()
+                    .find(|query| query.aspect == chunk.aspect)
+                {
+                    let scored = engine.score_chunk(
+                        chunk,
+                        sub_query,
+                        Some(&query_vector),
+                        &plan.expanded_tags,
+                    );
+                    aspect_scores.insert(chunk.aspect, scored.combined_score);
+                }
+            }
+            let lifestyle = *aspect_scores
+                .get(&ChunkAspect::LifestyleHobbies)
+                .unwrap_or(&0.0);
+            let personality = *aspect_scores
+                .get(&ChunkAspect::PersonalityValues)
+                .unwrap_or(&0.0);
+            let persona = *aspect_scores
+                .get(&ChunkAspect::SynthesizedPersonaTags)
+                .unwrap_or(&0.0);
+            let forward = 0.50 * lifestyle + 0.30 * personality + 0.20 * persona;
+            let reverse = *aspect_scores
+                .get(&ChunkAspect::IdealPartnerCriteria)
+                .unwrap_or(&0.0);
+            let max_aspect = aspect_scores.values().cloned().fold(0.0f32, f32::max);
+            let boost = if max_aspect > 0.6 {
+                (max_aspect - 0.6) * 0.25
+            } else {
+                0.0
+            };
+            let two_way = plan.forward_weight * forward + plan.reverse_weight * reverse + boost;
+            evaluation.vector_similarity =
+                (evaluation.vector_similarity * 0.50 + two_way as f64 * 0.50).clamp(0.0, 1.0);
+            evaluated.push((profile, evaluation));
+        }
+        evaluated.sort_by(|a, b| {
+            b.1.vector_similarity
+                .total_cmp(&a.1.vector_similarity)
+                .then(a.0.id.cmp(&b.0.id))
+        });
+        evaluated.truncate(MAX_RESULTS);
+        evaluated
+    };
+    let optimized = super::search::rank_qualified_profiles(
+        profiles,
+        Some(&user),
+        &criteria,
+        &query_vector,
+        &vectors,
+        &plan,
+    );
+
+    let results = |ranked: &[(Profile, CandidateEvaluation)]| {
+        ranked
+            .iter()
+            .map(|(profile, evaluation)| {
+                (
+                    profile.id.clone(),
+                    profile.display_name.clone(),
+                    evaluation.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(results(&optimized), results(&reference));
+}
+
+#[test]
 fn vectors_reject_invalid_provider_data() {
     assert!(validate_vector(&[f32::NAN], 1).is_err());
     assert!(validate_vector(&[0.0], 1).is_err());
