@@ -21,6 +21,68 @@ export type Profile = {
   birth_chart?: string;
 };
 
+export type GeneratedChartRevision = {
+  schema_version: string;
+  chart_id: string;
+  revision: number;
+  system: 'western.natal' | 'bazi.four-pillars';
+  school: string;
+  calculation_version: string;
+  source: Record<string, unknown>;
+  context: Record<string, unknown>;
+  facts: {
+    id: string;
+    key: string;
+    type: 'angle' | 'enum' | 'object' | 'ordered_list' | 'text';
+    value: unknown;
+    status: ChartFactStatus;
+    unit?: string;
+    reason?: string;
+  }[];
+  derived: {
+    id: string;
+    key: string;
+    type: 'angle' | 'enum' | 'object' | 'ordered_list' | 'text';
+    value: unknown;
+    status: ChartFactStatus;
+    inputs: string[];
+    rule_id: string;
+    reason?: string;
+  }[];
+  uncertainties: string[];
+  review: { status: string; confirmed_revision?: number | null };
+  consent: { use_for_matching: boolean };
+};
+
+export type ChartFactStatus =
+  | 'observed'
+  | 'computed'
+  | 'user_corrected'
+  | 'unknown'
+  | 'ambiguous'
+  | 'conflicting'
+  | 'not_applicable';
+
+export type GeneratedCharts = {
+  western: GeneratedChartRevision | null;
+  bazi: GeneratedChartRevision | null;
+};
+
+export async function getGeneratedCharts(): Promise<GeneratedCharts> {
+  return api('/v1/profile/charts');
+}
+
+export async function generateCharts(): Promise<{
+  western: GeneratedChartRevision;
+  bazi: GeneratedChartRevision;
+}> {
+  return api('/v1/profile/charts', 'POST');
+}
+
+export async function clearGeneratedCharts(): Promise<void> {
+  await api('/v1/profile/charts', 'DELETE');
+}
+
 export type Candidate = Pick<
   Profile,
   'display_name' | 'education' | 'gender' | 'occupation' | 'hobbies' | 'country'

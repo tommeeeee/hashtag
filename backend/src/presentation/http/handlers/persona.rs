@@ -243,7 +243,12 @@ pub(crate) async fn save_chart(
     let uid = user(service.repository.as_ref(), token(&headers)).await?;
     let reading = crate::domain::birth_chart::NatalChartInterpretation::from_signs(input.signs)
         .map_err(|e| AppError(ErrorKind::Invalid, e))?;
-    sync_profile_birth_chart(service.repository.as_ref(), &uid, Some(reading.summary_text.as_str())).await?;
+    sync_profile_birth_chart(
+        service.repository.as_ref(),
+        &uid,
+        Some(reading.summary_text.as_str()),
+    )
+    .await?;
     service
         .repository
         .put("natal_chart", &uid, &uid, "", serde_json::json!(reading))

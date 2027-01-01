@@ -5,7 +5,8 @@ use super::super::{
     token, ApiResult, AppState,
 };
 use crate::application::usecases::profile::{
-    profile_get as get_profile, profile_put as put_profile,
+    birth_charts_clear as clear_birth_charts, birth_charts_generate as generate_birth_charts,
+    birth_charts_get as get_birth_charts, profile_get as get_profile, profile_put as put_profile,
 };
 use crate::domain::entities::Profile;
 use axum::{extract::State, http::HeaderMap, Json};
@@ -15,6 +16,40 @@ pub(crate) async fn profile_get(State(service): State<AppState>, headers: Header
 }
 
 use crate::application::usecases::profile::BirthChartImageInput;
+use crate::domain::chart_generation::BirthRecordInput;
+
+pub(crate) async fn birth_charts_get(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult {
+    Ok(Json(get_birth_charts(&service, token(&headers)).await?))
+}
+
+pub(crate) async fn birth_charts_generate(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<BirthRecordInput>,
+) -> ApiResult {
+    let tok = token(&headers);
+    let uid = authenticate_token(service.repository.as_ref(), tok).await?;
+    enforce_user_rate_limit(
+        service.repository.as_ref(),
+        service.rate_limiter.as_ref(),
+        &uid,
+        "birth_charts_generate",
+        60,
+        10,
+    )
+    .await?;
+    Ok(Json(generate_birth_charts(&service, tok, input).await?))
+}
+
+pub(crate) async fn birth_charts_clear(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult {
+    Ok(Json(clear_birth_charts(&service, token(&headers)).await?))
+}
 
 pub(crate) async fn birth_chart_interpret(
     State(service): State<AppState>,

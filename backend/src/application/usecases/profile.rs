@@ -5,6 +5,7 @@ use super::super::services::{
     AppResult, Services,
 };
 use crate::domain::{
+    chart_generation::{self, BirthRecordInput, ChartRevision},
     entities::{Candidate, Profile},
     error::AppError,
 };
@@ -17,6 +18,86 @@ pub async fn profile_get(service: &Services, token: Option<&str>) -> AppResult {
     let uid = user(store, token).await?;
     tracing::Span::current().record("user_id", tracing::field::display(&uid));
     store.get("profile", &uid).await?.ok_or_else(missing)
+}
+
+pub async fn birth_charts_get(service: &Services, token: Option<&str>) -> AppResult {
+    let uid = user(service.repository.as_ref(), token).await?;
+    let revisions = service
+        .repository
+        .list("birth_chart_revision", Some(&uid))
+        .await?;
+    let latest = |system: &str| {
+        revisions
+            .iter()
+            .filter(|value| value["system"].as_str() == Some(system))
+            .max_by_key(|value| value["revision"].as_u64().unwrap_or_default())
+            .cloned()
+    };
+    Ok(json!({
+        "western": latest("western.natal"),
+        "bazi": latest("bazi.four-pillars")
+    }))
+}
+
+pub async fn birth_charts_generate(
+    service: &Services,
+    token: Option<&str>,
+    input: BirthRecordInput,
+) -> AppResult {
+    let uid = user(service.repository.as_ref(), token).await?;
+    let revisions = service
+        .repository
+        .list("birth_chart_revision", Some(&uid))
+        .await?;
+    let next_revision = |system: &str| {
+        revisions
+            .iter()
+            .filter(|value| value["system"].as_str() == Some(system))
+            .map(|value| value["revision"].as_u64().unwrap_or_default() as u32)
+            .max()
+            .unwrap_or_default()
+            .saturating_add(1)
+            .max(1)
+    };
+    let charts = chart_generation::generate(
+        &input,
+        &uid,
+        next_revision("western.natal"),
+        next_revision("bazi.four-pillars"),
+    )
+    .map_err(|message| AppError(crate::domain::error::ErrorKind::Invalid, message))?;
+    persist_chart(service, &uid, &charts.western).await?;
+    persist_chart(service, &uid, &charts.bazi).await?;
+    Ok(json!({"western":charts.western,"bazi":charts.bazi}))
+}
+
+pub async fn birth_charts_clear(service: &Services, token: Option<&str>) -> AppResult {
+    let uid = user(service.repository.as_ref(), token).await?;
+    let revisions = service
+        .repository
+        .list("birth_chart_revision", Some(&uid))
+        .await?;
+    for revision in revisions {
+        if let Some(id) = revision["chart_id"].as_str() {
+            service
+                .repository
+                .delete_owned("birth_chart_revision", id, &uid)
+                .await?;
+        }
+    }
+    Ok(json!({"status":"deleted","charts":[]}))
+}
+
+async fn persist_chart(
+    service: &Services,
+    uid: &str,
+    chart: &ChartRevision,
+) -> Result<(), AppError> {
+    let value = serde_json::to_value(chart).map_err(|_| invalid("Invalid generated chart"))?;
+    service
+        .repository
+        .put("birth_chart_revision", &chart.chart_id, uid, "", value)
+        .await
 }
 
 #[tracing::instrument(

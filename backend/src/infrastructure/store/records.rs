@@ -226,6 +226,21 @@ impl Store {
         Ok(())
     }
 
+    pub async fn delete_owned(&self, kind: &str, id: &str, owner: &str) -> Result<bool, DbErr> {
+        let result = record::Entity::delete_many()
+            .filter(record::Column::Kind.eq(kind))
+            .filter(record::Column::Id.eq(id))
+            .filter(record::Column::Owner.eq(owner))
+            .exec(&self.db)
+            .await?;
+        if kind == "birth_chart_revision" {
+            if let Ok(mut cache) = self.session_cache.write() {
+                cache.remove(&format!("{kind}:{id}"));
+            }
+        }
+        Ok(result.rows_affected > 0)
+    }
+
     /// Insert only if absent. The compound primary key arbitrates concurrent calls.
     pub async fn create(
         &self,
