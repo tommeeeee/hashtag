@@ -39,6 +39,21 @@ async fn local_search_and_chat_need_no_network_and_chart_opt_out_is_immediate() 
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{saved}");
+        let (status, consent) = request_json(
+            &app,
+            "PUT",
+            "/v1/profile/details",
+            token,
+            Some(json!({
+                "birth_date": "1995-01-01",
+                "birth_date_precision": "exact",
+                "astrology_consent": true,
+                "birth_chart_matching_consent": true
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{consent}");
+        assert_eq!(consent["details"]["birth_chart_matching_consent"], true);
         let (status, chart) = request_json(
             &app,
             "POST",
