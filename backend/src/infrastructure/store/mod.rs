@@ -11,11 +11,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod chart_platform;
 mod chunks;
 pub mod entities;
 mod messages;
 mod records;
 
+pub use chart_platform::{ChartCleanupCounts, MAX_CHART_CLEANUP_BATCH};
 use chunks::without_sql_comments;
 pub use entities::{notification, outbox_event, record, user};
 
@@ -156,7 +158,7 @@ impl Store {
             .collect();
 
         // Chronological order; pg_only files are skipped on SQLite (handled below).
-        let migrations: [(&str, &str, bool); 7] = [
+        let migrations: [(&str, &str, bool); 8] = [
             (
                 "001_records.sql",
                 include_str!("../../../migrations/001_records.sql"),
@@ -191,6 +193,11 @@ impl Store {
                 "007_user_interest.sql",
                 include_str!("../../../migrations/007_user_interest.sql"),
                 true,
+            ),
+            (
+                "009_chart_platform.sql",
+                include_str!("../../../migrations/009_chart_platform.sql"),
+                false,
             ),
         ];
 

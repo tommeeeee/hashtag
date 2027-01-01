@@ -1,0 +1,220 @@
+{
+  "schema_version": "1.0",
+  "chart_id": "synthetic-contract-chart",
+  "revision": 1,
+  "subject_ref": "synthetic-owner-ref",
+  "system": "fixture.synthetic.contract",
+  "source": {
+    "kind": "manual",
+    "document_ref": "synthetic-document-ref"
+  },
+  "context": {
+    "synthetic_context": "fixture only"
+  },
+  "facts": [
+    {
+      "id": "fact-angle",
+      "key": "fixture.synthetic.angle",
+      "type": "angle",
+      "value": 29.5,
+      "status": "observed",
+      "namespace": "fixture.synthetic",
+      "unit": "degree",
+      "frame": "fixture.frame",
+      "evidence": {
+        "page": 1,
+        "bbox_norm": [
+          0.1,
+          0.2,
+          0.4,
+          0.25
+        ],
+        "raw_redacted": "synthetic angle 29.5",
+        "schema_version": "1.0",
+        "input_hash": "owner-scoped-synthetic-hash"
+      },
+      "corrections": [],
+      "extensions": {}
+    },
+    {
+      "id": "fact-instant",
+      "key": "fixture.synthetic.instant",
+      "type": "instant",
+      "value": "2000-01-01T00:00:00Z",
+      "status": "computed",
+      "namespace": "fixture.synthetic",
+      "corrections": [],
+      "extensions": {}
+    },
+    {
+      "id": "fact-interval",
+      "key": "fixture.synthetic.interval",
+      "type": "interval",
+      "value": {
+        "start": 10,
+        "end": 20,
+        "start_inclusive": true,
+        "end_inclusive": false
+      },
+      "status": "ambiguous",
+      "reason": "synthetic alternative endpoints",
+      "namespace": "fixture.synthetic",
+      "corrections": [],
+      "extensions": {}
+    },
+    {
+      "id": "fact-enum",
+      "key": "fixture.synthetic.enum",
+      "type": "enum",
+      "value": "synthetic-value",
+      "status": "user_corrected",
+      "namespace": "fixture.synthetic",
+      "corrections": [
+        {
+          "corrected_at": "2000-01-01T00:00:00Z",
+          "corrected_by": "synthetic-owner-ref",
+          "previous_value": {
+            "type": "enum",
+            "value": "old-synthetic-value"
+          },
+          "corrected_value": {
+            "type": "enum",
+            "value": "synthetic-value"
+          },
+          "previous_status": "observed",
+          "corrected_status": "user_corrected"
+        }
+      ],
+      "extensions": {}
+    },
+    {
+      "id": "fact-quantity",
+      "key": "fixture.synthetic.quantity",
+      "type": "quantity",
+      "value": 1.25,
+      "status": "conflicting",
+      "reason": "synthetic conflicting sources",
+      "namespace": "fixture.synthetic",
+      "unit": "fixture.unit",
+      "corrections": [],
+      "extensions": {}
+    },
+    {
+      "id": "fact-text",
+      "key": "fixture.synthetic.text",
+      "type": "text",
+      "value": "synthetic transcription",
+      "status": "observed",
+      "namespace": "fixture.synthetic",
+      "corrections": [],
+      "extensions": {}
+    },
+    {
+      "id": "fact-entity",
+      "key": "fixture.synthetic.entity_ref",
+      "type": "entity_ref",
+      "value": {
+        "namespace": "fixture.synthetic.entity",
+        "entity_id": "synthetic-entity-id",
+        "label": "synthetic entity"
+      },
+      "status": "observed",
+      "namespace": "fixture.synthetic",
+      "corrections": [],
+      "extensions": {}
+    },
+    {
+      "id": "fact-list",
+      "key": "fixture.synthetic.ordered_list",
+      "type": "ordered_list",
+      "value": [
+        "synthetic-item-one",
+        "synthetic-item-two"
+      ],
+      "status": "observed",
+      "namespace": "fixture.synthetic",
+      "corrections": [],
+      "extensions": {}
+    },
+    {
+      "id": "fact-edge",
+      "key": "fixture.synthetic.graph_edge",
+      "type": "graph_edge",
+      "value": {
+        "source": {
+          "namespace": "fixture.synthetic.node",
+          "entity_id": "synthetic-source"
+        },
+        "target": {
+          "namespace": "fixture.synthetic.node",
+          "entity_id": "synthetic-target"
+        },
+        "relation": "synthetic-relation"
+      },
+      "status": "observed",
+      "namespace": "fixture.synthetic",
+      "corrections": [],
+      "extensions": {}
+    },
+    {
+      "id": "fact-unknown",
+      "key": "fixture.synthetic.unknown",
+      "type": "text",
+      "value": null,
+      "status": "unknown",
+      "reason": "synthetic missing value",
+      "namespace": "fixture.synthetic",
+      "corrections": [],
+      "extensions": {}
+    },
+    {
+      "id": "fact-not-applicable",
+      "key": "fixture.synthetic.not_applicable",
+      "type": "text",
+      "value": null,
+      "status": "not_applicable",
+      "reason": "synthetic not-applicable field",
+      "namespace": "fixture.synthetic",
+      "corrections": [],
+      "extensions": {}
+    }
+  ],
+  "derived": [
+    {
+      "id": "derived-enum",
+      "key": "fixture.synthetic.derived",
+      "type": "enum",
+      "value": "synthetic-derived-value",
+      "status": "computed",
+      "inputs": [
+        "fact-angle"
+      ],
+      "rule_id": "fixture.synthetic.identity.v1",
+      "namespace": "fixture.synthetic",
+      "extensions": {}
+    },
+    {
+      "id": "derived-not-applicable",
+      "key": "fixture.synthetic.derived_missing",
+      "type": "text",
+      "value": null,
+      "status": "not_applicable",
+      "inputs": [],
+      "rule_id": "fixture.synthetic.noop.v1",
+      "reason": "synthetic missing prerequisite",
+      "namespace": "fixture.synthetic",
+      "extensions": {}
+    }
+  ],
+  "review": {
+    "status": "pending"
+  },
+  "consent": {
+    "allow_image_read": false,
+    "allow_external_vision": false,
+    "allow_persistence": false,
+    "use_for_matching": false,
+    "allow_disclosure": false,
+    "version": 1
+  }
+}

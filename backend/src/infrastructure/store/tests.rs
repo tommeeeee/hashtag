@@ -4,7 +4,7 @@ use crate::domain::{
     entities::{NotificationItem, OutboxEvent},
     rag_chunks::{ChunkAspect, HardFilterMetadata, ProfileChunk},
 };
-use sea_orm::EntityTrait;
+use sea_orm::{ConnectionTrait, EntityTrait, Statement};
 use uuid::Uuid;
 
 use serde_json::json;
@@ -404,4 +404,485 @@ async fn test_profile_chunk_embedding_persistence() {
         .unwrap()
         .unwrap();
     assert!(fetched_none.embedding.is_none());
+}
+
+#[tokio::test]
+async fn chart_platform_migration_supports_multiple_charts_and_revisions_per_owner() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let owner = store
+        .create_user_with_phone("+66855550123", "Synthetic owner")
+        .await
+        .unwrap();
+    let other_owner = store
+        .create_user_with_phone("+66855550124", "Other synthetic owner")
+        .await
+        .unwrap();
+    let backend = store.db.get_database_backend();
+
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_source_documents (document_ref, owner_id, kind) VALUES (?, ?, ?)",
+            vec!["synthetic-doc".into(), owner.id.into(), "manual".into()],
+        ))
+        .await
+        .unwrap();
+
+    for chart_id in ["synthetic-chart-a", "synthetic-chart-b"] {
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO charts (chart_id, owner_id, system) VALUES (?, ?, ?)",
+                vec![
+                    chart_id.into(),
+                    owner.id.into(),
+                    "fixture.synthetic.contract".into(),
+                ],
+            ))
+            .await
+            .unwrap();
+    }
+
+    for (chart_id, revision, document_ref) in [
+        ("synthetic-chart-a", 1, Some("synthetic-doc")),
+        ("synthetic-chart-a", 2, None),
+        ("synthetic-chart-b", 1, None),
+    ] {
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO chart_revisions (chart_id, revision, owner_id, schema_version, source_document_ref) VALUES (?, ?, ?, ?, ?)",
+                vec![
+                    chart_id.into(),
+                    revision.into(),
+                    owner.id.into(),
+                    "1.0".into(),
+                    document_ref.map(Into::into).unwrap_or(sea_orm::Value::String(None)),
+                ],
+            ))
+            .await
+            .unwrap();
+    }
+
+    let counts = store
+        .db
+        .query_one(Statement::from_sql_and_values(
+            backend,
+            "SELECT COUNT(*) AS chart_count FROM charts WHERE owner_id = ?",
+            vec![owner.id.into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(counts.try_get::<i64>("", "chart_count").unwrap(), 2);
+
+    let revisions = store
+        .db
+        .query_one(Statement::from_sql_and_values(
+            backend,
+            "SELECT COUNT(*) AS revision_count FROM chart_revisions WHERE chart_id = ?",
+            vec!["synthetic-chart-a".into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(revisions.try_get::<i64>("", "revision_count").unwrap(), 2);
+
+    let interpretations = store
+        .db
+        .query_one(Statement::from_sql_and_values(
+            backend,
+            "SELECT COUNT(*) AS interpretation_count FROM chart_interpretations WHERE chart_id = ?",
+            vec!["synthetic-chart-a".into()],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        interpretations
+            .try_get::<i64>("", "interpretation_count")
+            .unwrap(),
+        0
+    );
+
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_facts (fact_id, chart_id, revision, owner_id, fact_kind, fact_key, value_type, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            vec![
+                "synthetic-fact".into(),
+                "synthetic-chart-a".into(),
+                1.into(),
+                owner.id.into(),
+                "observed".into(),
+                "fixture.synthetic.fact".into(),
+                "text".into(),
+                "observed".into(),
+            ],
+        ))
+        .await
+        .unwrap();
+
+    assert!(store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_consent_events (consent_event_id, chart_id, revision, owner_id, consent_kind, granted, consent_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            vec![
+                "synthetic-consent".into(),
+                "synthetic-chart-a".into(),
+                1.into(),
+                owner.id.into(),
+                "use_for_matching".into(),
+                false.into(),
+                1.into(),
+            ],
+        ))
+        .await
+        .is_ok());
+
+    assert!(store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_consent_events (consent_event_id, chart_id, revision, owner_id, consent_kind, granted, consent_version) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            vec![
+                "foreign-consent".into(),
+                "synthetic-chart-a".into(),
+                1.into(),
+                other_owner.id.into(),
+                "use_for_matching".into(),
+                true.into(),
+                1.into(),
+            ],
+        ))
+        .await
+        .is_err());
+
+    assert!(store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_facts (fact_id, chart_id, revision, owner_id, fact_kind, fact_key, value_type, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            vec![
+                "bad-fact".into(),
+                "synthetic-chart-a".into(),
+                1.into(),
+                owner.id.into(),
+                "observed".into(),
+                "fixture.key".into(),
+                "text".into(),
+                "invented-status".into(),
+            ],
+        ))
+        .await
+        .is_err());
+}
+
+async fn chart_count(store: &Store, table: &str) -> i64 {
+    let result = store
+        .db
+        .query_one(Statement::from_string(
+            store.db.get_database_backend(),
+            format!("SELECT COUNT(*) AS count FROM {table}"),
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    result.try_get("", "count").unwrap()
+}
+
+#[tokio::test]
+async fn chart_expiry_cleanup_is_bounded_and_preserves_unexpired_data() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let owner = store
+        .create_user_with_phone("+66891234091", "Chart expiry")
+        .await
+        .unwrap();
+    let backend = store.db.get_database_backend();
+    let now = chrono::Utc::now();
+    let expired = (now - chrono::Duration::days(1)).to_rfc3339();
+    let future = (now + chrono::Duration::days(1)).to_rfc3339();
+
+    for (document_ref, expires_at) in [
+        ("expired-source-1", expired.as_str()),
+        ("expired-source-2", expired.as_str()),
+        ("future-source", future.as_str()),
+    ] {
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO chart_source_documents (document_ref, owner_id, kind, expires_at) VALUES (?, ?, 'manual', ?)",
+                vec![document_ref.into(), owner.id.into(), expires_at.into()],
+            ))
+            .await
+            .unwrap();
+    }
+
+    for chart_id in ["expiry-chart-a", "expiry-chart-b"] {
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO charts (chart_id, owner_id, system) VALUES (?, ?, 'synthetic')",
+                vec![chart_id.into(), owner.id.into()],
+            ))
+            .await
+            .unwrap();
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO chart_revisions (chart_id, revision, owner_id, schema_version) VALUES (?, 1, ?, '1.0')",
+                vec![chart_id.into(), owner.id.into()],
+            ))
+            .await
+            .unwrap();
+    }
+
+    for (evaluation_id, expires_at) in [
+        ("expired-evaluation-1", expired.as_str()),
+        ("expired-evaluation-2", expired.as_str()),
+        ("future-evaluation", future.as_str()),
+    ] {
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO chart_pair_evaluations (evaluation_id, owner_id, chart_a_id, chart_a_revision, chart_b_id, chart_b_revision, system, rule_version, direction, evaluation, expires_at) VALUES (?, ?, 'expiry-chart-a', 1, 'expiry-chart-b', 1, 'synthetic', '1', 'mutual', '{}', ?)",
+                vec![evaluation_id.into(), owner.id.into(), expires_at.into()],
+            ))
+            .await
+            .unwrap();
+    }
+
+    for (interpretation_id, expires_at) in [
+        ("expired-interpretation-1", expired.as_str()),
+        ("expired-interpretation-2", expired.as_str()),
+        ("future-interpretation", future.as_str()),
+    ] {
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO chart_interpretations (interpretation_id, chart_id, revision, system, rule_version, interpretation, expires_at) VALUES (?, 'expiry-chart-a', 1, 'synthetic', '1', '{}', ?)",
+                vec![interpretation_id.into(), expires_at.into()],
+            ))
+            .await
+            .unwrap();
+    }
+
+    assert!(store.cleanup_expired_chart_data(now, 0).await.is_err());
+    let first = store.cleanup_expired_chart_data(now, 1).await.unwrap();
+    assert_eq!(first.source_documents, 1);
+    assert_eq!(first.pair_evaluations, 1);
+    assert_eq!(first.interpretations, 1);
+    assert_eq!(chart_count(&store, "chart_source_documents").await, 2);
+    assert_eq!(chart_count(&store, "chart_pair_evaluations").await, 2);
+    assert_eq!(chart_count(&store, "chart_interpretations").await, 2);
+
+    let second = store.cleanup_expired_chart_data(now, 1).await.unwrap();
+    assert_eq!(second.source_documents, 1);
+    assert_eq!(second.pair_evaluations, 1);
+    assert_eq!(second.interpretations, 1);
+    assert_eq!(chart_count(&store, "chart_source_documents").await, 1);
+    assert_eq!(chart_count(&store, "chart_pair_evaluations").await, 1);
+    assert_eq!(chart_count(&store, "chart_interpretations").await, 1);
+}
+
+#[tokio::test]
+async fn chart_source_soft_delete_redacts_data_and_only_removes_linked_revisions() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let owner = store
+        .create_user_with_phone("+66891234092", "Chart owner")
+        .await
+        .unwrap();
+    let other_owner = store
+        .create_user_with_phone("+66891234093", "Other owner")
+        .await
+        .unwrap();
+    let backend = store.db.get_database_backend();
+    for (document_ref, metadata) in [
+        ("soft-delete-source", r#"{"sensitive":"source"}"#),
+        ("keep-source", r#"{"retain":"this"}"#),
+    ] {
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO chart_source_documents (document_ref, owner_id, kind, media_type, input_hash, retention_policy, metadata) VALUES (?, ?, 'manual', 'image/png', 'private-hash', 'private retention', ?)",
+                vec![document_ref.into(), owner.id.into(), metadata.into()],
+            ))
+            .await
+            .unwrap();
+    }
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO charts (chart_id, owner_id, system, label) VALUES ('soft-delete-chart', ?, 'synthetic', 'private label'), ('only-deleted-chart', ?, 'synthetic', 'remove label'), ('unrelated-empty-chart', ?, 'synthetic', 'keep label')",
+            vec![owner.id.into(), owner.id.into(), owner.id.into()],
+        ))
+        .await
+        .unwrap();
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_revisions (chart_id, revision, owner_id, schema_version, source_document_ref) VALUES ('only-deleted-chart', 1, ?, '1.0', 'soft-delete-source')",
+            vec![owner.id.into()],
+        ))
+        .await
+        .unwrap();
+    for (revision, document_ref) in [(1, "soft-delete-source"), (2, "keep-source")] {
+        store
+            .db
+            .execute(Statement::from_sql_and_values(
+                backend,
+                "INSERT INTO chart_revisions (chart_id, revision, owner_id, schema_version, source_document_ref) VALUES ('soft-delete-chart', ?, ?, '1.0', ?)",
+                vec![revision.into(), owner.id.into(), document_ref.into()],
+            ))
+            .await
+            .unwrap();
+    }
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_facts (fact_id, chart_id, revision, owner_id, fact_kind, fact_key, value_type, status, value) VALUES ('soft-delete-fact', 'soft-delete-chart', 1, ?, 'observed', 'synthetic.fact', 'text', 'observed', '\"private\"')",
+            vec![owner.id.into()],
+        ))
+        .await
+        .unwrap();
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_fact_evidence (evidence_id, fact_id, owner_id, document_ref, raw_redacted) VALUES ('soft-delete-evidence', 'soft-delete-fact', ?, 'soft-delete-source', 'private evidence')",
+            vec![owner.id.into()],
+        ))
+        .await
+        .unwrap();
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_reviews (review_id, chart_id, revision, owner_id, status) VALUES ('soft-delete-review', 'soft-delete-chart', 1, ?, 'pending')",
+            vec![owner.id.into()],
+        ))
+        .await
+        .unwrap();
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_consent_events (consent_event_id, chart_id, revision, owner_id, consent_kind, granted, consent_version) VALUES ('soft-delete-consent', 'soft-delete-chart', 1, ?, 'use_for_matching', true, 1)",
+            vec![owner.id.into()],
+        ))
+        .await
+        .unwrap();
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_pair_evaluations (evaluation_id, owner_id, chart_a_id, chart_a_revision, chart_b_id, chart_b_revision, system, rule_version, direction, evaluation, expires_at) VALUES ('soft-delete-evaluation', ?, 'soft-delete-chart', 1, 'soft-delete-chart', 2, 'synthetic', '1', 'mutual', '{}', '2999-01-01T00:00:00Z')",
+            vec![owner.id.into()],
+        ))
+        .await
+        .unwrap();
+    store
+        .db
+        .execute(Statement::from_sql_and_values(
+            backend,
+            "INSERT INTO chart_interpretations (interpretation_id, chart_id, revision, system, rule_version, interpretation, expires_at) VALUES ('soft-delete-interpretation', 'soft-delete-chart', 1, 'synthetic', '1', '{}', '2999-01-01T00:00:00Z')",
+            vec![],
+        ))
+        .await
+        .unwrap();
+
+    let deleted_at = chrono::Utc::now() + chrono::Duration::days(1);
+    assert!(!store
+        .soft_delete_chart_source_document(other_owner.id, "soft-delete-source", deleted_at)
+        .await
+        .unwrap());
+    assert!(store
+        .soft_delete_chart_source_document(owner.id, "soft-delete-source", deleted_at)
+        .await
+        .unwrap());
+    assert!(!store
+        .soft_delete_chart_source_document(owner.id, "soft-delete-source", deleted_at)
+        .await
+        .unwrap());
+
+    let tombstone = store
+        .db
+        .query_one(Statement::from_sql_and_values(
+            backend,
+            "SELECT document_ref, kind, media_type, input_hash, retention_policy, metadata, deleted_at, expires_at FROM chart_source_documents WHERE document_ref LIKE 'deleted:%'",
+            vec![],
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        tombstone
+            .try_get::<Option<String>>("", "media_type")
+            .unwrap(),
+        None
+    );
+    assert_eq!(tombstone.try_get::<String>("", "kind").unwrap(), "manual");
+    assert_ne!(
+        tombstone.try_get::<String>("", "document_ref").unwrap(),
+        "soft-delete-source"
+    );
+    assert_eq!(
+        tombstone
+            .try_get::<Option<String>>("", "input_hash")
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        tombstone
+            .try_get::<Option<String>>("", "retention_policy")
+            .unwrap(),
+        None
+    );
+    assert_eq!(tombstone.try_get::<String>("", "metadata").unwrap(), "{}");
+    assert!(tombstone
+        .try_get::<Option<String>>("", "deleted_at")
+        .unwrap()
+        .is_some());
+    assert!(tombstone
+        .try_get::<Option<String>>("", "expires_at")
+        .unwrap()
+        .is_some());
+    assert_eq!(chart_count(&store, "chart_revisions").await, 1);
+    assert_eq!(chart_count(&store, "chart_facts").await, 0);
+    assert_eq!(chart_count(&store, "chart_fact_evidence").await, 0);
+    assert_eq!(chart_count(&store, "chart_reviews").await, 0);
+    assert_eq!(chart_count(&store, "chart_consent_events").await, 0);
+    assert_eq!(chart_count(&store, "chart_pair_evaluations").await, 0);
+    assert_eq!(chart_count(&store, "chart_interpretations").await, 0);
+    assert_eq!(chart_count(&store, "charts").await, 2);
+
+    let early_cleanup = store
+        .cleanup_expired_chart_data(chrono::Utc::now(), 1)
+        .await
+        .unwrap();
+    assert_eq!(early_cleanup.source_documents, 0);
+    assert_eq!(chart_count(&store, "chart_source_documents").await, 2);
+
+    let cleanup = store
+        .cleanup_expired_chart_data(deleted_at + chrono::Duration::seconds(1), 1)
+        .await
+        .unwrap();
+    assert_eq!(cleanup.source_documents, 1);
+    assert_eq!(chart_count(&store, "chart_source_documents").await, 1);
+    assert_eq!(chart_count(&store, "charts").await, 2);
+    assert_eq!(chart_count(&store, "chart_revisions").await, 1);
 }

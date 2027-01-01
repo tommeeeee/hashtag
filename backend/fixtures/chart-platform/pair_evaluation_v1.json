@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "evaluation_id": "synthetic-evaluation-ref",
+  "chart_a_id": "synthetic-chart-a",
+  "chart_a_revision": 1,
+  "chart_b_id": "synthetic-chart-b",
+  "chart_b_revision": 2,
+  "system": "fixture.synthetic.contract",
+  "rule_version": "fixture.synthetic.rules.v1",
+  "direction": "mutual",
+  "evidence": [
+    {
+      "chart_id": "synthetic-chart-a",
+      "revision": 1,
+      "fact_id": "synthetic-fact-a"
+    },
+    {
+      "chart_id": "synthetic-chart-b",
+      "revision": 2,
+      "fact_id": "synthetic-fact-b"
+    }
+  ],
+  "findings": [
+    {
+      "signal": "neutral",
+      "evidence_ids": [
+        "synthetic-evidence-a",
+        "synthetic-evidence-b"
+      ],
+      "permitted_explanation": "Synthetic fixture only; no interpretation."
+    }
+  ],
+  "coverage": "partial",
+  "uncertainties": [
+    "synthetic uncertainty"
+  ],
+  "missing_prerequisites": [
+    "synthetic prerequisite"
+  ],
+  "expires_at": "2000-01-01T00:00:00Z"
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hashtag:pair-evaluation:1.0",
+  "title": "Pair evaluation v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "evaluation_id", "chart_a_id", "chart_a_revision",
+    "chart_b_id", "chart_b_revision", "system", "rule_version", "direction",
+    "evidence", "findings", "coverage", "uncertainties",
+    "missing_prerequisites", "expires_at"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "evaluation_id": { "type": "string", "minLength": 1 },
+    "chart_a_id": { "type": "string", "minLength": 1 },
+    "chart_a_revision": { "type": "integer", "minimum": 1 },
+    "chart_b_id": { "type": "string", "minLength": 1 },
+    "chart_b_revision": { "type": "integer", "minimum": 1 },
+    "system": { "type": "string", "minLength": 1 },
+    "school": { "type": ["string", "null"] },
+    "rule_version": { "type": "string", "minLength": 1 },
+    "direction": { "enum": ["a_to_b", "b_to_a", "mutual"] },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["chart_id", "revision", "fact_id"],
+        "properties": {
+          "chart_id": { "type": "string", "minLength": 1 },
+          "revision": { "type": "integer", "minimum": 1 },
+          "fact_id": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["signal", "evidence_ids", "permitted_explanation"],
+        "properties": {
+          "signal": { "enum": ["positive", "tension", "neutral"] },
+          "evidence_ids": { "type": "array", "items": { "type": "string" } },
+          "permitted_explanation": { "type": "string" }
+        }
+      }
+    },
+    "coverage": { "enum": ["complete", "partial", "insufficient"] },
+    "uncertainties": { "type": "array", "items": { "type": "string" } },
+    "missing_prerequisites": { "type": "array", "items": { "type": "string" } },
+    "expires_at": { "type": "string", "format": "date-time" }
+  },
+  "description": "Evidence-linked directional evaluation. Deliberately defines no aggregate score."
+}
