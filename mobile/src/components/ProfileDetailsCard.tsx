@@ -482,7 +482,7 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
             ['western', 'Western natal chart', charts.western],
             ['bazi', 'BaZi four pillars', charts.bazi],
           ].map(([key, title, revision]) => (
-            <ChartRevisionView key={key as string} title={title as string} revision={revision as ChartRevision | null} />
+            <ChartRevisionView key={key as string} title={title as string} revision={revision as GeneratedChartRevision | null} />
           ))}
           {(charts.western || charts.bazi) && (
             <>
