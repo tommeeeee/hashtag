@@ -138,7 +138,7 @@ export default function AgentMatchmakerScreen({
     };
   }, [scrollToBottom]);
 
-  const handleSendMessage = async (textToSend?: string) => {
+  const handleSendMessage = async (textToSend?: string, immediate = false) => {
     const text = (textToSend ?? inputText).trim();
     if (!text || sending) return;
 
@@ -150,6 +150,17 @@ export default function AgentMatchmakerScreen({
     setSending(true);
 
     try {
+      if (immediate) {
+        const result = await personaApi.matches(text);
+        const people = [...result.matches, ...result.also_like].slice(0, 4);
+        setMessages(prev => [...prev, {
+          id: `search-${Date.now()}`, role: 'assistant', createdAt: timeNow(), people,
+          text: people.length ? 'ผลค้นหาครั้งนี้ · สเปคที่บันทึกไว้ยังเหมือนเดิม'
+            : result.search_limited ? 'ยังตรวจไม่ครบทุกโปรไฟล์ ลองปรับสเปคอีกครั้ง'
+            : 'ยังไม่พบคนที่ผ่านเงื่อนไขนี้ ลองลดเงื่อนไขที่ไม่จำเป็นดูนะ',
+        }]);
+        return;
+      }
       const history = updated.slice(-6).map((m) => ({ role: m.role, content: m.text }));
       const res = await personaApi.agentChat(text, history);
       if (res.partner_prompt) setPartnerPrompt(res.partner_prompt);
@@ -165,13 +176,13 @@ export default function AgentMatchmakerScreen({
           people: people.length > 0 ? people.slice(0, 4) : undefined,
         },
       ]);
-    } catch {
+    } catch (error) {
       setMessages((prev) => [
         ...prev,
         {
           id: `agent-err-${Date.now()}`,
           role: 'assistant',
-          text: 'อุ๊ย สัญญาณสะดุดนิดนึงแก ลองพิมพ์บอกใหม่อีกทีดิ๊!',
+          text: immediate && error instanceof Error ? error.message : 'อุ๊ย สัญญาณสะดุดนิดนึงแก ลองพิมพ์บอกใหม่อีกทีดิ๊!',
           createdAt: timeNow(),
         },
       ]);
@@ -187,7 +198,7 @@ export default function AgentMatchmakerScreen({
     try {
       const response = await api<Interest>('/v1/interests', 'POST', {
         recipient_id: person.user_id,
-        note: `AI Match (${percentage(person.score)})`,
+        note: person.ranking_available === false ? 'ผ่านเงื่อนไขที่ระบุ' : `AI Match (${percentage(person.score)})`,
       });
       recordInterest(response);
       setNoticedById((prev) => ({ ...prev, [person.user_id]: true }));
@@ -307,7 +318,7 @@ export default function AgentMatchmakerScreen({
                             <Text style={styles.peopleCellName} numberOfLines={1}>
                               {person.display_name}
                             </Text>
-                            <Text style={styles.peopleCellFit}>{percentage(person.score)}</Text>
+                            <Text style={styles.peopleCellFit}>{person.ranking_available === false ? 'ผ่านเงื่อนไข' : percentage(person.score)}</Text>
                           </View>
                         </Pressable>
                       ))}
@@ -336,6 +347,12 @@ export default function AgentMatchmakerScreen({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.quickPromptScroll}
           >
+            {['หนุ่มตี๋จบจุฬา', 'หนุ่มตี๋ดวงเข้ากัน', 'เงินเดือน 50000 ขึ้นไป ชอบแมว ราศีสิงห์'].map(example => (
+              <Pressable key={example} accessibilityRole="button" style={styles.quickChip}
+                onPress={() => setInputText(example)}>
+                <Text style={styles.quickChipText}>{example}</Text>
+              </Pressable>
+            ))}
             {QUICK_PROMPTS.map((prompt, idx) => (
               <Pressable
                 key={prompt}
@@ -365,6 +382,12 @@ export default function AgentMatchmakerScreen({
             />
           </View>
 
+          {inputText.trim().length >= 3 && (
+            <Pressable testID="instant-match" accessibilityRole="button" style={styles.quickChip}
+              disabled={sending} onPress={() => handleSendMessage(undefined, true)}>
+              <Text style={styles.quickChipText}>ค้นหาทันที</Text>
+            </Pressable>
+          )}
           <Pressable
             testID="agent-chat-send"
             accessibilityRole="button"

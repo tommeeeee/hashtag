@@ -953,6 +953,7 @@ dependencies = [
  "image",
  "rdkafka",
  "redis",
+ "regex",
  "reqwest",
  "sea-orm",
  "serde",

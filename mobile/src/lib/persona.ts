@@ -62,21 +62,30 @@ export type Persona = {
   analysis?: {
     self_summary: string;
     partner_summary: string;
-    personality_observations: Array<{
+    personality_observations: {
       trait_key: string;
       interpretation: string;
       basis: 'explicit' | 'inferred';
       uncertainty: 'low' | 'medium' | 'high';
       evidence: string[];
       alternative_explanation: string;
-    }>;
+    }[];
     unknowns: string[];
     observations_reviewed: boolean;
     provenance?: {mode: string; model: string; schema_version: string; processed_at: string};
   } | null;
 };
 
+export type MatchFacts = {
+  monthly_thb: number | null;
+  university: string;
+  interests: string[];
+  look: string;
+};
+
 export type SavedPersona = {
+  match_facts?: MatchFacts | null;
+  birth_chart_summary?: string;
   self_prompt: string;
   partner_prompt: string;
   persona: Persona;
@@ -190,7 +199,7 @@ export function normalizePersonaMatch(raw: PersonaMatch): NormalizedMatch {
   const score = typeof partial.score === 'number' ? partial.score : (raw.match_percent ?? 0);
   const whyMatched = partial.why_matched
     ?? (raw.match_explanation
-      ? [...(raw.match_explanation.shared || []), ...(raw.match_explanation.you_to_them || [])]
+      ? [...(raw.match_explanation.birth_chart ? [raw.match_explanation.birth_chart] : []), ...(raw.match_explanation.shared || []), ...(raw.match_explanation.you_to_them || [])]
           .map((entry) => entry.text || entry.label)
           .filter(Boolean)
       : undefined)
@@ -273,7 +282,7 @@ export const personaApi = {
     api<MatchInsightsResponse>(`/v2/match-insights?period=week&lang=${lang}`),
   agentChat: (
     message: string,
-    history: Array<{ role: string; content: string }> = [],
+    history: { role: string; content: string }[] = [],
   ): Promise<AgentChatResponse> =>
     api<AgentChatResponse>('/v2/agent/chat', 'POST', {message, history}),
 };
@@ -377,7 +386,7 @@ export function extractSelfAttributes(selfProfile?: SelfProfile | null): Discove
       });
     }
   }
-  const flatFields: Array<keyof Omit<SelfProfile, 'discovered_attributes' | 'traits'>> = [
+  const flatFields: (keyof Omit<SelfProfile, 'discovered_attributes' | 'traits'>)[] = [
     'education', 'occupation', 'mbti', 'gender', 'country', 'age', 'display_name'
   ];
   for (const field of flatFields) {

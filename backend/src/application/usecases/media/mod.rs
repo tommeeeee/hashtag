@@ -324,40 +324,29 @@ pub async fn process_asset(service: &Services, asset_id: &str) -> Result<(), App
         "Photo processed and published"
     );
 
-    // FairFace needs the original bytes, and those are deleted at the end of this function;
-    // inference is CPU-bound so it runs off the async runtime.
-    let gender_hint = service
-        .repository
-        .get("profile", &asset.profile_id)
+    // Local matching is opt-in. The owner requests a suggestion from a ready photo.
+    if service
+        .persona
+        .as_ref()
+        .is_some_and(|p| p.ai.mode() != "local")
+    {
+        let gender_hint = service
+            .repository
+            .get("profile", &asset.profile_id)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|p| p["gender"].as_str().map(str::to_owned));
+        let photo_id = asset.id.clone();
+        if let Ok(Some(analysis)) = tokio::task::spawn_blocking(move || {
+            crate::domain::visual_profile::analyze_photo(&photo_id, &body, gender_hint.as_deref())
+        })
         .await
-        .ok()
-        .flatten()
-        .and_then(|p| p.get("gender").and_then(|g| g.as_str().map(str::to_owned)));
-    let photo_id = asset.id.clone();
-    let position = asset.position.max(0) as usize;
-    let (frame_w, frame_h) = (rendered.width, rendered.height);
-    let analysed = tokio::task::spawn_blocking(move || {
-        crate::domain::visual_profile::analyze_photo_with_onnx_or_fallback(
-            &photo_id,
-            position,
-            frame_w,
-            frame_h,
-            Some(&body),
-            gender_hint.as_deref(),
-        )
-    })
-    .await;
-    if let Ok(analysis) = analysed {
-        tracing::info!(
-            race = %analysis.primary_race,
-            confidence = analysis.race_confidence,
-            "Photo classified"
-        );
-        persist_photo_analysis(service, &asset.profile_id, analysis, true).await;
+        {
+            persist_photo_analysis(service, &asset.profile_id, analysis, true).await;
+        }
+        let _ = refresh_profile_visual_summary(service, &asset.profile_id, true).await;
     }
-
-    // Re-classify and average visual archetype across up to 5 profile photos
-    let _ = refresh_profile_visual_summary(service, &asset.profile_id, true).await;
 
     if ports
         .media
@@ -445,27 +434,15 @@ pub async fn refresh_profile_visual_summary(
         .and_then(|v| serde_json::from_value(v.clone()).ok())
         .unwrap_or_default();
 
-    let analyses: Vec<crate::domain::visual_profile::PhotoVisualAnalysis> = ready_assets
+    let analyses: Vec<_> = ready_assets
         .iter()
-        .enumerate()
-        .map(|(idx, asset)| {
-            stored.get(&asset.id).cloned().unwrap_or_else(|| {
-                crate::domain::visual_profile::analyze_photo_with_onnx_or_fallback(
-                    &asset.id,
-                    idx,
-                    asset.width.unwrap_or(800) as u32,
-                    asset.height.unwrap_or(800) as u32,
-                    None,
-                    gender_hint.as_deref(),
-                )
-            })
-        })
+        .filter_map(|a| stored.get(&a.id).cloned())
         .collect();
 
     let visual_summary =
         crate::domain::visual_profile::aggregate_photo_analyses(&analyses, gender_hint.as_deref());
 
-    if persist && !ready_assets.is_empty() {
+    if persist {
         if let Ok(Some(mut prof_val)) = service.repository.get("profile", profile_id).await {
             if let Some(prof_obj) = prof_val.as_object_mut() {
                 prof_obj.insert(
@@ -735,3 +712,43 @@ impl MediaProcessor for Services {
 
 #[cfg(test)]
 mod tests;
+
+/// Inference stays on the server and returns a suggestion only to the owner.
+/// The search index changes only when the owner saves their chosen label.
+pub async fn suggest_look(service: &Services, uid: &str) -> AppResult {
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let permit = SLOTS
+        .try_acquire()
+        .map_err(|_| AppError(ErrorKind::Unavailable, "ลองอีกครั้งในอีกสักครู่".into()))?;
+    let ports = ports(service)?;
+    let persona = service
+        .repository
+        .get("persona", uid)
+        .await?
+        .ok_or_else(missing)?;
+    let gender = persona["persona"]["self_profile"]["gender"]
+        .as_str()
+        .map(str::to_owned);
+    let asset = ports
+        .media
+        .list_active_assets(uid)
+        .await?
+        .into_iter()
+        .find(|a| a.status == MediaStatus::Ready)
+        .ok_or_else(|| invalid("เพิ่มรูปโปรไฟล์ที่เห็นหน้าชัดเจนก่อน"))?;
+    let bytes = ports
+        .storage
+        .get_object(
+            &variant_key(uid, &asset.id, "card"),
+            service.media_limits.max_bytes,
+        )
+        .await?;
+    let look = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        crate::domain::visual_profile::analyze_photo(&asset.id, &bytes, gender.as_deref())
+            .and_then(|a| a.archetypes.into_iter().next())
+    })
+    .await
+    .map_err(|_| unwired())?;
+    Ok(json!({"suggestion":look}))
+}

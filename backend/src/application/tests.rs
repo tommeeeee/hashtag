@@ -347,11 +347,10 @@ fn test_normalize_query_prompt() {
     );
 }
 
-#[test]
-fn test_profile_fingerprint_deterministic_and_selective() {
-    let p1 = Profile {
-        id: "u1".into(),
-        display_name: "Alice Original".into(),
+fn valid_profile(id: &str) -> Profile {
+    Profile {
+        id: id.into(),
+        display_name: "Alice".into(),
         status: "single".into(),
         education: "Computer Science".into(),
         birth_date: "1995-01-01".into(),
@@ -360,38 +359,58 @@ fn test_profile_fingerprint_deterministic_and_selective() {
         hobbies: vec!["coffee".into(), "reading".into()],
         preferences: "serious relationship".into(),
         country: "Thailand".into(),
-        birth_chart: Some("Sun in Aries".into()),
+        birth_chart: None,
         visual_archetypes: vec![],
         visual_summary: None,
-    };
+    }
+}
 
-    let fp1 = compute_profile_fingerprint(&p1);
-    assert_eq!(fp1.len(), 64); // SHA-256 hex string
+#[test]
+fn profile_fingerprint_ignores_non_searchable_fields() {
+    let profile = valid_profile("u1");
+    let fingerprint = compute_profile_fingerprint(&profile);
 
-    // Modifying only non-searchable fields MUST produce identical fingerprint
-    let mut p2 = p1.clone();
-    p2.display_name = "Alice Updated".into();
-    p2.status = "dating".into();
-    p2.birth_date = "1996-02-02".into();
-    p2.birth_chart = Some("Moon in Taurus".into());
-    let fp2 = compute_profile_fingerprint(&p2);
     assert_eq!(
-        fp1, fp2,
-        "Non-searchable field changes must NOT change fingerprint"
+        fingerprint,
+        compute_profile_fingerprint(&Profile {
+            display_name: "Alice Updated".into(),
+            status: "dating".into(),
+            birth_date: "1996-02-02".into(),
+            ..profile
+        }),
+    );
+}
+
+#[test]
+fn profile_fingerprint_tracks_searchable_fields() {
+    let profile = valid_profile("u1");
+    let fingerprint = compute_profile_fingerprint(&profile);
+
+    let mut with_new_hobby = profile.clone();
+    with_new_hobby.hobbies.push("hiking".into());
+    assert_ne!(
+        fingerprint,
+        compute_profile_fingerprint(&with_new_hobby),
+        "Adding a hobby changes the indexed text"
     );
 
-    // Modifying searchable fields MUST change fingerprint
-    let mut p3 = p1.clone();
-    p3.hobbies.push("hiking".into());
-    let fp3 = compute_profile_fingerprint(&p3);
-    assert_ne!(fp1, fp3, "Searchable hobby changes MUST change fingerprint");
+    let with_birth_chart = Profile {
+        birth_chart: Some("Moon in Taurus".into()),
+        ..profile.clone()
+    };
+    assert_eq!(
+        fingerprint,
+        compute_profile_fingerprint(&with_birth_chart),
+        "Private chart readings must stay out of general embeddings"
+    );
 
-    let mut p4 = p1.clone();
-    p4.country = "Japan".into();
-    let fp4 = compute_profile_fingerprint(&p4);
     assert_ne!(
-        fp1, fp4,
-        "Searchable country changes MUST change fingerprint"
+        fingerprint,
+        compute_profile_fingerprint(&Profile {
+            country: "Japan".into(),
+            ..profile
+        }),
+        "Changing country changes the indexed text"
     );
 }
 
@@ -412,7 +431,7 @@ impl Matcher for TrackingMatcher {
 }
 
 #[tokio::test]
-async fn test_profile_put_fingerprint_skips_reindexing() {
+async fn profile_put_reindexes_only_when_searchable_content_changes() {
     let index_counter = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let matcher = Arc::new(TrackingMatcher {
         index_calls: index_counter.clone(),
@@ -435,32 +454,25 @@ async fn test_profile_put_fingerprint_skips_reindexing() {
     .unwrap();
 
     let initial_profile = Profile {
-        id: user_id.into(),
         display_name: "Original Name".into(),
-        status: "single".into(),
         education: "University".into(),
-        birth_date: "1995-01-01".into(),
-        gender: "Female".into(),
         occupation: "Designer".into(),
         hobbies: vec!["art".into(), "coffee".into()],
         preferences: "dating".into(),
-        country: "Thailand".into(),
-        birth_chart: None,
-        visual_archetypes: vec![],
-        visual_summary: None,
+        ..valid_profile(user_id)
     };
 
-    // 1. First profile_put: MUST call index_profile
+    // Initial creation indexes the profile.
     profile_put(&services, Some(token), initial_profile.clone())
         .await
         .unwrap();
     assert_eq!(
         index_counter.load(std::sync::atomic::Ordering::SeqCst),
         1,
-        "Initial profile creation must index profile"
+        "initial profile should be indexed"
     );
 
-    // 2. Second profile_put with only non-searchable changes (display_name & status): MUST SKIP index_profile
+    // Presentation changes are saved without reindexing.
     let mut updated_nonsearchable = initial_profile.clone();
     updated_nonsearchable.display_name = "New Display Name".into();
     updated_nonsearchable.status = "in a relationship".into();
@@ -471,15 +483,14 @@ async fn test_profile_put_fingerprint_skips_reindexing() {
     assert_eq!(
         index_counter.load(std::sync::atomic::Ordering::SeqCst),
         1,
-        "Editing non-searchable fields must skip re-indexing (Cost Bomb #3 fixed)"
+        "non-searchable changes should not reindex"
     );
 
-    // Verify stored profile has updated non-searchable fields
     let stored_val = repo.get("profile", user_id).await.unwrap().unwrap();
     assert_eq!(stored_val["display_name"], "New Display Name");
     assert_eq!(stored_val["status"], "in a relationship");
 
-    // 3. Third profile_put with searchable content changes (added hobby): MUST RE-INDEX
+    // Searchable changes refresh the index.
     let mut updated_searchable = initial_profile.clone();
     updated_searchable.hobbies.push("bouldering".into());
 
@@ -489,7 +500,7 @@ async fn test_profile_put_fingerprint_skips_reindexing() {
     assert_eq!(
         index_counter.load(std::sync::atomic::Ordering::SeqCst),
         2,
-        "Editing searchable content must trigger re-indexing"
+        "searchable changes should reindex"
     );
 }
 

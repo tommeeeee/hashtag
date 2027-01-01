@@ -1,0 +1,53 @@
+services:
+  rust-baseline:
+    image: rust:1-bookworm
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-git:/usr/local/cargo/git
+      - rust-target:/workspace/backend/target
+    command:
+      - bash
+      - -lc
+      - apt-get update && apt-get install -y --no-install-recommends cmake curl pkg-config libssl-dev zlib1g-dev && rm -rf /var/lib/apt/lists/* && cargo test --manifest-path backend/Cargo.toml --locked --no-default-features --features vendored-kafka
+
+  js-baseline:
+    image: node:24-bookworm-slim
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+      - node-modules:/workspace/node_modules
+      - mobile-node-modules:/workspace/mobile/node_modules
+    command:
+      - bash
+      - -lc
+      - npm ci --no-audit --no-fund && npm ci --prefix mobile --no-audit --no-fund && npm run test:unit:js && npm --prefix mobile run typecheck && npm --prefix mobile run export:web
+
+  api-sqlite:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    environment:
+      DEMO_MODE: "true"
+      BIND_ADDR: "0.0.0.0:8080"
+      RUST_LOG: "info"
+      AI_API_KEY: ""
+      EMBEDDING_API_KEY: ""
+      AGENT_API_KEY: ""
+    ports:
+      - target: 8080
+        host_ip: 127.0.0.1
+        protocol: tcp
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  cargo-registry:
+  cargo-git:
+  rust-target:
+  node-modules:
+  mobile-node-modules:

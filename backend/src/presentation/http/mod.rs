@@ -91,6 +91,12 @@ pub fn router(services: impl Into<Arc<Services>>) -> Router {
                 post(profile::birth_chart_interpret).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
             )
             .route("/v1/matches", post(matching::matches))
+            .route("/v2/persona/look-suggestion", post(persona::suggest_look))
+            .route(
+                "/v2/persona/chart",
+                post(persona::save_chart).delete(persona::clear_chart),
+            )
+            .route("/v2/persona/facts", post(persona::save_facts))
             .route("/v2/persona", get(persona::persona_get))
             .route("/v2/persona/extract", post(persona::persona_extract))
             .route("/v2/persona/confirm", post(persona::persona_confirm))

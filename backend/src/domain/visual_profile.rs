@@ -23,7 +23,7 @@ static MODEL: std::sync::OnceLock<Option<OnnxModelPlan>> = std::sync::OnceLock::
 static SEGMENT_MODEL: std::sync::OnceLock<Option<OnnxModelPlan>> = std::sync::OnceLock::new();
 
 /// Loads the FairFace model on first call and reports whether it is usable.
-/// Deployment check: a `false` here means every photo silently falls back to the heuristic.
+/// Deployment check: a missing model disables suggestions.
 pub fn onnx_model_available() -> bool {
     MODEL.get_or_init(load_fairface_onnx_model).is_some()
 }
@@ -223,11 +223,23 @@ fn classify_rgb_image(img: &image::RgbImage) -> Option<(String, f32)> {
     let output_view = outputs[0].to_array_view::<f32>().ok()?;
     let slice = output_view.as_slice()?;
 
-    // Softmax
-    let max_logit = slice.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
-    let exps: Vec<f32> = slice.iter().map(|&x| (x - max_logit).exp()).collect();
-    let sum_exps: f32 = exps.iter().sum();
-    let probs: Vec<f32> = exps.iter().map(|&e| e / sum_exps).collect();
+    if slice.len() != FAIRFACE_CLASSES.len() || slice.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    // Some exports already include Softmax. Applying it twice flattens confident results.
+    let probs = if slice.iter().all(|p| (0.0..=1.0).contains(p))
+        && (slice.iter().sum::<f32>() - 1.).abs() < 0.001
+    {
+        slice.to_vec()
+    } else {
+        let max = slice.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let mut p: Vec<_> = slice.iter().map(|v| (v - max).exp()).collect();
+        let sum = p.iter().sum::<f32>();
+        for v in &mut p {
+            *v /= sum;
+        }
+        p
+    };
 
     // Top 1
     let mut top_idx = 0;
@@ -239,10 +251,7 @@ fn classify_rgb_image(img: &image::RgbImage) -> Option<(String, f32)> {
         }
     }
 
-    let class_name = FAIRFACE_CLASSES
-        .get(top_idx)
-        .unwrap_or(&"East Asian")
-        .to_string();
+    let class_name = FAIRFACE_CLASSES.get(top_idx)?.to_string();
     Some((class_name, top_prob))
 }
 
@@ -408,234 +417,47 @@ pub fn aggregate_photo_analyses(
     }
 }
 
-/// Fallback heuristic / metadata inference when offline or without external VLM service.
-/// Uses photo index, dimensions, and user context to synthesize a plausible visual analysis.
-pub fn infer_photo_visual_traits(
+/// Only a segmented face is eligible. Missing evidence must never create a look.
+pub fn analyze_photo(
     photo_id: &str,
-    index: usize,
-    _width: u32,
-    _height: u32,
+    bytes: &[u8],
     gender_hint: Option<&str>,
-) -> PhotoVisualAnalysis {
-    let is_female = gender_hint
-        .map(|g| {
-            let l = g.to_lowercase();
-            l.contains("female") || l.contains("woman") || l.contains("หญิง") || l.contains("สาว")
-        })
-        .unwrap_or(false);
-
-    // Deterministic pseudo-random variation based on photo_id and index
-    let hash: usize = photo_id.bytes().map(|b| b as usize).sum();
-    let seed = (hash + index * 7) % 10;
-
-    let (primary_race, race_conf, archetypes, vibes, style, skin) = match seed {
-        0..=3 => {
-            // East Asian look (หนุ่มตี๋ / สาวหมวย)
-            let arch = if is_female {
-                vec!["สาวหมวย".into(), "น่ารักสดใส".into()]
-            } else {
-                vec!["หนุ่มตี๋".into(), "โอปป้า".into()]
-            };
-            (
-                "East Asian".into(),
-                0.91,
-                arch,
-                vec!["มินิมอล".into(), "สะอาดตา".into(), "เกาหลี".into()],
-                "korean_clean".into(),
-                "fair".into(),
-            )
-        }
-        4..=6 => {
-            // Southeast Asian / Thai look (หนุ่มคมเข้ม / สาวแซ่บ / สาวหน้าอินเตอร์)
-            let arch = if is_female {
-                if index % 2 == 1 {
-                    vec!["สาวแซ่บ".into(), "มั่นใจ".into()]
-                } else {
-                    vec!["สาวหน้าอินเตอร์".into(), "ผิวสีน้ำผึ้ง".into()]
-                }
-            } else {
-                vec!["หนุ่มคมเข้ม".into(), "ผิวสองสี".into()]
-            };
-            (
-                "Southeast Asian".into(),
-                0.88,
-                arch,
-                vec!["มั่นใจ".into(), "มีเสน่ห์".into(), "ไลฟ์สไตล์".into()],
-                "bold_sexy".into(),
-                "warm_tan".into(),
-            )
-        }
-        7..=8 => {
-            // Sporty / Casual style
-            let arch = if is_female {
-                vec!["สาวสปอร์ต".into(), "น่ารัก".into()]
-            } else {
-                vec!["หนุ่มสปอร์ต".into(), "เท่".into()]
-            };
-            (
-                "Southeast Asian".into(),
-                0.85,
-                arch,
-                vec!["รักสุขภาพ".into(), "สปอร์ต".into()],
-                "sporty".into(),
-                "golden".into(),
-            )
-        }
-        _ => {
-            // Western / International look
-            let arch = if is_female {
-                vec!["สาวฝรั่ง".into(), "หน้าอินเตอร์".into()]
-            } else {
-                vec!["หนุ่มฝรั่ง".into(), "อินเตอร์".into()]
-            };
-            (
-                "White".into(),
-                0.87,
-                arch,
-                vec!["อินเตอร์".into(), "คลาสสิก".into()],
-                "classic".into(),
-                "fair".into(),
-            )
-        }
+) -> Option<PhotoVisualAnalysis> {
+    // Segment once: skin-only pixels drive tone, and the detected face region
+    // focuses the race classifier on the face instead of clothes/background.
+    let seg = segment_skin(bytes).filter(|s| s.face_skin_frac >= 0.015);
+    let race_result = seg
+        .as_ref()
+        .and_then(|s| s.face_bbox)
+        .and_then(|(x0, y0, x1, y1)| {
+            if x1 <= x0 || y1 <= y0 {
+                return None;
+            }
+            let img = image::load_from_memory(bytes).ok()?.to_rgb8();
+            let crop = image::imageops::crop_imm(&img, x0, y0, x1 - x0, y1 - y0).to_image();
+            classify_rgb_image(&crop)
+        });
+    let (race, conf) = race_result?;
+    if conf < 0.75 {
+        return None;
+    }
+    let look = match (race.as_str(), gender_hint) {
+        ("East Asian", Some("female" | "ผู้หญิง")) => "หมวย",
+        ("East Asian", Some("male" | "ผู้ชาย")) => "ตี๋",
+        ("White", _) => "ฝรั่ง",
+        _ => return None,
     };
-
-    PhotoVisualAnalysis {
-        photo_id: photo_id.to_string(),
-        primary_race,
-        race_confidence: race_conf,
-        archetypes,
-        vibes,
-        aesthetic_style: style,
-        skin_tone: skin,
-        skin_confidence: 0.6,
-    }
-}
-
-/// Analyzes a photo using in-process ONNX FairFace YOLOv8 model if image bytes are provided,
-/// falling back to deterministic heuristic if bytes are missing or offline.
-pub fn analyze_photo_with_onnx_or_fallback(
-    photo_id: &str,
-    index: usize,
-    width: u32,
-    height: u32,
-    image_bytes: Option<&[u8]>,
-    gender_hint: Option<&str>,
-) -> PhotoVisualAnalysis {
-    if let Some(bytes) = image_bytes {
-        // Segment once: skin-only pixels drive tone, and the detected face region
-        // focuses the race classifier on the face instead of clothes/background.
-        let seg = segment_skin(bytes);
-        let race_result = seg
-            .as_ref()
-            .and_then(|s| s.face_bbox)
-            .and_then(|(x0, y0, x1, y1)| {
-                if x1 <= x0 || y1 <= y0 {
-                    return None;
-                }
-                let img = image::load_from_memory(bytes).ok()?.to_rgb8();
-                let crop = image::imageops::crop_imm(&img, x0, y0, x1 - x0, y1 - y0).to_image();
-                classify_rgb_image(&crop)
-            })
-            .or_else(|| classify_image_with_onnx(bytes));
-        if let Some((race, conf)) = race_result {
-            let is_female = gender_hint
-                .map(|g| {
-                    let l = g.to_lowercase();
-                    l.contains("female")
-                        || l.contains("woman")
-                        || l.contains("หญิง")
-                        || l.contains("สาว")
-                })
-                .unwrap_or(false);
-
-            let (archetypes, vibes, style, skin) = match race.as_str() {
-                "East Asian" => (
-                    if is_female {
-                        vec!["สาวหมวย".into(), "สไตล์เกาหลี".into(), "มินิมอล".into()]
-                    } else {
-                        vec!["หนุ่มตี๋".into(), "โอปป้า".into(), "มินิมอล".into()]
-                    },
-                    vec!["มินิมอล".into(), "คาเฟ่".into()],
-                    "korean_clean".into(),
-                    "fair".into(),
-                ),
-                "Southeast Asian" => (
-                    if is_female {
-                        vec!["สาวแซ่บ".into(), "สปอร์ต".into(), "ลุยๆ".into()]
-                    } else {
-                        vec!["หนุ่มคมเข้ม".into(), "สปอร์ต".into(), "ลุยๆ".into()]
-                    },
-                    vec!["สปอร์ต".into(), "สายลุย".into()],
-                    "sporty".into(),
-                    "warm_tan".into(),
-                ),
-                "White" => (
-                    if is_female {
-                        vec!["สาวฝรั่ง".into(), "สายฝอ".into(), "อินเตอร์".into()]
-                    } else {
-                        vec!["หนุ่มฝรั่ง".into(), "สายฝอ".into(), "อินเตอร์".into()]
-                    },
-                    vec!["สายฝอ".into(), "สดใส".into()],
-                    "western_casual".into(),
-                    "fair".into(),
-                ),
-                "Latino_Hispanic" | "Middle Eastern" => (
-                    if is_female {
-                        vec!["สาวหน้าอินเตอร์".into(), "ลูกครึ่ง".into(), "สายฝอ".into()]
-                    } else {
-                        vec!["หนุ่มหน้าคมอินเตอร์".into(), "ลูกครึ่ง".into(), "สายฝอ".into()]
-                    },
-                    vec!["สายฝอ".into(), "คมเข้ม".into()],
-                    "inter_chic".into(),
-                    "honey_tan".into(),
-                ),
-                "Indian" => (
-                    if is_female {
-                        vec!["สาวตาคม".into(), "สไตล์อินเตอร์".into()]
-                    } else {
-                        vec!["หนุ่มตาคมเข้ม".into(), "สไตล์อินเตอร์".into()]
-                    },
-                    vec!["อินเตอร์".into(), "คมเข้ม".into()],
-                    "classic".into(),
-                    "deep_tan".into(),
-                ),
-                _ => (
-                    if is_female {
-                        vec!["สาวมั่น".into(), "เอกลักษณ์เฉพาะตัว".into(), "สปอร์ต".into()]
-                    } else {
-                        vec!["หนุ่มเท่".into(), "เอกลักษณ์เฉพาะตัว".into(), "สปอร์ต".into()]
-                    },
-                    vec!["สปอร์ต".into(), "มั่นใจ".into()],
-                    "bold".into(),
-                    "deep".into(),
-                ),
-            };
-
-            // Skin tone comes from ML-identified skin pixels only (clothes/hair/background
-            // excluded), so it separates fair-Thai (ตี๋/หมวย) from tan-Thai (เข้ม/น้ำผึ้ง).
-            // No person segmented => keep the race-derived guess at zero confidence (unmeasured).
-            let (skin, skin_confidence) = match seg.as_ref() {
-                Some(s) => (
-                    tone_from_luma(s.skin_mean_luma),
-                    (0.5 + 1.5 * s.skin_frac + 0.3 * s.face_skin_frac).clamp(0.5, 0.95),
-                ),
-                None => (skin, 0.0),
-            };
-
-            return PhotoVisualAnalysis {
-                photo_id: photo_id.to_string(),
-                primary_race: race,
-                race_confidence: conf,
-                archetypes,
-                vibes,
-                aesthetic_style: style,
-                skin_tone: skin,
-                skin_confidence,
-            };
-        }
-    }
-
-    infer_photo_visual_traits(photo_id, index, width, height, gender_hint)
+    let skin = seg?;
+    Some(PhotoVisualAnalysis {
+        photo_id: photo_id.into(),
+        primary_race: race,
+        race_confidence: conf,
+        archetypes: vec![look.into()],
+        vibes: vec![],
+        aesthetic_style: String::new(),
+        skin_tone: tone_from_luma(skin.skin_mean_luma),
+        skin_confidence: skin.face_skin_frac,
+    })
 }
 
 #[cfg(test)]
@@ -694,7 +516,10 @@ mod tests {
             )
             .unwrap();
 
-        if let Some((race, conf)) = classify_image_with_onnx(&bytes) {
+        assert!(onnx_model_available(), "missing ONNX classifier");
+        assert!(segment_model_available(), "missing ONNX segmenter");
+        {
+            let (race, conf) = classify_image_with_onnx(&bytes).expect("invalid model output");
             assert!(FAIRFACE_CLASSES.contains(&race.as_str()));
             assert!(conf > 0.0 && conf <= 1.0);
         }

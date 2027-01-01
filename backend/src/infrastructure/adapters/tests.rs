@@ -4,7 +4,6 @@ use crate::{
     domain::{entities::Profile, error::DomainError},
     infrastructure::store::Store,
 };
-use sha2::{Digest, Sha256};
 
 #[tokio::test]
 async fn test_redis_adapter_otp_lifecycle_in_memory() {
@@ -147,7 +146,7 @@ async fn test_redis_adapter_search_results_cache() {
 }
 
 #[tokio::test]
-async fn test_provider_matcher_fingerprint_guard() {
+async fn provider_matcher_skips_embedding_when_source_matches() {
     let store = Store::connect("sqlite::memory:").await.unwrap();
     let matcher = ProviderMatcher {
         store: store.clone(),
@@ -169,25 +168,13 @@ async fn test_provider_matcher_fingerprint_guard() {
         visual_summary: None,
     };
 
-    let current_source = format!(
-        "{} {} {} {} {} {}",
-        profile.education.trim(),
-        profile.gender.trim(),
-        profile.occupation.trim(),
-        profile.hobbies.join(" "),
-        profile.preferences.trim(),
-        profile.country.trim()
-    );
-    let mut hasher = Sha256::new();
-    hasher.update(current_source.as_bytes());
-    let current_fingerprint = format!("{:x}", hasher.finalize());
+    let current_source = profile.searchable_content();
 
-    // Pre-populate embedding with matching source and fingerprint
+    // A matching source must skip a call to the external embedding provider.
     let embedding_record = serde_json::json!({
         "profile_id": profile.id,
         "model": "text-embedding-3-small",
         "source": current_source,
-        "profile_fingerprint": current_fingerprint,
         "vector": vec![0.0f32; 1536]
     });
     store
@@ -195,12 +182,10 @@ async fn test_provider_matcher_fingerprint_guard() {
         .await
         .unwrap();
 
-    // Index profile must detect matching fingerprint and skip external embed_profile cleanly
-    let res = matcher.index_profile(&profile).await;
-    assert!(
-        res.is_ok(),
-        "Fingerprint match must succeed without calling external embedding API"
-    );
+    matcher
+        .index_profile(&profile)
+        .await
+        .expect("matching source should skip external re-embedding");
 }
 
 #[test]

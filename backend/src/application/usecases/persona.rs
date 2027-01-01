@@ -1,4 +1,8 @@
 //! Two-prompt onboarding and reciprocal matching, depending only on domain and ports.
+use crate::domain::{
+    birth_chart::NatalChartInterpretation,
+    match_spec::{MatchFacts, MatchSpec},
+};
 use crate::{
     application::{
         ports::Repository,
@@ -42,6 +46,56 @@ pub struct ConfirmRequest {
     #[serde(default)]
     pub accept_personality_observations: bool,
 }
+const FACTS: &str = "match_facts";
+const CHART: &str = "natal_chart";
+
+pub async fn save_facts(
+    service: &PersonaServices,
+    uid: &str,
+    facts: MatchFacts,
+) -> Result<Value, AppError> {
+    if !facts.valid() {
+        return Err(invalid("ตรวจสอบข้อมูลลุค มหาวิทยาลัย และเงินเดือนอีกครั้ง"));
+    }
+    if service.index.get(uid).await?.is_none() {
+        return Err(invalid("Create a persona first"));
+    }
+    service
+        .repository
+        .put(FACTS, uid, uid, "", json!(facts))
+        .await?;
+    Ok(json!({"saved":true}))
+}
+
+fn strip_chart(persona: &mut Persona) {
+    persona
+        .self_profile
+        .discovered_attributes
+        .retain(|a| a.dimension != "birth_chart");
+}
+
+fn simple_preferences(spec: &MatchSpec) -> Option<crate::domain::persona::PartnerPreferences> {
+    if !spec.active() {
+        return None;
+    }
+    let mut prefs = crate::domain::persona::PartnerPreferences::default();
+    let gender = match spec.remaining.trim() {
+        "" | "คน" => return Some(prefs),
+        "หนุ่ม" | "ผู้ชาย" => "male",
+        "สาว" | "ผู้หญิง" => "female",
+        _ => return None,
+    };
+    prefs.criteria.push(Criterion {
+        attribute: "gender".into(),
+        value: gender.into(),
+        kind: "hard".into(),
+        weight: 1.,
+        evidence: spec.remaining.clone(),
+        ..Default::default()
+    });
+    Some(prefs)
+}
+
 fn invalid(message: &str) -> AppError {
     AppError(ErrorKind::Invalid, message.into())
 }
@@ -92,9 +146,16 @@ pub async fn extract(
     if input.partner_prompt.chars().count() > 6000 {
         return Err(invalid("Partner search must be at most 6000 characters"));
     }
+    let spec = MatchSpec::parse(&input.partner_prompt).map_err(invalid)?;
+    let direct = simple_preferences(&spec);
+    let semantic = if direct.is_some() {
+        ""
+    } else {
+        spec.remaining.as_str()
+    };
     let mut persona = service
         .ai
-        .extract(input.self_prompt.trim(), input.partner_prompt.trim())
+        .extract(input.self_prompt.trim(), semantic)
         .await?;
     if let Some(identity) = &input.identity {
         if !identity.display_name().is_empty() {
@@ -105,19 +166,17 @@ pub async fn extract(
         }
     }
     let matcher = service.ai.grounding_matcher(&persona).await;
-    validate_persona_with_matcher(
-        &mut persona,
-        &input.self_prompt,
-        &input.partner_prompt,
-        matcher.as_ref(),
-    )
-    .map_err(|e| invalid(&e))?;
+    validate_persona_with_matcher(&mut persona, &input.self_prompt, semantic, matcher.as_ref())
+        .map_err(|e| invalid(&e))?;
+    if let Some(prefs) = direct {
+        persona.partner_preferences = prefs;
+    }
     if persona.self_profile.age.is_some_and(|age| age < 18) {
         return Err(invalid("Members must be at least 18 years old"));
     }
     crate::domain::persona::promote_gender_requirement(&mut persona.partner_preferences);
     let draft_id = Uuid::new_v4().to_string();
-    let draft = json!({"id":draft_id,"owner":uid,"self_prompt":input.self_prompt.trim(),"partner_prompt":input.partner_prompt.trim(),"persona":persona,"identity":input.identity,"adult_confirmed":true,"expires_at":Utc::now().timestamp()+900,"mode":service.ai.mode()});
+    let draft = json!({"structured_matching":spec.active(),"id":draft_id,"owner":uid,"self_prompt":input.self_prompt.trim(),"partner_prompt":input.partner_prompt.trim(),"persona":persona,"identity":input.identity,"adult_confirmed":true,"expires_at":Utc::now().timestamp()+900,"mode":service.ai.mode()});
     service
         .repository
         .put("persona_draft", &draft_id, &uid, "", draft.clone())
@@ -169,7 +228,7 @@ pub async fn confirm(
     if vectors.len() != 2 {
         return Err(internal("Expected separate self and preference embeddings"));
     }
-    let record = json!({"id":uid,"draft_id":input.draft_id,"self_prompt":draft["self_prompt"],"partner_prompt":draft["partner_prompt"],"persona":persona,"identity":draft["identity"],"adult_confirmed":true,"schema_version":1,"mode":service.ai.mode(),"embedding_model":service.ai.embedding_model(),"confirmed_at":Utc::now().to_rfc3339()});
+    let record = json!({"structured_matching":draft["structured_matching"],"id":uid,"draft_id":input.draft_id,"self_prompt":draft["self_prompt"],"partner_prompt":draft["partner_prompt"],"persona":persona,"identity":draft["identity"],"adult_confirmed":true,"schema_version":1,"mode":service.ai.mode(),"embedding_model":service.ai.embedding_model(),"confirmed_at":Utc::now().to_rfc3339()});
     service
         .index
         .publish(&uid, &record, &vectors[0], &vectors[1])
@@ -194,6 +253,16 @@ pub async fn get(service: &PersonaServices, token: Option<&str>) -> Result<Value
         .ok_or_else(|| AppError(ErrorKind::NotFound, "Tell us about yourself first".into()))?;
     record["identity"] = serde_json::to_value(ProfileIdentity::from_record(&record))
         .map_err(|_| internal("Invalid identity"))?;
+    record["mode"] = json!(service.ai.mode());
+    record["match_facts"] = service
+        .repository
+        .get(FACTS, &uid)
+        .await?
+        .unwrap_or_default();
+    if let Some(chart) = service.repository.get(CHART, &uid).await? {
+        record["birth_chart_summary"] = chart["summary_text"].clone();
+        record["birth_chart"] = chart;
+    }
     Ok(record)
 }
 #[derive(Debug, Default, Deserialize)]
@@ -234,6 +303,50 @@ pub async fn search(
         .ok_or_else(|| invalid("Confirm your self story before matching"))?;
     let mut viewer: Persona = serde_json::from_value(record["persona"].clone())
         .map_err(|_| internal("Invalid stored persona"))?;
+    strip_chart(&mut viewer);
+    let mut spec = MatchSpec::parse(
+        input
+            .prompt
+            .as_deref()
+            .or(record["partner_prompt"].as_str())
+            .unwrap_or(""),
+    )
+    .map_err(invalid)?;
+    // Provider-only appearance queries keep their multilingual evidence scorer.
+    if service.ai.mode() == "provider"
+        && spec.look.is_some()
+        && !spec.chula
+        && spec.monthly_thb.is_none()
+        && !spec.compatibility
+        && spec.sun.is_none()
+        && spec.interests.is_empty()
+    {
+        spec = MatchSpec {
+            remaining: input
+                .prompt
+                .clone()
+                .unwrap_or_else(|| record["partner_prompt"].as_str().unwrap_or("").to_owned()),
+            ..Default::default()
+        };
+    }
+    let viewer_chart = match service.repository.get(CHART, &uid).await? {
+        Some(raw) if !raw.is_null() => serde_json::from_value::<NatalChartInterpretation>(raw)
+            .ok()
+            .filter(|c| c.validate().is_ok()),
+        Some(_) => None,
+        None => serde_json::from_value::<NatalChartInterpretation>(record["birth_chart"].clone())
+            .ok()
+            .filter(|c| c.validate().is_ok()),
+    };
+    if spec.compatibility && viewer_chart.is_none() {
+        return Err(invalid("เพิ่มรูป Birth Chart ในหน้าโปรไฟล์ก่อนค้นหาคนดวงเข้ากัน"));
+    }
+    let viewer_facts = service
+        .repository
+        .get(FACTS, &uid)
+        .await?
+        .and_then(|v| serde_json::from_value::<MatchFacts>(v).ok())
+        .unwrap_or_default();
     let mut query_vector = vec![];
     let mut llm_retrieval = false;
     let interpreted_preferences;
@@ -244,16 +357,7 @@ pub async fn search(
         let self_prompt = record["self_prompt"]
             .as_str()
             .ok_or_else(|| internal("Missing self narrative"))?;
-        let mut extracted = service.ai.extract_partner(self_prompt, prompt).await?;
-        let matcher = service.ai.grounding_matcher(&extracted).await;
-        // Validate this extraction against its own sources. Published self facts were
-        // already validated and must not be reinterpreted to change partner desires.
-        validate_persona_with_matcher(&mut extracted, self_prompt, prompt, matcher.as_ref())
-            .map_err(|e| {
-                tracing::warn!(error = %e, "Search prompt could not be interpreted");
-                unavailable("We couldn't interpret your search spec from what you wrote. Your saved spec is unchanged — please rephrase and retry")
-            })?;
-        viewer.partner_preferences = extracted.partner_preferences;
+        viewer.partner_preferences = partner_preferences(service, self_prompt, &spec).await?;
         if record["embedding_model"].as_str() != Some(service.ai.embedding_model()) {
             return Err(invalid(
                 "Embedding model changed; reconfirm your story before searching",
@@ -269,6 +373,11 @@ pub async fn search(
                 tracing::warn!(error = %e, "Query embedding unavailable; using fresh candidates and LLM semantics");
                 llm_retrieval = true;
             }
+        }
+    }
+    if input.prompt.is_none() {
+        if let Some(prefs) = simple_preferences(&spec) {
+            viewer.partner_preferences = prefs;
         }
     }
     // A concrete gender requirement must gate eligibility exactly, even when the extractor
@@ -355,6 +464,9 @@ pub async fn search(
             min_age,
             max_age,
             per_direction_limit: budget,
+            look: spec.look,
+            monthly_thb: spec.monthly_thb,
+            needs_chart: spec.compatibility || spec.sun.is_some(),
         };
         let mut pool = if llm_retrieval {
             service
@@ -369,7 +481,15 @@ pub async fn search(
         };
         let pool_size = pool.len();
         pool.retain(|(id, _)| id != &uid && !blocked.contains(id) && !exclude.contains(id));
-        let (primary, also, exclusions) = score_pool(service, viewer.clone(), pool).await?;
+        let (primary, also, exclusions) = score_pool(
+            service,
+            viewer.clone(),
+            pool,
+            &spec,
+            viewer_chart.as_ref(),
+            &viewer_facts,
+        )
+        .await?;
         let enough = primary.len() + also.len() >= 5;
         if enough || pool_size < budget || budget == MAX_DIRECTION_POOL {
             break (
@@ -537,7 +657,7 @@ pub async fn search(
         "Persona match search completed"
     );
     Ok(
-        json!({"search_id":search_id,"match_history_queued":match_history_queued,"matches":primary,"also_like":also,"thresholds":{"primary":70,"also_like":40},"score_label":"Criteria alignment from stated evidence, not a probability of relationship success","pool_size":pool_size,"scored_candidates":scored_candidates,"excluded_by_criteria":{"invalid_criteria":exclusions[0],"unknown_hard_requirement":exclusions[1],"hard_conflict":exclusions[2],"dealbreaker_violation":exclusions[3]},"interpreted_preferences":interpreted_preferences,"search_persisted":false,"search_limited":search_limited,"mode":service.ai.mode(),"warnings":["Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.","Scores are a transparent ranking heuristic, not validated psychological compatibility."]}),
+        json!({"search_id":search_id,"match_history_queued":match_history_queued,"matches":primary,"also_like":also,"thresholds":{"primary":70,"also_like":40},"score_label":"Criteria alignment from stated evidence, not a probability of relationship success","pool_size":pool_size,"scored_candidates":scored_candidates,"excluded_by_criteria":{"invalid_criteria":exclusions[0],"unknown_hard_requirement":exclusions[1],"hard_conflict":exclusions[2],"dealbreaker_violation":exclusions[3]},"structured_filters":spec,"interpreted_preferences":interpreted_preferences,"search_persisted":false,"search_limited":search_limited,"mode":service.ai.mode(),"warnings":["Unknown hard requirements exclude a candidate; also-like never relaxes hard requirements.","Scores are a transparent ranking heuristic, not validated psychological compatibility."]}),
     )
 }
 
@@ -581,10 +701,42 @@ async fn score_pool(
     service: &PersonaServices,
     viewer: Persona,
     pool: Vec<(String, Value)>,
+    spec: &MatchSpec,
+    viewer_chart: Option<&NatalChartInterpretation>,
+    viewer_facts: &MatchFacts,
 ) -> Result<(Vec<Value>, Vec<Value>, [usize; 4]), AppError> {
     // FairFace writes photo archetypes to the profile record, not the persona. Backfill
     // them so appearance specs match real users with photos, not only mock fixtures.
     let candidate_ids: Vec<String> = pool.iter().map(|(id, _)| id.clone()).collect();
+    let facts = if spec.needs_facts() {
+        service.repository.get_many(FACTS, &candidate_ids).await?
+    } else {
+        HashMap::new()
+    };
+    let reverse: HashMap<_, _> = pool
+        .iter()
+        .filter_map(|(id, r)| {
+            if r["structured_matching"] != true {
+                return None;
+            }
+            Some((
+                id.clone(),
+                MatchSpec::parse(r["partner_prompt"].as_str().unwrap_or("")),
+            ))
+        })
+        .collect();
+    let charts = if spec.compatibility
+        || spec.sun.is_some()
+        || reverse
+            .values()
+            .any(|s| s.as_ref().is_ok_and(|v| v.compatibility))
+    {
+        service.repository.get_many(CHART, &candidate_ids).await?
+    } else {
+        HashMap::new()
+    };
+    let mut fits = HashMap::new();
+    let mut filtered = 0;
     let profile_records = service
         .repository
         .get_many("profile", &candidate_ids)
@@ -640,6 +792,36 @@ async fn score_pool(
         let Ok(mut candidate) = serde_json::from_value::<Persona>(record["persona"].clone()) else {
             continue;
         };
+        strip_chart(&mut candidate);
+        if spec.active() || reverse.contains_key(&id) {
+            let fact = facts
+                .get(&id)
+                .and_then(|v| serde_json::from_value::<MatchFacts>(v.clone()).ok())
+                .unwrap_or_default();
+            let chart = charts
+                .get(&id)
+                .or_else(|| record.get("birth_chart"))
+                .and_then(|v| serde_json::from_value(v.clone()).ok());
+            let Some(fit) = spec
+                .chart_fit(viewer_chart, chart.as_ref())
+                .filter(|_| spec.accepts(&fact, &candidate.self_profile))
+            else {
+                filtered += 1;
+                continue;
+            };
+            if let Some(other) = reverse.get(&id) {
+                if !other.as_ref().is_ok_and(|other| {
+                    other.accepts(viewer_facts, &viewer.self_profile)
+                        && other.chart_fit(chart.as_ref(), viewer_chart).is_some()
+                }) {
+                    filtered += 1;
+                    continue;
+                }
+            }
+            if fit > 0 {
+                fits.insert(id.clone(), fit);
+            }
+        }
         if let Some(v) = visuals.get(&id) {
             if candidate.self_profile.visual_archetypes.is_empty() {
                 candidate.self_profile.visual_archetypes = v.archetypes.clone();
@@ -670,6 +852,9 @@ async fn score_pool(
             }
         }
         candidates.push((id, candidate));
+    }
+    if candidates.is_empty() {
+        return Ok((vec![], vec![], [0, 0, filtered, 0]));
     }
     // Keep the same domain hard gates and scoring policy. When vectors are unavailable,
     // use bounded general LLM judgments for the exact comparisons the scorer needs.
@@ -740,7 +925,7 @@ async fn score_pool(
     let (primary, also, exclusions) = tokio::task::spawn_blocking(move || {
         let mut primary = Vec::new();
         let mut also = Vec::new();
-        let mut exclusions = [0usize; 4];
+        let mut exclusions = [0,0,filtered,0];
         for (id, candidate) in candidates {
             let mut score = match score_pair_with_matcher(&viewer, &candidate, matcher.as_ref()) {
                 Ok(score) => score,
@@ -759,6 +944,10 @@ async fn score_pool(
             // directions, so a zero reverse score stays zero. Identity-only candidates with no
             // scored preferences are one-sided; a one-way fit is never called reciprocal compatibility.
             let has_reverse = score.components.iter().any(|c| c.direction=="them_to_you" && c.weight>0.0);
+            let fit = fits.get(&id).copied();
+            if let Some(points) = fit {
+                score.include_chart(points);
+            }
             score.match_percent = crate::domain::persona::policy_match_percent(&score, has_reverse);
             score.tier = if score.match_percent >= score.thresholds.primary {
                 "primary"
@@ -770,15 +959,19 @@ async fn score_pool(
             if !has_reverse {
                 score.reason = "Alignment with your stated criteria only. This person has not provided preference evidence, so reciprocal alignment is unknown.".into();
             }
-            let ranking_available = score.components.iter().any(|c| c.direction == "you_to_them" && c.weight > 0.0);
+            let ranking_available = fit.is_some() || score.components.iter().any(|c| c.direction == "you_to_them" && c.weight > 0.0);
             if !ranking_available { score.tier = "eligible".into(); }
             let tier = score.tier.clone();
             let shared = shared_attributes(&viewer.self_profile, &candidate.self_profile);
-            let explanation = crate::domain::persona::build_match_explanation(
+            let mut explanation = crate::domain::persona::build_match_explanation(
                 &score,
                 has_reverse,
                 shared.as_array().map(Vec::as_slice).unwrap_or(&[]),
             );
+            if let Some(points) = fit {
+                explanation.birth_chart=Some(crate::domain::persona::ExplanationEntry{
+                    label:"Birth Chart".into(),text:format!("ดวงเข้ากัน {points}/100 จากราศีอาทิตย์ จันทร์ ลัคนา และคู่ศุกร์–อังคาร (เพื่อความบันเทิง)")});
+            }
             let Ok(mut value) = serde_json::to_value(score) else {
                 continue;
             };
@@ -976,6 +1169,24 @@ pub struct AgentChatRequest {
     pub history: Vec<AgentChatMessage>,
 }
 
+async fn partner_preferences(
+    service: &PersonaServices,
+    self_prompt: &str,
+    spec: &MatchSpec,
+) -> Result<crate::domain::persona::PartnerPreferences, AppError> {
+    if let Some(prefs) = simple_preferences(spec) {
+        return Ok(prefs);
+    }
+    let prompt = &spec.remaining;
+    let mut extracted = service.ai.extract_partner(self_prompt, prompt).await?;
+    let matcher = service.ai.grounding_matcher(&extracted).await;
+    validate_persona_with_matcher(&mut extracted,self_prompt,prompt,matcher.as_ref()).map_err(|e|{
+        tracing::warn!(error=%e,"Search prompt could not be interpreted");
+        unavailable("We couldn't interpret your search spec from what you wrote. Your saved spec is unchanged — please rephrase and retry")
+    })?;
+    Ok(extracted.partner_preferences)
+}
+
 /// Persists an agent-driven Prompt 2 revision: re-extract preferences, re-embed and republish.
 /// Identity and the self narrative stay untouched; only desires change.
 async fn publish_partner_prompt(
@@ -987,17 +1198,9 @@ async fn publish_partner_prompt(
     let self_prompt = record["self_prompt"].as_str().unwrap_or("");
     let mut persona: Persona = serde_json::from_value(record["persona"].clone())
         .map_err(|_| internal("Invalid stored persona"))?;
-    let mut extracted = service
-        .ai
-        .extract_partner(self_prompt, partner_prompt)
-        .await?;
-    let matcher = service.ai.grounding_matcher(&extracted).await;
-    validate_persona_with_matcher(&mut extracted, self_prompt, partner_prompt, matcher.as_ref())
-        .map_err(|e| {
-            tracing::warn!(error = %e, "Agent preference update could not be interpreted; keeping stored spec");
-            unavailable("We couldn't interpret the new partner spec. Your previous spec is unchanged — please rephrase and retry")
-        })?;
-    persona.partner_preferences = extracted.partner_preferences;
+    let spec = MatchSpec::parse(partner_prompt).map_err(invalid)?;
+    strip_chart(&mut persona);
+    persona.partner_preferences = partner_preferences(service, self_prompt, &spec).await?;
     let texts = embedding_texts(&persona)?;
     let vectors = service.ai.embeddings(&texts).await?;
     if vectors.len() != 2 {
@@ -1005,6 +1208,7 @@ async fn publish_partner_prompt(
     }
     let mut updated = record.clone();
     updated["partner_prompt"] = json!(partner_prompt);
+    updated["structured_matching"] = json!(spec.active());
     updated["persona"] =
         serde_json::to_value(&persona).map_err(|_| internal("Invalid updated persona"))?;
     service
@@ -1201,12 +1405,12 @@ pub async fn agent_chat(
 
     let mut prompt_updated = false;
     let mut current_prompt = partner_prompt;
-    if let Some(proposed) = proposed_prompt {
-        match publish_partner_prompt(service, &uid, &record, &proposed).await {
+    if let Some(proposed) = proposed_prompt.as_ref() {
+        match publish_partner_prompt(service, &uid, &record, proposed).await {
             Ok(updated) => {
                 current_prompt = updated["partner_prompt"]
                     .as_str()
-                    .unwrap_or(&proposed)
+                    .unwrap_or(proposed)
                     .to_owned();
                 prompt_updated = true;
                 tracing::info!("Agent updated partner preferences from chat");
@@ -1221,7 +1425,7 @@ pub async fn agent_chat(
     }
 
     let mut people: Vec<Value> = Vec::new();
-    if show_people {
+    if show_people && (proposed_prompt.is_none() || prompt_updated) {
         // Cards ride on the stored preferences, which a same-turn update just republished.
         // A failed search must not lose the conversation turn.
         match search(service, token, MatchRequest::default()).await {
@@ -1235,6 +1439,9 @@ pub async fn agent_chat(
                 people = picks.into_iter().take(4).collect();
             }
             Err(error) => {
+                if error.0 == ErrorKind::Invalid {
+                    reply.push_str(&format!("\n{}", error.1));
+                }
                 tracing::warn!(%error, "Agent people search failed; replying without cards")
             }
         }

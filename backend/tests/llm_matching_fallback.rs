@@ -218,6 +218,9 @@ async fn quota_failure_uses_fresh_candidates_and_real_judgments_without_mutating
                 min_age: Some(31),
                 max_age: None,
                 per_direction_limit: 600,
+                look: None,
+                monthly_thb: None,
+                needs_chart: false,
             },
         )
         .await

@@ -1036,6 +1036,22 @@ pub fn harmonic_mean(a: f64, b: f64) -> f64 {
     }
 }
 
+impl PairScore {
+    /// Blend only the requested forward reading. Hard gates never create a numeric score.
+    pub fn include_chart(&mut self, points: u8) {
+        let scored = self
+            .components
+            .iter()
+            .any(|c| c.direction == "you_to_them" && c.weight > 0.0);
+        self.forward_percent = if scored {
+            round(self.forward_percent * 0.75 + f64::from(points) * 0.25)
+        } else {
+            f64::from(points)
+        };
+        self.match_percent = round(harmonic_mean(self.forward_percent, self.reverse_percent));
+    }
+}
+
 /// The single viewer-facing scoring policy. Two-sided pairs (the candidate stated scored
 /// preferences) keep the domain harmonic mean already in `score.match_percent`; a zero in
 /// either direction stays zero and is never re-weighted or averaged up. One-sided pairs (no

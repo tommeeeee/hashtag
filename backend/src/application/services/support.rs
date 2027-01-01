@@ -21,25 +21,10 @@ pub fn normalize_query_prompt(prompt: &str) -> String {
         .to_lowercase()
 }
 
-/// Deterministically formats searchable profile text used for vector retrieval and fingerprinting.
-/// Excludes non-searchable attributes (display_name, status, birth_date, birth_chart).
-pub fn profile_searchable_content(p: &Profile) -> String {
-    format!(
-        "{} {} {} {} {} {}",
-        p.education.trim(),
-        p.gender.trim(),
-        p.occupation.trim(),
-        p.hobbies.join(" "),
-        p.preferences.trim(),
-        p.country.trim()
-    )
-}
-
 /// Computes SHA-256 fingerprint for profile searchable content.
 pub fn compute_profile_fingerprint(p: &Profile) -> String {
-    let content = profile_searchable_content(p);
     let mut hasher = Sha256::new();
-    hasher.update(content.as_bytes());
+    hasher.update(p.searchable_content().as_bytes());
     format!("{:x}", hasher.finalize())
 }
 
