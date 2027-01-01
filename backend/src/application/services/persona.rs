@@ -175,6 +175,7 @@ pub struct PersonaServices {
     pub ai: Arc<dyn PersonaAI>,
     pub index: Arc<dyn PersonaIndex>,
     pub history: Arc<dyn MatchHistoryPort>,
+    pub query_cache: Option<Arc<dyn crate::application::ports::QueryCachePort>>,
     pub event_bus: Arc<dyn EventBusPort>,
     pub media: Option<Arc<dyn MediaStorePort>>,
 }

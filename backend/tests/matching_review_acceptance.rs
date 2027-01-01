@@ -367,13 +367,26 @@ async fn structured_search_combines_self_declared_facts_and_optional_private_cha
         status.is_client_error() && body.to_string().contains("Birth Chart"),
         "{body}"
     );
-    let chart = json!({"sun_sign":"Leo","moon_sign":"เมษ","rising_sign":"ราศีสิงห์","venus_sign":"Gemini","mars_sign":"Libra","dominant_element":"Fire","compatible_signs":[],"compatible_elements":[],"summary_text":"PRIVATE_CHART_CANARY"});
-    store
-        .put("natal_chart", &viewer_id, &viewer_id, "", chart.clone())
-        .await
-        .unwrap();
+    let chart_signs = json!({"signs":["Leo","Aries","Leo","Gemini","Libra"]});
+    let (status, body) = request_json(
+        &app,
+        "POST",
+        "/v2/persona/chart",
+        &viewer,
+        Some(chart_signs.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     assert!(ids(&search(&app, &viewer, Some(prompt)).await).is_empty());
-    store.put("natal_chart", &id, &id, "", chart).await.unwrap();
+    let (status, body) = request_json(
+        &app,
+        "POST",
+        "/v2/persona/chart",
+        &candidate,
+        Some(chart_signs),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
     let result = search(&app, &viewer, Some(prompt)).await;
     assert_eq!(ids(&result), [id.as_str()], "{result}");
     assert!(
@@ -402,4 +415,25 @@ async fn structured_search_combines_self_declared_facts_and_optional_private_cha
             "{query}"
         );
     }
+
+    let (status, body) = request_json(&app, "DELETE", "/v2/persona/chart", &candidate, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        ids(&search(&app, &viewer, Some(prompt)).await).is_empty(),
+        "cleared candidate chart must no longer satisfy V2 compatibility: {body}"
+    );
+    let (status, body) = request_json(&app, "DELETE", "/v2/persona/chart", &viewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = request_json(
+        &app,
+        "POST",
+        "/v2/matches",
+        &viewer,
+        Some(json!({"prompt":prompt})),
+    )
+    .await;
+    assert!(
+        status.is_client_error() && body.to_string().contains("Birth Chart"),
+        "cleared viewer consent must disable V2 chart matching: {body}"
+    );
 }

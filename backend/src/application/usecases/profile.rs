@@ -1,7 +1,10 @@
 //! Profile use cases: persisted forms plus the reviewed-persona bridge.
 
 use super::super::services::{
-    support::{compute_profile_fingerprint, invalid, missing, user},
+    support::{
+        compute_profile_fingerprint, invalid, mark_matching_invalidation, missing,
+        retry_matching_invalidation, user,
+    },
     AppResult, Services,
 };
 use crate::domain::{
@@ -27,6 +30,16 @@ pub async fn profile_put(service: &Services, token: Option<&str>, mut p: Profile
     let store = service.repository.as_ref();
     let uid = user(store, token).await?;
     tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    retry_matching_invalidation(
+        store,
+        service.query_cache.as_deref(),
+        service
+            .persona
+            .as_ref()
+            .map(|persona| persona.history.as_ref()),
+        &uid,
+    )
+    .await?;
     p.validate(Utc::now().date_naive())?;
     p.id = uid.clone();
 
@@ -40,6 +53,9 @@ pub async fn profile_put(service: &Services, token: Option<&str>, mut p: Profile
             || old.birth_date != p.birth_date
             || old.birth_chart != p.birth_chart
     });
+    if invalidate_matching_data {
+        mark_matching_invalidation(store, &uid).await?;
+    }
     let mut should_reindex = true;
 
     // Cost Bomb #3 Fix: Compare new profile searchable content against existing stored fingerprint
@@ -77,15 +93,17 @@ pub async fn profile_put(service: &Services, token: Option<&str>, mut p: Profile
     }
     store.put("profile", &uid, &uid, "", value.clone()).await?;
     if invalidate_matching_data {
-        if let Some(cache) = &service.query_cache {
-            cache
-                .invalidate_profile(&uid)
-                .await
-                .map_err(AppError::from)?;
-        }
-        if let Some(persona) = &service.persona {
-            persona.history.invalidate_profile(&uid).await?;
-        }
+        mark_matching_invalidation(store, &uid).await?;
+        retry_matching_invalidation(
+            store,
+            service.query_cache.as_deref(),
+            service
+                .persona
+                .as_ref()
+                .map(|persona| persona.history.as_ref()),
+            &uid,
+        )
+        .await?;
     }
     Ok(value)
 }

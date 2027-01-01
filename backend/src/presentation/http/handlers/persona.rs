@@ -243,6 +243,11 @@ pub(crate) async fn save_chart(
     let uid = user(service.repository.as_ref(), token(&headers)).await?;
     let reading = crate::domain::birth_chart::NatalChartInterpretation::from_signs(input.signs)
         .map_err(|e| AppError(ErrorKind::Invalid, e))?;
+    crate::application::services::support::mark_matching_invalidation(
+        service.repository.as_ref(),
+        &uid,
+    )
+    .await?;
     service
         .repository
         .put("natal_chart", &uid, &uid, "", serde_json::json!(reading))
@@ -253,36 +258,52 @@ pub(crate) async fn save_chart(
         Some(reading.summary_text.as_str()),
     )
     .await?;
-    invalidate_chart_data(&service, &uid).await?;
+    crate::application::services::support::mark_matching_invalidation(
+        service.repository.as_ref(),
+        &uid,
+    )
+    .await?;
+    retry_chart_invalidation(&service, &uid).await?;
     Ok(Json(
         serde_json::json!({"birth_chart":reading.summary_text}),
     ))
 }
 pub(crate) async fn clear_chart(State(service): State<AppState>, headers: HeaderMap) -> ApiResult {
     let uid = user(service.repository.as_ref(), token(&headers)).await?;
+    crate::application::services::support::mark_matching_invalidation(
+        service.repository.as_ref(),
+        &uid,
+    )
+    .await?;
+    // Revoke profile consent first so partial failures fail closed for V1 and V2.
+    sync_profile_birth_chart(service.repository.as_ref(), &uid, None).await?;
     service
         .repository
         .put("natal_chart", &uid, &uid, "", serde_json::Value::Null)
         .await?;
-    sync_profile_birth_chart(service.repository.as_ref(), &uid, None).await?;
-    invalidate_chart_data(&service, &uid).await?;
+    crate::application::services::support::mark_matching_invalidation(
+        service.repository.as_ref(),
+        &uid,
+    )
+    .await?;
+    retry_chart_invalidation(&service, &uid).await?;
     Ok(Json(serde_json::json!({"cleared":true})))
 }
 
-async fn invalidate_chart_data(
+async fn retry_chart_invalidation(
     service: &crate::application::services::Services,
     uid: &str,
 ) -> Result<(), crate::domain::error::AppError> {
-    if let Some(cache) = &service.query_cache {
-        cache
-            .invalidate_profile(uid)
-            .await
-            .map_err(crate::domain::error::AppError::from)?;
-    }
-    if let Some(persona) = &service.persona {
-        persona.history.invalidate_profile(uid).await?;
-    }
-    Ok(())
+    crate::application::services::support::retry_matching_invalidation(
+        service.repository.as_ref(),
+        service.query_cache.as_deref(),
+        service
+            .persona
+            .as_ref()
+            .map(|persona| persona.history.as_ref()),
+        uid,
+    )
+    .await
 }
 
 async fn sync_profile_birth_chart(

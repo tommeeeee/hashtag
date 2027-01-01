@@ -365,6 +365,7 @@ fn private_reverse_preferences_are_redacted_from_serialized_score() {
     assert!(redacted.contains("CANARY_OWN_SPEC_Y7"));
 
     value["match_explanation"]["birth_chart"] = serde_json::json!({"text":"PRIVATE_CHART_CANARY"});
+    value["privacy_version"] = serde_json::json!(1);
     redact_private_chart(&mut value);
     assert!(
         !value.to_string().contains("PRIVATE_CHART_CANARY"),

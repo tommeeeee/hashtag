@@ -2,7 +2,10 @@
 
 use super::super::ports::MatchResult;
 use super::super::services::{
-    support::{compute_search_cache_key, extract_prompt_criteria, normalize_query_prompt, user},
+    support::{
+        compute_search_cache_key, extract_prompt_criteria, normalize_query_prompt,
+        retry_matching_invalidation, user,
+    },
     AppResult, ServiceError, Services,
 };
 use crate::domain::{entities::PromptCriteria, error::DomainError};
@@ -34,6 +37,16 @@ pub async fn prompt_match(
             "Complete your profile before matching",
         ));
     }
+    retry_matching_invalidation(
+        store,
+        service.query_cache.as_deref(),
+        service
+            .persona
+            .as_ref()
+            .map(|persona| persona.history.as_ref()),
+        user_id,
+    )
+    .await?;
 
     let parsed_criteria = match criteria {
         Some(c) => c.clone(),

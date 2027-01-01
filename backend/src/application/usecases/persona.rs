@@ -7,22 +7,23 @@ use crate::{
     application::{
         ports::Repository,
         services::persona::{PersonaRetrieval, PersonaServices},
-        services::support::user,
+        services::support::{retry_matching_invalidation, user},
     },
     domain::{
         error::{AppError, ErrorKind},
         match_history::MatchImpression,
         persona::{
-            apply_identity_policy, score_pair_with_matcher, text_key,
-            validate_persona_with_matcher, Criterion, HybridMatcher, JudgedMatcher, PairExclusion,
-            Persona, ProfileIdentity, SelfProfile, SemanticComparisons, SemanticMatcher,
-            UnresolvedComparisons,
+            apply_identity_policy, contains_age, scalar_supported, score_pair_with_matcher,
+            source_has, text_key, validate_persona_with_matcher, Criterion, HybridMatcher,
+            JudgedMatcher, PairExclusion, Persona, ProfileIdentity, SelfProfile,
+            SemanticComparisons, SemanticMatcher, UnresolvedComparisons,
         },
     },
 };
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -67,62 +68,102 @@ pub async fn save_facts(
     Ok(json!({"saved":true}))
 }
 
-fn strip_chart(persona: &mut Persona) {
-    persona
-        .self_profile
-        .discovered_attributes
-        .retain(|attribute| {
-            !chart_attribute(&attribute.dimension) && !chart_attribute(&attribute.label)
-        });
-    persona
-        .partner_preferences
-        .discovered_attributes
-        .retain(|attribute| {
-            !chart_attribute(&attribute.dimension) && !chart_attribute(&attribute.label)
-        });
-    persona
-        .partner_preferences
-        .criteria
-        .retain(|criterion| !chart_attribute(&criterion.attribute));
-    persona
-        .self_profile
-        .traits
-        .retain(|trait_| !chart_attribute(&trait_.attribute));
-    if let Some(analysis) = &mut persona.analysis {
-        if chart_attribute(&analysis.self_summary) {
-            analysis.self_summary.clear();
+fn source_owner_hash(self_prompt: &str, partner_prompt: &str) -> String {
+    format!(
+        "{:x}",
+        Sha256::digest(format!("{self_prompt}\0{partner_prompt}").as_bytes())
+    )
+}
+
+fn retain_owned_evidence(value: &mut Value, owner_prompt: &str) {
+    match value {
+        Value::Object(object) => {
+            if let Some(evidence) = object.get("evidence") {
+                let owned = match evidence {
+                    Value::String(quote) => {
+                        !quote.trim().is_empty() && source_has(owner_prompt, quote)
+                    }
+                    Value::Array(quotes) => {
+                        !quotes.is_empty()
+                            && quotes.iter().all(|quote| {
+                                quote.as_str().is_some_and(|quote| {
+                                    !quote.trim().is_empty() && source_has(owner_prompt, quote)
+                                })
+                            })
+                    }
+                    _ => false,
+                };
+                if !owned {
+                    *value = Value::Null;
+                    return;
+                }
+            }
+            for child in object.values_mut() {
+                retain_owned_evidence(child, owner_prompt);
+            }
+            object.retain(|_, child| !child.is_null());
         }
-        if chart_attribute(&analysis.partner_summary) {
-            analysis.partner_summary.clear();
+        Value::Array(items) => {
+            for item in items.iter_mut() {
+                retain_owned_evidence(item, owner_prompt);
+            }
+            items.retain(|item| {
+                !item.is_null() && item.as_object().is_none_or(|object| !object.is_empty())
+            });
         }
-        analysis.personality_observations.retain(|observation| {
-            !chart_attribute(&observation.trait_key)
-                && !chart_attribute(&observation.interpretation)
-                && !chart_attribute(&observation.basis)
-        });
-        analysis
-            .unknowns
-            .retain(|unknown| !chart_attribute(unknown));
+        _ => {}
     }
 }
 
-fn chart_attribute(value: &str) -> bool {
-    let normalized = value
-        .chars()
-        .filter(|character| character.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect::<String>();
-    [
-        "birthchart",
-        "natalchart",
-        "astrology",
-        "zodiac",
-        "horoscope",
-        "โหราศาสตร์",
-        "ราศี",
-    ]
-    .iter()
-    .any(|marker| normalized.contains(marker))
+fn retain_owned_persona(persona: &mut Persona, self_prompt: &str, partner_prompt: &str) {
+    let profile = &mut persona.self_profile;
+    for (attribute, value) in [
+        ("display_name", &mut profile.display_name),
+        ("gender", &mut profile.gender),
+        ("country", &mut profile.country),
+        ("education", &mut profile.education),
+        ("occupation", &mut profile.occupation),
+        ("mbti", &mut profile.mbti),
+    ] {
+        if value
+            .as_deref()
+            .is_some_and(|value| !scalar_supported(attribute, value, self_prompt))
+        {
+            *value = None;
+        }
+    }
+    if profile
+        .age
+        .is_some_and(|age| !contains_age(self_prompt, age))
+    {
+        profile.age = None;
+    }
+
+    let mut self_profile =
+        serde_json::to_value(&persona.self_profile).expect("persona profile serializes");
+    retain_owned_evidence(&mut self_profile, self_prompt);
+    persona.self_profile =
+        serde_json::from_value(self_profile).expect("owned persona profile remains valid");
+    let mut partner_preferences =
+        serde_json::to_value(&persona.partner_preferences).expect("preferences serialize");
+    retain_owned_evidence(&mut partner_preferences, partner_prompt);
+    persona.partner_preferences =
+        serde_json::from_value(partner_preferences).expect("owned preferences remain valid");
+
+    if let Some(analysis) = &mut persona.analysis {
+        if analysis.source_owner_hash.as_deref()
+            != Some(source_owner_hash(self_prompt, partner_prompt).as_str())
+        {
+            analysis.self_summary.clear();
+            analysis.partner_summary.clear();
+            analysis.unknowns.clear();
+        }
+        let mut owned = serde_json::to_value(&analysis.personality_observations)
+            .expect("observations serialize");
+        retain_owned_evidence(&mut owned, self_prompt);
+        analysis.personality_observations =
+            serde_json::from_value(owned).expect("owned observations remain valid");
+    }
 }
 
 fn simple_preferences(spec: &MatchSpec) -> Option<crate::domain::persona::PartnerPreferences> {
@@ -225,7 +266,17 @@ pub async fn extract(
     if persona.self_profile.age.is_some_and(|age| age < 18) {
         return Err(invalid("Members must be at least 18 years old"));
     }
-    strip_chart(&mut persona);
+    if let Some(analysis) = &mut persona.analysis {
+        analysis.source_owner_hash = Some(source_owner_hash(
+            input.self_prompt.trim(),
+            input.partner_prompt.trim(),
+        ));
+    }
+    retain_owned_persona(
+        &mut persona,
+        input.self_prompt.trim(),
+        input.partner_prompt.trim(),
+    );
     crate::domain::persona::promote_gender_requirement(&mut persona.partner_preferences);
     let draft_id = Uuid::new_v4().to_string();
     let draft = json!({"structured_matching":spec.active(),"id":draft_id,"owner":uid,"self_prompt":input.self_prompt.trim(),"partner_prompt":input.partner_prompt.trim(),"persona":persona,"identity":input.identity,"adult_confirmed":true,"expires_at":Utc::now().timestamp()+900,"mode":service.ai.mode()});
@@ -272,7 +323,9 @@ pub async fn confirm(
     }
     let mut persona: Persona =
         serde_json::from_value(draft["persona"].clone()).map_err(|_| internal("Invalid draft"))?;
-    strip_chart(&mut persona);
+    let self_prompt = draft["self_prompt"].as_str().unwrap_or("");
+    let partner_prompt = draft["partner_prompt"].as_str().unwrap_or("");
+    retain_owned_persona(&mut persona, self_prompt, partner_prompt);
     if let Some(analysis) = &mut persona.analysis {
         analysis.observations_reviewed = input.accept_personality_observations;
     }
@@ -349,6 +402,13 @@ pub async fn search(
 ) -> Result<Value, AppError> {
     let uid = user(service.repository.as_ref(), token).await?;
     tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    retry_matching_invalidation(
+        service.repository.as_ref(),
+        service.query_cache.as_deref(),
+        Some(service.history.as_ref()),
+        &uid,
+    )
+    .await?;
     let record = service
         .index
         .get(&uid)
@@ -356,7 +416,9 @@ pub async fn search(
         .ok_or_else(|| invalid("Confirm your self story before matching"))?;
     let mut viewer: Persona = serde_json::from_value(record["persona"].clone())
         .map_err(|_| internal("Invalid stored persona"))?;
-    strip_chart(&mut viewer);
+    let owner_self_prompt = record["self_prompt"].as_str().unwrap_or("");
+    let owner_partner_prompt = record["partner_prompt"].as_str().unwrap_or("");
+    retain_owned_persona(&mut viewer, owner_self_prompt, owner_partner_prompt);
     let mut spec = MatchSpec::parse(
         input
             .prompt
@@ -382,16 +444,22 @@ pub async fn search(
             ..Default::default()
         };
     }
-    let viewer_chart = match service.repository.get(CHART, &uid).await? {
-        Some(raw) if !raw.is_null() => serde_json::from_value::<NatalChartInterpretation>(raw)
-            .ok()
-            .filter(|c| c.validate().is_ok()),
-        Some(_) => None,
-        None => serde_json::from_value::<NatalChartInterpretation>(record["birth_chart"].clone())
-            .ok()
-            .filter(|c| c.validate().is_ok()),
-    };
-    if spec.compatibility && viewer_chart.is_none() {
+    let viewer_chart_record = service.repository.get(CHART, &uid).await?;
+    let viewer_profile = service.repository.get("profile", &uid).await?;
+    let viewer_consented = viewer_profile
+        .as_ref()
+        .map(|profile| profile["astrology_consent"] == true)
+        .unwrap_or_else(|| {
+            viewer_chart_record
+                .as_ref()
+                .is_some_and(|chart| !chart.is_null())
+        });
+    let viewer_chart = viewer_chart_record
+        .filter(|_| viewer_consented)
+        .filter(|raw| !raw.is_null())
+        .and_then(|raw| serde_json::from_value::<NatalChartInterpretation>(raw).ok())
+        .filter(|chart| chart.validate().is_ok());
+    if (spec.compatibility || spec.sun.is_some()) && viewer_chart.is_none() {
         return Err(invalid("เพิ่มรูป Birth Chart ในหน้าโปรไฟล์ก่อนค้นหาคนดวงเข้ากัน"));
     }
     let viewer_facts = service
@@ -411,6 +479,11 @@ pub async fn search(
             .as_str()
             .ok_or_else(|| internal("Missing self narrative"))?;
         viewer.partner_preferences = partner_preferences(service, self_prompt, &spec).await?;
+        let mut owned_preferences =
+            serde_json::to_value(&viewer.partner_preferences).expect("preferences serialize");
+        retain_owned_evidence(&mut owned_preferences, prompt);
+        viewer.partner_preferences = serde_json::from_value(owned_preferences)
+            .map_err(|_| internal("Invalid prompt-owned preferences"))?;
         if record["embedding_model"].as_str() != Some(service.ai.embedding_model()) {
             return Err(invalid(
                 "Embedding model changed; reconfirm your story before searching",
@@ -644,6 +717,7 @@ pub async fn search(
                 .as_str()
                 .ok_or_else(|| internal("Match result is missing a candidate id"))?;
             let mut stored_snapshot = snapshot.clone();
+            stored_snapshot["privacy_version"] = json!(1);
             crate::domain::persona::redact_private_chart(&mut stored_snapshot);
             Ok(MatchImpression::new(
                 &uid,
@@ -795,8 +869,7 @@ async fn score_pool(
     let profile_records = service
         .repository
         .get_many("profile", &candidate_ids)
-        .await
-        .unwrap_or_default();
+        .await?;
     struct CandidateVisuals {
         archetypes: Vec<String>,
         summary: Option<String>,
@@ -847,28 +920,58 @@ async fn score_pool(
         let Ok(mut candidate) = serde_json::from_value::<Persona>(record["persona"].clone()) else {
             continue;
         };
-        strip_chart(&mut candidate);
+        retain_owned_persona(
+            &mut candidate,
+            record["self_prompt"].as_str().unwrap_or(""),
+            record["partner_prompt"].as_str().unwrap_or(""),
+        );
         if spec.active() || reverse.contains_key(&id) {
             let fact = facts
                 .get(&id)
                 .and_then(|v| serde_json::from_value::<MatchFacts>(v.clone()).ok())
                 .unwrap_or_default();
+            let candidate_consented = profile_records
+                .get(&id)
+                .map(|profile| profile["astrology_consent"] == true)
+                .unwrap_or(true);
             let chart = charts
                 .get(&id)
-                .or_else(|| record.get("birth_chart"))
-                .and_then(|v| serde_json::from_value(v.clone()).ok());
-            let Some(fit) = spec
-                .chart_fit(viewer_chart, chart.as_ref())
-                .filter(|_| spec.accepts(&fact, &candidate.self_profile))
-            else {
+                .filter(|_| candidate_consented)
+                .filter(|raw| !raw.is_null())
+                .and_then(|raw| {
+                    serde_json::from_value::<NatalChartInterpretation>(raw.clone()).ok()
+                })
+                .filter(|chart| chart.validate().is_ok());
+            let needs_forward_chart = spec.compatibility || spec.sun.is_some();
+            let Some(fit) = if needs_forward_chart {
+                viewer_chart
+                    .as_ref()
+                    .zip(chart.as_ref())
+                    .and_then(|(viewer, candidate)| spec.chart_fit(Some(viewer), Some(candidate)))
+            } else {
+                Some(0)
+            }
+            .filter(|_| spec.accepts(&fact, &candidate.self_profile)) else {
                 filtered += 1;
                 continue;
             };
             if let Some(other) = reverse.get(&id) {
-                if !other.as_ref().is_ok_and(|other| {
-                    other.accepts(viewer_facts, &viewer.self_profile)
-                        && other.chart_fit(chart.as_ref(), viewer_chart).is_some()
-                }) {
+                let reverse_chart_ok = other.as_ref().is_ok_and(|other| {
+                    if other.compatibility || other.sun.is_some() {
+                        chart.as_ref().zip(viewer_chart.as_ref()).is_some_and(
+                            |(candidate, viewer)| {
+                                other.chart_fit(Some(candidate), Some(viewer)).is_some()
+                            },
+                        )
+                    } else {
+                        true
+                    }
+                });
+                if !other
+                    .as_ref()
+                    .is_ok_and(|other| other.accepts(viewer_facts, &viewer.self_profile))
+                    || !reverse_chart_ok
+                {
                     filtered += 1;
                     continue;
                 }
@@ -1072,9 +1175,7 @@ async fn blocked_peers(
     Ok(blocked)
 }
 pub fn embedding_texts(persona: &Persona) -> Result<Vec<String>, AppError> {
-    // Serialize extracted, reviewed facts rather than raw prose: ownership cannot bleed across vectors.
-    let mut persona = persona.clone();
-    strip_chart(&mut persona);
+    // Callers sanitize evidence ownership against the original prompts before embedding.
     let profile = &persona.self_profile;
     let self_facts = json!({"age":profile.age,"gender":profile.gender,"country":profile.country,"education":profile.education,"occupation":profile.occupation,"mbti":profile.mbti,"traits":profile.traits.iter().map(|t|json!({"attribute":t.attribute,"value":t.value})).collect::<Vec<_>>(),"nodes":profile.discovered_attributes.iter().map(|n|json!({"dimension":n.dimension,"label":n.label,"value":n.value,"ontology_path":n.ontology_path})).collect::<Vec<_>>()});
     let wanted=persona.partner_preferences.criteria.iter().map(|c|json!({"attribute":c.attribute,"value":c.value,"min":c.min,"max":c.max,"kind":c.kind})).collect::<Vec<_>>();
@@ -1256,8 +1357,17 @@ async fn publish_partner_prompt(
     let mut persona: Persona = serde_json::from_value(record["persona"].clone())
         .map_err(|_| internal("Invalid stored persona"))?;
     let spec = MatchSpec::parse(partner_prompt).map_err(invalid)?;
-    strip_chart(&mut persona);
+    retain_owned_persona(
+        &mut persona,
+        self_prompt,
+        record["partner_prompt"].as_str().unwrap_or(""),
+    );
     persona.partner_preferences = partner_preferences(service, self_prompt, &spec).await?;
+    let mut owned_preferences =
+        serde_json::to_value(&persona.partner_preferences).expect("preferences serialize");
+    retain_owned_evidence(&mut owned_preferences, partner_prompt);
+    persona.partner_preferences = serde_json::from_value(owned_preferences)
+        .map_err(|_| internal("Invalid prompt-owned preferences"))?;
     let texts = embedding_texts(&persona)?;
     let vectors = service.ai.embeddings(&texts).await?;
     if vectors.len() != 2 {
@@ -1577,28 +1687,41 @@ mod tests {
     }
 
     #[test]
-    fn private_chart_attributes_are_not_added_to_persona_embeddings() {
+    fn persona_embeddings_keep_only_facts_with_their_owner_prompt_evidence() {
         let mut persona = Persona::default();
         persona.self_profile.discovered_attributes.push(
             crate::domain::persona::DiscoveredAttribute {
-                dimension: "birth_chart".into(),
-                label: "Private chart".into(),
-                value: "PRIVATE_CHART_EMBEDDING_CANARY".into(),
+                dimension: "interests".into(),
+                label: "Chart-derived placement".into(),
+                value: "Leo".into(),
+                evidence: "PRIVATE_CHART_EMBEDDING_CANARY".into(),
+                ..Default::default()
+            },
+        );
+        persona.self_profile.discovered_attributes.push(
+            crate::domain::persona::DiscoveredAttribute {
+                dimension: "hobby".into(),
+                label: "Coffee".into(),
+                value: "coffee".into(),
+                evidence: "I like coffee".into(),
                 ..Default::default()
             },
         );
         persona.partner_preferences.discovered_attributes.push(
             crate::domain::persona::DiscoveredAttribute {
-                dimension: "birth_chart".into(),
-                label: "Private chart preference".into(),
+                dimension: "preferences".into(),
+                label: "Chart-derived partner preference".into(),
                 value: "PRIVATE_CHART_REVERSE_CANARY".into(),
+                evidence: "PRIVATE_CHART_REVERSE_CANARY".into(),
                 ..Default::default()
             },
         );
 
+        retain_owned_persona(&mut persona, "I like coffee", "I want a kind person");
         let text = embedding_texts(&persona).unwrap().join("\n");
         assert!(!text.contains("PRIVATE_CHART_EMBEDDING_CANARY"));
         assert!(!text.contains("PRIVATE_CHART_REVERSE_CANARY"));
+        assert!(text.contains("coffee"));
     }
 
     #[test]

@@ -296,56 +296,41 @@ pub fn redact_private_preferences(value: &mut serde_json::Value) {
 }
 
 pub fn redact_private_chart(value: &mut serde_json::Value) {
-    if value["reason"].as_str().is_some_and(chart_label) {
+    if value["privacy_version"] != 1 {
+        // Old snapshots have no evidence-owner metadata, so free-form fields cannot
+        // be distinguished from chart-derived content reliably.
+        if let Some(profile) = value.get_mut("profile").and_then(|v| v.as_object_mut()) {
+            profile.remove("traits");
+        }
+        for key in [
+            "reason",
+            "shared_attributes",
+            "components",
+            "match_explanation",
+            "match_percent",
+            "forward_percent",
+            "reverse_percent",
+            "score",
+        ] {
+            value.as_object_mut().map(|object| object.remove(key));
+        }
+        return;
+    }
+    let chart_owned = value
+        .get("match_explanation")
+        .and_then(|explanation| explanation.get("birth_chart"))
+        .is_some_and(|entry| !entry.is_null());
+    if chart_owned {
+        value["match_explanation"]
+            .as_object_mut()
+            .map(|explanation| explanation.remove("birth_chart"));
+        value["match_percent"] = serde_json::Value::Null;
+        value["forward_percent"] = serde_json::Value::Null;
+        value["reverse_percent"] = serde_json::Value::Null;
+        value["score"] = serde_json::Value::Null;
         value["reason"] = serde_json::json!(
             "Alignment with stated profile evidence; this is not a probability of relationship success."
         );
-    }
-    redact_private_chart_fields(value);
-}
-
-fn chart_label(value: &str) -> bool {
-    let normalized = value
-        .chars()
-        .filter(|character| character.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect::<String>();
-    [
-        "birthchart",
-        "natalchart",
-        "astrology",
-        "zodiac",
-        "horoscope",
-        "โหราศาสตร์",
-        "ราศี",
-    ]
-    .iter()
-    .any(|marker| normalized.contains(marker))
-}
-
-fn redact_private_chart_fields(value: &mut serde_json::Value) {
-    match value {
-        serde_json::Value::Object(object) => {
-            object.retain(|key, _| !chart_label(key));
-            let chart_entry = ["dimension", "attribute", "kind", "label"]
-                .iter()
-                .filter_map(|key| object.get(*key).and_then(serde_json::Value::as_str))
-                .any(chart_label);
-            if chart_entry {
-                object.clear();
-                return;
-            }
-            for value in object.values_mut() {
-                redact_private_chart_fields(value);
-            }
-        }
-        serde_json::Value::Array(items) => {
-            items.retain_mut(|item| {
-                redact_private_chart_fields(item);
-                !item.is_null() && item.as_object().is_none_or(|object| !object.is_empty())
-            });
-        }
-        _ => {}
     }
 }
 

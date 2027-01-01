@@ -3,7 +3,7 @@
 //! These are pure helpers plus the session/block guards that every flow reuses.
 //! They depend on ports only, never on concrete adapters.
 
-use super::super::ports::Repository;
+use super::super::ports::{MatchHistoryPort, QueryCachePort, Repository};
 use crate::domain::{
     entities::{Profile, PromptCriteria},
     error::{AppError, DomainError, ErrorKind},
@@ -11,6 +11,73 @@ use crate::domain::{
 use chrono::Utc;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
+
+const MATCHING_INVALIDATION: &str = "matching_invalidation";
+
+pub async fn mark_matching_invalidation(
+    repository: &dyn Repository,
+    profile_id: &str,
+) -> Result<(), AppError> {
+    repository
+        .put(
+            MATCHING_INVALIDATION,
+            profile_id,
+            profile_id,
+            "",
+            serde_json::json!({"token": Uuid::new_v4().to_string()}),
+        )
+        .await
+}
+
+pub async fn retry_matching_invalidation(
+    repository: &dyn Repository,
+    cache: Option<&dyn QueryCachePort>,
+    history: Option<&dyn MatchHistoryPort>,
+    profile_id: &str,
+) -> Result<(), AppError> {
+    for _ in 0..4 {
+        let Some(pending) = repository.get(MATCHING_INVALIDATION, profile_id).await? else {
+            return Ok(());
+        };
+        if pending.is_null() {
+            return Ok(());
+        }
+        if pending
+            .get("token")
+            .and_then(serde_json::Value::as_str)
+            .is_none()
+        {
+            return Err(AppError(
+                ErrorKind::Internal,
+                "Invalid pending matching invalidation marker".into(),
+            ));
+        }
+        if let Some(cache) = cache {
+            cache
+                .invalidate_profile(profile_id)
+                .await
+                .map_err(AppError::from)?;
+        }
+        if let Some(history) = history {
+            history.invalidate_profile(profile_id).await?;
+        }
+        if repository
+            .replace_if(
+                MATCHING_INVALIDATION,
+                profile_id,
+                pending,
+                serde_json::Value::Null,
+            )
+            .await?
+        {
+            return Ok(());
+        }
+    }
+    Err(AppError(
+        ErrorKind::Unavailable,
+        "Matching data invalidation is still pending; retry the request".into(),
+    ))
+}
 
 /// Normalizes query prompt by trimming, collapsing whitespace, and lowercasing.
 pub fn normalize_query_prompt(prompt: &str) -> String {

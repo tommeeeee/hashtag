@@ -1,5 +1,8 @@
 use crate::{
-    application::{services::persona::PersonaServices, services::support::user},
+    application::{
+        services::persona::PersonaServices,
+        services::support::{retry_matching_invalidation, user},
+    },
     domain::{
         error::{AppError, ErrorKind},
         match_history::MatchImpression,
@@ -48,6 +51,13 @@ pub async fn history(
     let language = Language::parse(lang)?;
     let uid = user(service.repository.as_ref(), token).await?;
     tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    retry_matching_invalidation(
+        service.repository.as_ref(),
+        service.query_cache.as_deref(),
+        Some(service.history.as_ref()),
+        &uid,
+    )
+    .await?;
     let limit = limit.unwrap_or(50).clamp(1, 100);
     let impressions = service.history.list_latest(&uid, limit).await?;
     let items = impressions
@@ -58,6 +68,9 @@ pub async fn history(
             // read so history never exposes the other user's desired values or evidence.
             crate::domain::persona::redact_private_preferences(&mut item);
             crate::domain::persona::redact_private_chart(&mut item);
+            if let Some(object) = item.as_object_mut() {
+                object.remove("privacy_version");
+            }
             item["id"] = json!(impression.id);
             item["search_id"] = json!(impression.search_id);
             item["candidate_id"] = json!(impression.candidate_id);
@@ -100,6 +113,13 @@ pub async fn insights(
     let language = Language::parse(lang)?;
     let uid = user(service.repository.as_ref(), token).await?;
     tracing::Span::current().record("user_id", tracing::field::display(&uid));
+    retry_matching_invalidation(
+        service.repository.as_ref(),
+        service.query_cache.as_deref(),
+        Some(service.history.as_ref()),
+        &uid,
+    )
+    .await?;
     let now = Utc::now();
     let (week_start, week_end) = utc_week(now);
     let impressions = service
