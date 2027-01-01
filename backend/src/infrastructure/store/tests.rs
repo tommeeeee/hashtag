@@ -1,9 +1,11 @@
 use super::*;
-use crate::application::ports::NotificationStorePort;
+use crate::application::ports::{NotificationStorePort, ProfileFactsPort};
 use crate::domain::{
     entities::{NotificationItem, OutboxEvent},
+    profile_facts::{FactConsent, FactVisibility, ProfileFact, ProfileFactKey, ProfileFactValue},
     rag_chunks::{ChunkAspect, HardFilterMetadata, ProfileChunk},
 };
+use chrono::{Duration, Utc};
 use sea_orm::EntityTrait;
 use uuid::Uuid;
 
@@ -54,6 +56,69 @@ async fn ensure_user_preserves_existing_identity_and_rejects_conflicts() {
         store.list_notifications(id, None, 10).await.unwrap().len(),
         1
     );
+}
+
+#[tokio::test]
+async fn typed_profile_facts_are_owner_scoped_revocable_and_retention_bounded() {
+    let store = Store::connect("sqlite::memory:").await.unwrap();
+    let now = Utc::now();
+    let fact = ProfileFact::new(
+        "owner-a",
+        ProfileFactKey::Institution,
+        ProfileFactValue::Institution {
+            canonical_name: "Chulalongkorn University".into(),
+            aliases: vec!["Chula".into(), "จุฬาฯ".into()],
+        },
+        FactVisibility::Matches,
+        FactConsent {
+            use_for_matching: true,
+            disclose_value: true,
+        },
+        now + Duration::days(30),
+        now,
+    )
+    .unwrap();
+    store.create_profile_fact(&fact).await.unwrap();
+
+    let owned = store.list_profile_facts("owner-a", now).await.unwrap();
+    assert_eq!(owned.len(), 1);
+    assert_eq!(owned[0].value, fact.value);
+    assert!(owned[0].consent.use_for_matching);
+    assert!(store
+        .list_profile_facts("owner-b", now)
+        .await
+        .unwrap()
+        .is_empty());
+
+    assert!(!store
+        .revoke_profile_fact("owner-b", &fact.id, now)
+        .await
+        .unwrap());
+    assert!(store
+        .revoke_profile_fact("owner-a", &fact.id, now)
+        .await
+        .unwrap());
+    let revoked = store.list_profile_facts("owner-a", now).await.unwrap();
+    assert_eq!(revoked.len(), 1);
+    assert!(!revoked[0].consent.use_for_matching);
+    assert!(!revoked[0].consent.disclose_value);
+    assert_eq!(
+        revoked[0].revoked_at.map(|timestamp| timestamp.timestamp()),
+        Some(now.timestamp())
+    );
+
+    assert_eq!(
+        store
+            .purge_expired_profile_facts(fact.retention_until + Duration::seconds(1))
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(store
+        .list_profile_facts("owner-a", fact.retention_until + Duration::seconds(1))
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 #[tokio::test]

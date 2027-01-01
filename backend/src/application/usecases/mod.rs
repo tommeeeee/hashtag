@@ -12,4 +12,5 @@ pub mod media;
 pub mod notifications;
 pub mod persona;
 pub mod profile;
+pub mod profile_facts;
 pub mod social;

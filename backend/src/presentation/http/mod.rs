@@ -87,6 +87,18 @@ pub fn router(services: impl Into<Arc<Services>>) -> Router {
                 get(profile::profile_get).put(profile::profile_put),
             )
             .route(
+                "/v1/profile/facts",
+                get(profile::profile_facts_get).post(profile::profile_fact_create),
+            )
+            .route(
+                "/v1/profile/facts/{id}",
+                axum::routing::delete(profile::profile_fact_revoke),
+            )
+            .route(
+                "/v1/profile/income-range-preview",
+                post(profile::profile_income_range_preview),
+            )
+            .route(
                 "/v1/profile/birth-chart/interpret",
                 post(profile::birth_chart_interpret).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
             )

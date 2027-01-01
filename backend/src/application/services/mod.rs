@@ -9,8 +9,8 @@ pub mod support;
 
 use super::ports::{
     BirthChartInterpreter, EventBusPort, Matcher, MediaQueuePort, MediaStorePort, MediaTransform,
-    OtpPort, Passwords, QueryCachePort, RateLimiterPort, RealtimeFanoutPort, Repository,
-    StoragePort,
+    OtpPort, Passwords, ProfileFactsPort, QueryCachePort, RateLimiterPort, RealtimeFanoutPort,
+    Repository, StoragePort,
 };
 use crate::domain::error::{AppError, DomainError};
 use crate::domain::media::MediaLimits;
@@ -31,6 +31,7 @@ pub struct Services {
     pub realtime: Option<Arc<dyn RealtimeFanoutPort>>,
     pub query_cache: Option<Arc<dyn QueryCachePort>>,
     pub rate_limiter: Option<Arc<dyn RateLimiterPort>>,
+    pub profile_facts: Option<Arc<dyn ProfileFactsPort>>,
     pub storage: Option<Arc<dyn StoragePort>>,
     pub media: Option<Arc<dyn MediaStorePort>>,
     pub media_queue: Option<Arc<dyn MediaQueuePort>>,
@@ -55,6 +56,7 @@ impl Services {
             realtime: None,
             query_cache: None,
             rate_limiter: None,
+            profile_facts: None,
             storage: None,
             media: None,
             media_queue: None,
@@ -95,6 +97,11 @@ impl Services {
 
     pub fn with_rate_limiter(mut self, rate_limiter: Arc<dyn RateLimiterPort>) -> Self {
         self.rate_limiter = Some(rate_limiter);
+        self
+    }
+
+    pub fn with_profile_facts(mut self, profile_facts: Arc<dyn ProfileFactsPort>) -> Self {
+        self.profile_facts = Some(profile_facts);
         self
     }
 
