@@ -195,8 +195,8 @@ impl Store {
                 true,
             ),
             (
-                "008_chart_platform.sql",
-                include_str!("../../../migrations/008_chart_platform.sql"),
+                "009_chart_platform.sql",
+                include_str!("../../../migrations/009_chart_platform.sql"),
                 false,
             ),
         ];

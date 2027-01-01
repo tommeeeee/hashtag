@@ -692,7 +692,7 @@ mod tests {
             assert!(parsed.get("$schema").is_some());
         }
 
-        let migration = include_str!("../../migrations/008_chart_platform.sql").to_lowercase();
+        let migration = include_str!("../../migrations/009_chart_platform.sql").to_lowercase();
         assert!(!migration.contains("embedding"));
         assert!(!migration.contains("vector"));
     }

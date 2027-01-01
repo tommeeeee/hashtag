@@ -14,7 +14,7 @@ must register a system explicitly before advertising extraction or rule
 capabilities. This change registers no extractors, interpretation rules,
 comparators, or scoring plugins.
 
-`008_chart_platform.sql` adds owner-scoped source documents, charts and immutable
+`009_chart_platform.sql` adds owner-scoped source documents, charts and immutable
 revisions, typed observed/derived facts, field evidence and corrections, review
 and consent histories, and expiring on-demand interpretations and pair evaluations. Multiple chart
 IDs may belong to one owner. Fact tables do not contain embedding/vector
