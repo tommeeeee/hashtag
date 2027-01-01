@@ -520,6 +520,11 @@ pub fn spawn_expired_records_reaper(store: Store) {
         let interval = Duration::from_secs(3600);
         loop {
             tokio::time::sleep(interval).await;
+            match store.purge_expired_profile_facts(chrono::Utc::now()).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(pruned = n, "Purged expired profile facts"),
+                Err(e) => tracing::warn!(error = %e, "Expired profile fact cleanup failed"),
+            }
             match cleanup_expired_records(&store.db).await {
                 Ok(0) => {}
                 Ok(n) => tracing::info!(pruned = n, "Pruned expired session/rate-limit records"),

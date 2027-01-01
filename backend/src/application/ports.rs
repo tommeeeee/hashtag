@@ -4,6 +4,7 @@ use crate::domain::{
     error::{AppError, DomainError},
     match_history::MatchImpression,
     media::{InputFormat, MediaAsset, MediaVariant, RenderedImage},
+    profile_facts::ProfileFact,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -187,6 +188,24 @@ pub trait RateLimiterPort: Send + Sync {
         window_secs: u64,
         max_requests: i64,
     ) -> Result<(bool, u64), DomainError>;
+}
+
+/// Owner-scoped persistence for typed profile facts. Implementations must not return
+/// another owner's facts and must apply revocation before exposing matching consent.
+#[async_trait]
+pub trait ProfileFactsPort: Send + Sync {
+    async fn create_profile_fact(&self, fact: &ProfileFact) -> Result<(), AppError>;
+    async fn list_profile_facts(
+        &self,
+        owner_id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<ProfileFact>, AppError>;
+    async fn revoke_profile_fact(
+        &self,
+        owner_id: &str,
+        fact_id: &str,
+        revoked_at: DateTime<Utc>,
+    ) -> Result<bool, AppError>;
 }
 
 /// Port for caching query embeddings and search results (TTL 10–30 minutes).

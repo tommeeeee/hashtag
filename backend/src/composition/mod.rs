@@ -98,7 +98,8 @@ fn app_with_storage(
     ))
     .with_media_limits(crate::infrastructure::config::media_limits_from_env())
     .with_event_bus(event_bus.clone())
-    .with_realtime(fanout);
+    .with_realtime(fanout)
+    .with_profile_facts(Arc::new(store.clone()));
 
     if let Some(cache) = &query_cache {
         services = services.with_query_cache(cache.clone());

@@ -14,6 +14,7 @@ use std::{
 mod chunks;
 pub mod entities;
 mod messages;
+mod profile_facts;
 mod records;
 
 use chunks::without_sql_comments;
@@ -156,7 +157,7 @@ impl Store {
             .collect();
 
         // Chronological order; pg_only files are skipped on SQLite (handled below).
-        let migrations: [(&str, &str, bool); 7] = [
+        let migrations: [(&str, &str, bool); 8] = [
             (
                 "001_records.sql",
                 include_str!("../../../migrations/001_records.sql"),
@@ -191,6 +192,11 @@ impl Store {
                 "007_user_interest.sql",
                 include_str!("../../../migrations/007_user_interest.sql"),
                 true,
+            ),
+            (
+                "008_profile_facts.sql",
+                include_str!("../../../migrations/008_profile_facts.sql"),
+                false,
             ),
         ];
 
