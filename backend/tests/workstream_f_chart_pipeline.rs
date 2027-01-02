@@ -19,6 +19,13 @@ async fn onboard_member(
 ) -> (String, String) {
     let phone = format!("+668{:08}", PHONE_SEQUENCE.fetch_add(1, Ordering::Relaxed));
     let (token, user_id) = authenticate_phone(app, store, &phone).await;
+    let (details_status, details) =
+        save_birth_details(app, &token, Some("2000-01-01"), None, false, false).await;
+    assert_eq!(
+        details_status,
+        StatusCode::OK,
+        "synthetic onboarding birth details for {name}: {details}"
+    );
     let (status, draft) = request_json(
         app,
         "POST",
@@ -117,8 +124,7 @@ async fn real_onboarding_generates_owner_scoped_charts_without_unknown_time_fact
         .unwrap()
         .iter()
         .any(|fact| fact["key"] == "western.moon.position" && fact["status"] == "unknown"));
-    assert!(!charts["western"]
-        .facts
+    assert!(!charts["western"]["facts"]
         .as_array()
         .unwrap()
         .iter()
