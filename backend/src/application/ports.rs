@@ -209,6 +209,9 @@ pub trait QueryCachePort: Send + Sync {
     async fn invalidate_search_results_for_user(&self, _user_id: &str) -> Result<(), DomainError> {
         Ok(())
     }
+    async fn invalidate_all_search_results(&self) -> Result<(), DomainError> {
+        Ok(())
+    }
 }
 
 /// Port for publishing asynchronous domain events to Kafka topics.
@@ -638,6 +641,9 @@ pub trait Matcher: Send + Sync {
     async fn index_profile(&self, profile: &Profile) -> Result<(), AppError>;
     async fn search(&self, prompt: &str, user_id: &str) -> Result<Vec<MatchResult>, AppError>;
     async fn invalidate_user_search_cache(&self, _user_id: &str) -> Result<(), AppError> {
+        Ok(())
+    }
+    async fn invalidate_all_search_cache(&self) -> Result<(), AppError> {
         Ok(())
     }
     async fn search_with_criteria(

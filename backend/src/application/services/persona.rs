@@ -156,7 +156,7 @@ pub trait PersonaIndex: Send + Sync {
         exclude: &[String],
         options: &PersonaRetrieval,
     ) -> Result<Vec<(String, Value)>, AppError>;
-    /// A bounded fresh candidate scan for LLM scoring; never reuse an old search vector.
+    /// A bounded fresh candidate scan without embeddings; never reuse an old search vector.
     async fn retrieve_for_llm(
         &self,
         _owner: &str,

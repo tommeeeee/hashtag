@@ -165,6 +165,12 @@ async fn test_redis_adapter_search_results_cache() {
         .get_search_results("search_matches:user-10:keep")
         .await
         .is_some());
+
+    adapter.invalidate_all_search_results().await.unwrap();
+    assert!(adapter
+        .get_search_results("search_matches:user-10:keep")
+        .await
+        .is_none());
 }
 
 #[tokio::test]

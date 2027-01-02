@@ -1,6 +1,6 @@
 use super::super::services::{
-    AppResult, Services,
     support::{invalid, user},
+    AppResult, Services,
 };
 use crate::{
     application::ports::Repository,
@@ -11,7 +11,7 @@ use crate::{
 };
 use chrono::Utc;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 const DETAILS: &str = "profile_details";
 const BIRTH_PLACE: &str = "birth_place";
@@ -124,19 +124,20 @@ pub async fn put(service: &Services, token: Option<&str>, input: ProfileDetailsI
         previous.astrology_consent
             && details.astrology_consent
             && (previous.birth_date != details.birth_date
+                || previous.birth_date_entered != details.birth_date_entered
                 || previous.birth_date_precision != details.birth_date_precision
+                || previous.birth_calendar != details.birth_calendar
                 || previous.birth_time_local != details.birth_time_local
                 || previous.birth_time_precision != details.birth_time_precision
                 || previous.birth_place != details.birth_place
-                || previous.dst_occurrence != details.dst_occurrence)
+                || previous.dst_occurrence != details.dst_occurrence
+                || previous.birth_utc_offset_seconds != details.birth_utc_offset_seconds)
     });
     let chart_matching_consent_changed = prior.as_ref().is_some_and(|previous| {
         previous.birth_chart_matching_consent != details.birth_chart_matching_consent
     });
-    let charts_invalidated = astrology_revoked
-        || legacy_chart_data_present
-        || birth_inputs_changed
-        || chart_matching_consent_changed;
+    let chart_data_invalidated =
+        astrology_revoked || legacy_chart_data_present || birth_inputs_changed;
     let mbti_changed = prior.as_ref().map_or_else(
         || {
             details.mbti_type.is_some()
@@ -149,19 +150,12 @@ pub async fn put(service: &Services, token: Option<&str>, input: ProfileDetailsI
                 || previous.mbti_matching_consent != details.mbti_matching_consent
         },
     );
-    let search_results_invalidated = charts_invalidated || mbti_changed;
-    if charts_invalidated {
-        // A structured revision contains its observed facts and derived values;
-        // there are no separate persisted evaluation or interpretation records.
-        repo.delete_owner_records("birth_chart_revision", &uid)
-            .await?;
-        repo.delete(NATAL_CHART, &uid).await?;
-        if let Some(mut profile) = repo.get("profile", &uid).await? {
-            profile["birth_chart"] = Value::Null;
-            repo.put("profile", &uid, &uid, "", profile).await?;
-        }
-    }
-    if search_results_invalidated {
+    let chart_recommendations_invalidated =
+        chart_data_invalidated || chart_matching_consent_changed;
+    let search_results_invalidated = chart_recommendations_invalidated || mbti_changed;
+    if chart_recommendations_invalidated {
+        invalidate_chart_search_results(service, &uid).await?;
+    } else if search_results_invalidated {
         if let Some(cache) = &service.query_cache {
             cache
                 .invalidate_search_results_for_user(&uid)
@@ -175,15 +169,45 @@ pub async fn put(service: &Services, token: Option<&str>, input: ProfileDetailsI
         }
         service.matcher.invalidate_user_search_cache(&uid).await?;
     }
+    if chart_data_invalidated {
+        // A structured revision contains its observed facts and derived values;
+        // there are no separate persisted evaluation or interpretation records.
+        repo.delete_owner_records("birth_chart_revision", &uid)
+            .await?;
+        repo.delete(NATAL_CHART, &uid).await?;
+        if let Some(mut profile) = repo.get("profile", &uid).await? {
+            profile["birth_chart"] = Value::Null;
+            repo.put("profile", &uid, &uid, "", profile).await?;
+        }
+    }
     repo.put(DETAILS, &uid, &uid, "", json!(details)).await?;
 
     Ok(json!({
         "details": details,
         "age_eligible": details.age_eligible(today),
         "astrology_data_cleared": astrology_revoked,
-        "charts_invalidated": charts_invalidated,
+        "charts_invalidated": chart_data_invalidated,
+        "chart_matching_consent_changed": chart_matching_consent_changed,
         "search_results_invalidated": search_results_invalidated
     }))
+}
+
+pub async fn invalidate_chart_search_results(
+    service: &Services,
+    _uid: &str,
+) -> Result<(), AppError> {
+    if let Some(cache) = &service.query_cache {
+        cache
+            .invalidate_all_search_results()
+            .await
+            .map_err(|error| {
+                AppError(
+                    ErrorKind::Internal,
+                    format!("Could not invalidate cached search results: {error}"),
+                )
+            })?;
+    }
+    service.matcher.invalidate_all_search_cache().await
 }
 
 pub async fn require_astrology_consent(repo: &dyn Repository, uid: &str) -> Result<(), AppError> {
