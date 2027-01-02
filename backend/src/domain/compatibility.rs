@@ -7,10 +7,15 @@ mod western;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::chart_generation::{ChartRevision, FactStatus};
+use super::chart_generation::{
+    ChartRevision, FactStatus, BAZI_CALCULATION_VERSION, CHART_SCHEMA_VERSION,
+    WESTERN_CALCULATION_VERSION,
+};
 
 const WESTERN_DOMAIN_WEIGHT: f64 = 0.60;
 const BAZI_DOMAIN_WEIGHT: f64 = 0.40;
+pub const COMPATIBILITY_ALGORITHM_VERSION: &str = "hashtag.chart-compatibility.v1";
+pub const COMPATIBILITY_INTERPRETATION_VERSION: &str = "symbolic-index-not-prediction.v1";
 
 #[derive(Clone, Copy, Debug)]
 pub struct CompatibilityParticipant<'a> {
@@ -55,6 +60,7 @@ pub enum EligibilityIssueCode {
     AstrologyConsentMissing,
     UnsupportedChart,
     InconsistentSubject,
+    InconsistentChartInputs,
     DuplicateSubject,
     DatePrecisionInsufficient,
 }
@@ -103,13 +109,17 @@ pub struct RuleEvidence {
     pub id: String,
     pub domain: RuleDomain,
     pub finding: RuleFinding,
+    pub aspect: Option<String>,
     pub detail: String,
     pub evidence: Vec<EvidenceReference>,
     /// Maximum absolute contribution under this rule's configured weighting.
     pub weight: f64,
     /// Signed symbolic-index contribution. This has no predictive interpretation.
     pub contribution: f64,
+    /// Configured aspect orb, when this is a Western aspect rule.
     pub orb_degrees: Option<f64>,
+    /// Actual distance from exact aspect, when an aspect was found.
+    pub orb_deviation_degrees: Option<f64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -177,7 +187,8 @@ struct Evaluation {
     western_possible: f64,
     bazi_available: f64,
     bazi_possible: f64,
-    contribution: f64,
+    western_contribution: f64,
+    bazi_contribution: f64,
 }
 
 /// Evaluate charts without I/O. Both owners must explicitly assent, and both
@@ -202,20 +213,41 @@ pub fn evaluate(request: CompatibilityRequest<'_>) -> CompatibilityReport {
         bazi::evaluate(request.first.bazi, request.second.bazi, &mut evaluation);
     }
 
-    let western = coverage(
-        evaluation.western_available,
-        evaluation.western_possible,
-    );
+    let western = coverage(evaluation.western_available, evaluation.western_possible);
     let bazi = coverage(evaluation.bazi_available, evaluation.bazi_possible);
-    let overall = coverage(
-        western.available_weight + bazi.available_weight,
-        western.possible_weight + bazi.possible_weight,
-    );
-    let index = if gate == GateStatus::Ready && overall.available_weight > 0.0 {
-        Some(
-            (50.0 + 50.0 * evaluation.contribution / overall.available_weight)
-                .clamp(0.0, 100.0),
-        )
+    let overall = if gate == GateStatus::Ready {
+        let weighted_coverage = WESTERN_DOMAIN_WEIGHT * western.percent / 100.0
+            + BAZI_DOMAIN_WEIGHT * bazi.percent / 100.0;
+        coverage(weighted_coverage, 1.0)
+    } else {
+        coverage(0.0, 0.0)
+    };
+    let western_has_evidence = evaluation.western_available > 0.0;
+    let bazi_has_evidence = evaluation.bazi_available > 0.0;
+    let active_western_weight = if western_has_evidence {
+        WESTERN_DOMAIN_WEIGHT
+    } else {
+        0.0
+    };
+    let active_bazi_weight = if bazi_has_evidence {
+        BAZI_DOMAIN_WEIGHT
+    } else {
+        0.0
+    };
+    let active_domain_weight = active_western_weight + active_bazi_weight;
+    let index = if gate == GateStatus::Ready && active_domain_weight > 0.0 {
+        let western_contribution = if western_has_evidence {
+            WESTERN_DOMAIN_WEIGHT * evaluation.western_contribution / evaluation.western_available
+        } else {
+            0.0
+        };
+        let bazi_contribution = if bazi_has_evidence {
+            BAZI_DOMAIN_WEIGHT * evaluation.bazi_contribution / evaluation.bazi_available
+        } else {
+            0.0
+        };
+        let domain_contribution = western_contribution + bazi_contribution;
+        Some((50.0 + 50.0 * domain_contribution / active_domain_weight).clamp(0.0, 100.0))
     } else {
         None
     };
@@ -286,11 +318,11 @@ fn method() -> CompatibilityMethod {
                 .into(),
             "Day-Master element relation uses wood -> fire -> earth -> metal -> water -> wood and the controls wood -> earth -> water -> fire -> metal -> wood."
                 .into(),
-            "Day-Master same/generating relation contributes +0.5; controlling relation contributes -0.5; ordered direction is retained in evidence."
+            "Day-Master rule weight 1.0; same/generating relation contributes +0.5, controlling relation -0.5; recorded stem and polarity plus ordered direction are retained in evidence."
                 .into(),
-            "Compare all available cross-chart pillar branches for five-element relation and the six traditional branch combinations/clashes; combinations contribute +1, clashes -1, other branch pairs 0."
+            "Compare all available cross-chart pillar branches for five-element relation (weight 0.25; same/generating +0.5, control -0.5) and the six traditional branch combinations/clashes (weight 1.0; combination +1, clash -1, other pair 0)."
                 .into(),
-            "BaZi domain weight 0.40; Western domain weight 0.60. Each rule contribution is divided by the available weighted evidence to form a neutral-50 symbolic index."
+            "BaZi domain weight 0.40; Western domain weight 0.60. Contributions normalize within each domain, then available domains are combined using those weights around a neutral-50 baseline."
                 .into(),
         ],
         interpretation: "The index summarizes this implementation's declared symbolic conventions only. It is not empirical compatibility, advice, probability, or a prediction about either person or relationship.".into(),
@@ -299,9 +331,7 @@ fn method() -> CompatibilityMethod {
 
 fn eligibility_issues(request: &CompatibilityRequest<'_>) -> Vec<EligibilityIssue> {
     let mut issues = Vec::new();
-    for (participant_name, participant) in
-        [("first", request.first), ("second", request.second)]
-    {
+    for (participant_name, participant) in [("first", request.first), ("second", request.second)] {
         validate_chart(
             participant_name,
             "western.natal",
@@ -309,6 +339,7 @@ fn eligibility_issues(request: &CompatibilityRequest<'_>) -> Vec<EligibilityIssu
             participant.expected_western_revision,
             "western.natal",
             "tropical.geocentric.no-houses",
+            WESTERN_CALCULATION_VERSION,
             &mut issues,
         );
         validate_chart(
@@ -318,6 +349,7 @@ fn eligibility_issues(request: &CompatibilityRequest<'_>) -> Vec<EligibilityIssu
             participant.expected_bazi_revision,
             "bazi.four-pillars",
             "solar-terms.local-midnight",
+            BAZI_CALCULATION_VERSION,
             &mut issues,
         );
         if participant.western.subject_ref != participant.bazi.subject_ref {
@@ -326,6 +358,24 @@ fn eligibility_issues(request: &CompatibilityRequest<'_>) -> Vec<EligibilityIssu
                 None,
                 EligibilityIssueCode::InconsistentSubject,
                 "The Western and BaZi revisions do not belong to the same chart subject.",
+            ));
+        }
+        if [
+            "birth_date",
+            "birth_date_precision",
+            "birth_time_local",
+            "birth_time_precision",
+            "timezone",
+            "utc_offset_seconds",
+        ]
+        .iter()
+        .any(|key| participant.western.context[*key] != participant.bazi.context[*key])
+        {
+            issues.push(issue(
+                participant_name,
+                None,
+                EligibilityIssueCode::InconsistentChartInputs,
+                "The Western and BaZi revisions were generated with different birth-date or time inputs.",
             ));
         }
         if participant.western.context["birth_date_precision"].as_str() != Some("exact")
@@ -365,14 +415,19 @@ fn validate_chart(
     expected_revision: u32,
     expected_system: &str,
     expected_school: &str,
+    expected_calculation_version: &str,
     issues: &mut Vec<EligibilityIssue>,
 ) {
-    if chart.system != expected_system || chart.school != expected_school {
+    if chart.schema_version != CHART_SCHEMA_VERSION
+        || chart.system != expected_system
+        || chart.school != expected_school
+        || chart.calculation_version != expected_calculation_version
+    {
         issues.push(issue(
             participant,
             Some(chart_label),
             EligibilityIssueCode::UnsupportedChart,
-            "The chart system or school is outside this engine's declared scope.",
+            "The chart schema, system, school, or calculation version is outside this engine's declared scope.",
         ));
     }
     if chart.revision != expected_revision {
@@ -479,8 +534,22 @@ fn fact_reason(fact: Option<&super::chart_generation::ChartFact>) -> (FactStatus
     }
 }
 
+fn add_unknown(evaluation: &mut Evaluation, unknown: UnknownEvidence) {
+    let already_recorded = evaluation.unknowns.iter().any(|existing| {
+        existing.participant == unknown.participant
+            && existing.chart_system == unknown.chart_system
+            && existing.fact_key == unknown.fact_key
+    });
+    if !already_recorded {
+        evaluation.unknowns.push(unknown);
+    }
+}
+
 fn fact_value(fact: &super::chart_generation::ChartFact) -> Option<&Value> {
-    if matches!(fact.status, FactStatus::Computed | FactStatus::UserCorrected) {
+    if matches!(
+        fact.status,
+        FactStatus::Computed | FactStatus::UserCorrected
+    ) {
         fact.value.as_ref()
     } else {
         None
@@ -572,16 +641,19 @@ mod tests {
         assert_eq!(report.gate, GateStatus::Ready);
         assert!(report.index.is_some());
         assert!(report.coverage.western_synastry.percent > 0.0);
-        let sun_conjunction = report.rules.iter().find(|rule| {
-            rule.id == "western.sun.sun" && rule.finding == RuleFinding::MajorAspect
-        });
+        let sun_conjunction = report
+            .rules
+            .iter()
+            .find(|rule| rule.id == "western.sun.sun" && rule.finding == RuleFinding::MajorAspect);
         assert!(sun_conjunction.is_some());
         let rule = sun_conjunction.unwrap();
         assert!(rule.detail.contains("conjunction"));
+        assert_eq!(rule.aspect.as_deref(), Some("conjunction"));
+        assert_eq!(rule.orb_degrees, Some(8.0));
+        assert_eq!(rule.orb_deviation_degrees, Some(0.0));
         assert_eq!(rule.evidence.len(), 2);
         assert!(rule.evidence.iter().all(|evidence| {
-            evidence.fact_key.ends_with(".position")
-                && evidence.status == FactStatus::Computed
+            evidence.fact_key.ends_with(".position") && evidence.status == FactStatus::Computed
         }));
     }
 
@@ -591,10 +663,49 @@ mod tests {
         let report = evaluate(request(&first, &second));
         assert_eq!(report.gate, GateStatus::Ready);
         assert!(report.rules.iter().any(|rule| {
+            rule.id == "bazi.day_master.element_relation"
+                && rule.detail.contains("甲")
+                && rule.detail.contains("乙")
+        }));
+        assert!(report.rules.iter().any(|rule| {
             rule.id == "bazi.branch.day.day"
                 && rule.finding == RuleFinding::SixCombination
                 && rule.evidence.len() == 2
         }));
+
+        let (first, clash) = generated_pair("2000-01-07", "2000-01-13", Some("12:00"));
+        let clash_report = evaluate(request(&first, &clash));
+        assert!(clash_report.rules.iter().any(|rule| {
+            rule.id == "bazi.branch.day.day" && rule.finding == RuleFinding::SixClash
+        }));
+    }
+
+    #[test]
+    fn changing_only_one_birth_date_changes_its_chart_evidence_and_pair_index() {
+        let (original_first, original_second) =
+            generated_pair("2000-01-07", "2000-01-13", Some("12:00"));
+        let (changed_first, unchanged_second) =
+            generated_pair("2000-01-13", "2000-01-13", Some("12:00"));
+        let original = evaluate(request(&original_first, &original_second));
+        let changed = evaluate(request(&changed_first, &unchanged_second));
+
+        let evidence_signature = |report: &CompatibilityReport, domain| {
+            report
+                .rules
+                .iter()
+                .filter(|rule| rule.domain == domain)
+                .map(|rule| (rule.id.clone(), rule.finding, rule.contribution))
+                .collect::<Vec<_>>()
+        };
+        assert_ne!(
+            evidence_signature(&original, RuleDomain::WesternSynastry),
+            evidence_signature(&changed, RuleDomain::WesternSynastry)
+        );
+        assert_ne!(
+            evidence_signature(&original, RuleDomain::BaziBranchInteraction),
+            evidence_signature(&changed, RuleDomain::BaziBranchInteraction)
+        );
+        assert_ne!(original.index, changed.index);
     }
 
     #[test]
@@ -619,6 +730,15 @@ mod tests {
         stale_request.first.expected_western_revision = 2;
         let stale_report = evaluate(stale_request);
         assert_eq!(stale_report.gate, GateStatus::RevisionMismatch);
+
+        first.western.consent["use_for_matching"] = json!(false);
+        let ineligible_report = evaluate(request(&first, &second));
+        assert_eq!(ineligible_report.gate, GateStatus::NotMatchingEligible);
+
+        first.western.consent["use_for_matching"] = json!(true);
+        first.bazi.context["birth_date"] = json!("2000-01-02");
+        let inconsistent_report = evaluate(request(&first, &second));
+        assert_eq!(inconsistent_report.gate, GateStatus::NotMatchingEligible);
     }
 
     #[test]
@@ -627,17 +747,15 @@ mod tests {
         let report = evaluate(request(&first, &second));
 
         assert_eq!(report.gate, GateStatus::Ready);
-        assert!(report.rules.iter().all(|rule| {
-            rule.domain != RuleDomain::WesternSynastry
-                || rule.evidence.iter().all(|fact| fact.fact_key.ends_with(".position"))
+        assert!(report
+            .rules
+            .iter()
+            .all(|rule| rule.domain != RuleDomain::WesternSynastry));
+        assert!(report.unknowns.iter().any(|unknown| {
+            unknown.chart_system == "western.natal" && unknown.fact_key == "western.moon.position"
         }));
         assert!(report.unknowns.iter().any(|unknown| {
-            unknown.chart_system == "western.natal"
-                && unknown.fact_key == "western.moon.position"
-        }));
-        assert!(report.unknowns.iter().any(|unknown| {
-            unknown.chart_system == "bazi.four-pillars"
-                && unknown.fact_key == "bazi.day_pillar"
+            unknown.chart_system == "bazi.four-pillars" && unknown.fact_key == "bazi.day_pillar"
         }));
     }
 }

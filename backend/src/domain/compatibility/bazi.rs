@@ -1,246 +1,295 @@
 use super::*;
 use crate::domain::chart_generation::ChartFact;
-use serde_json::Value;
 
 const PILLARS: [&str; 4] = ["year", "month", "day", "hour"];
+const ELEMENTS: [&str; 5] = ["wood", "fire", "earth", "metal", "water"];
+const STEMS: [&str; 10] = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"];
 const BRANCHES: [&str; 12] = [
     "子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥",
 ];
-const ELEMENTS: [&str; 5] = ["wood", "fire", "earth", "metal", "water"];
-const COMBINATIONS: [(usize, usize); 6] = [(0, 1), (2, 11), (3, 10), (4, 9), (5, 8), (6, 7)];
-const CLASHES: [(usize, usize); 6] = [(0, 6), (1, 7), (2, 8), (3, 9), (4, 10), (5, 11)];
+const BRANCH_ELEMENTS: [&str; 12] = [
+    "water", "earth", "wood", "wood", "earth", "fire", "fire", "earth", "metal", "metal", "earth",
+    "water",
+];
+const SIX_COMBINATIONS: [(usize, usize); 6] = [(0, 1), (2, 11), (3, 10), (4, 9), (5, 8), (6, 7)];
+const SIX_CLASHES: [(usize, usize); 6] = [(0, 6), (1, 7), (2, 8), (3, 9), (4, 10), (5, 11)];
+const ELEMENT_RELATION_WEIGHT: f64 = 0.25;
+const BRANCH_INTERACTION_WEIGHT: f64 = 1.0;
+const DAY_MASTER_WEIGHT: f64 = 1.0;
 
-pub(super) fn evaluate(
-    first: &ChartRevision,
-    second: &ChartRevision,
-    evaluation: &mut Evaluation,
-) {
-    let day_master_weight = BAZI_DOMAIN_WEIGHT * 0.25;
-    let branch_element_weight = BAZI_DOMAIN_WEIGHT * 0.375 / 16.0;
-    let branch_interaction_weight = BAZI_DOMAIN_WEIGHT * 0.375 / 16.0;
+struct BranchFact<'a> {
+    pillar: &'static str,
+    name: &'static str,
+    index: usize,
+    element: &'static str,
+    fact: &'a ChartFact,
+}
 
-    evaluate_day_master(first, second, evaluation, day_master_weight);
+#[derive(Clone, Copy)]
+struct DayMasterFact<'a> {
+    stem: &'a str,
+    polarity: &'a str,
+    element: &'static str,
+    fact: &'a ChartFact,
+}
 
-    for first_pillar in PILLARS {
-        for second_pillar in PILLARS {
-            let first_key = format!("bazi.{first_pillar}_pillar");
-            let second_key = format!("bazi.{second_pillar}_pillar");
-            evaluation.bazi_possible += branch_element_weight + branch_interaction_weight;
-            let first_fact = find_fact(first, &first_key);
-            let second_fact = find_fact(second, &second_key);
-            let first_value = first_fact.and_then(fact_value);
-            let second_value = second_fact.and_then(fact_value);
-            let (Some(first_value), Some(second_value)) = (first_value, second_value) else {
-                unknown(evaluation, "first", first, &first_key, first_fact);
-                unknown(evaluation, "second", second, &second_key, second_fact);
-                continue;
-            };
-            let (Some(first_branch), Some(second_branch)) =
-                (branch_index(first_value), branch_index(second_value))
-            else {
-                continue;
-            };
-            let Some(first_fact) = first_fact else {
-                continue;
-            };
-            let Some(second_fact) = second_fact else {
-                continue;
-            };
-            let (Some(first_element), Some(second_element)) = (
-                first_value["branch_element"].as_str(),
-                second_value["branch_element"].as_str(),
-            ) else {
-                continue;
-            };
-            evaluation.bazi_available += branch_element_weight + branch_interaction_weight;
-            let (element_finding, element_sign) = element_relation(first_element, second_element);
-            add_rule(
-                evaluation,
-                format!("bazi.branch.elements.{first_pillar}.{second_pillar}"),
-                RuleDomain::BaziBranchElements,
-                element_finding,
-                format!("{first_element} to {second_element}"),
-                first_fact,
-                second_fact,
-                branch_element_weight,
-                element_sign * 0.5,
-            );
-            let interaction = branch_interaction(first_branch, second_branch);
-            let (finding, sign, description) = match interaction {
-                Some(true) => (RuleFinding::SixCombination, 1.0, "six combination"),
-                Some(false) => (RuleFinding::SixClash, -1.0, "six clash"),
-                None => (
-                    RuleFinding::NoSixCombinationOrClash,
-                    0.0,
-                    "no six combination or clash",
-                ),
-            };
-            add_rule(
-                evaluation,
-                format!("bazi.branch.{}.{}", first_pillar, second_pillar),
-                RuleDomain::BaziBranchInteraction,
-                finding,
-                format!("{description}: {} and {}", BRANCHES[first_branch], BRANCHES[second_branch]),
-                first_fact,
-                second_fact,
-                branch_interaction_weight,
-                sign,
-            );
+pub(super) fn evaluate(first: &ChartRevision, second: &ChartRevision, evaluation: &mut Evaluation) {
+    let first_master = day_master(first);
+    let second_master = day_master(second);
+    evaluation.bazi_possible += BAZI_DOMAIN_WEIGHT * DAY_MASTER_WEIGHT;
+    if let (Some(first_master), Some(second_master)) = (first_master, second_master) {
+        let (finding, polarity, relation) =
+            element_relation(first_master.element, second_master.element);
+        let weight = BAZI_DOMAIN_WEIGHT * DAY_MASTER_WEIGHT;
+        let contribution = weight * polarity;
+        evaluation.bazi_available += weight;
+        evaluation.bazi_contribution += contribution;
+        evaluation.rules.push(RuleEvidence {
+            id: "bazi.day_master.element_relation".into(),
+            domain: RuleDomain::BaziDayMaster,
+            finding,
+            aspect: None,
+            detail: format!(
+                "Day Masters {} ({}/{}) to {} ({}/{}): {relation}.",
+                first_master.stem,
+                first_master.element,
+                first_master.polarity,
+                second_master.stem,
+                second_master.element,
+                second_master.polarity
+            ),
+            evidence: vec![
+                reference("first", first_master.fact),
+                reference("second", second_master.fact),
+            ],
+            weight,
+            contribution,
+            orb_degrees: None,
+            orb_deviation_degrees: None,
+        });
+    } else {
+        if first_master.is_none() {
+            record_pillar_unknown(first, "first", "day", evaluation);
+        }
+        if second_master.is_none() {
+            record_pillar_unknown(second, "second", "day", evaluation);
+        }
+    }
+
+    let first_branches = branches(first, "first", evaluation);
+    let second_branches = branches(second, "second", evaluation);
+    let pair_possible = (ELEMENT_RELATION_WEIGHT + BRANCH_INTERACTION_WEIGHT) * BAZI_DOMAIN_WEIGHT;
+    evaluation.bazi_possible += 16.0 * pair_possible;
+    for first_branch in &first_branches {
+        for second_branch in &second_branches {
+            element_rule(first_branch, second_branch, evaluation);
+            branch_rule(first_branch, second_branch, evaluation);
         }
     }
 }
 
-fn evaluate_day_master(
-    first: &ChartRevision,
-    second: &ChartRevision,
+fn day_master<'a>(chart: &'a ChartRevision) -> Option<DayMasterFact<'a>> {
+    let fact = find_fact(chart, "bazi.day_pillar");
+    let fact = fact?;
+    let value = fact_value(fact)?;
+    let stem = value["stem"].as_str()?;
+    let polarity = value["yin_yang"].as_str()?;
+    let stem_index = STEMS.iter().position(|known_stem| *known_stem == stem)?;
+    let element = element_name(value["stem_element"].as_str()?)?;
+    let expected_polarity = if stem_index % 2 == 0 { "yang" } else { "yin" };
+    if element != ELEMENTS[stem_index / 2] || polarity != expected_polarity {
+        return None;
+    }
+    Some(DayMasterFact {
+        stem,
+        polarity,
+        element,
+        fact,
+    })
+}
+
+fn branches<'a>(
+    chart: &'a ChartRevision,
+    participant: &str,
     evaluation: &mut Evaluation,
-    weight: f64,
-) {
-    evaluation.bazi_possible += weight;
-    let first_key = "bazi.day_pillar";
-    let second_key = "bazi.day_pillar";
-    let first_fact = find_fact(first, first_key);
-    let second_fact = find_fact(second, second_key);
-    let first_value = first_fact.and_then(fact_value);
-    let second_value = second_fact.and_then(fact_value);
-    let (Some(first_value), Some(second_value)) = (first_value, second_value) else {
-        unknown(evaluation, "first", first, first_key, first_fact);
-        unknown(evaluation, "second", second, second_key, second_fact);
-        return;
-    };
-    let (Some(first_element), Some(second_element)) = (
-        first_value["stem_element"].as_str(),
-        second_value["stem_element"].as_str(),
-    ) else {
-        return;
-    };
-    let (finding, sign) = element_relation(first_element, second_element);
-    let (Some(first_fact), Some(second_fact)) = (first_fact, second_fact) else {
-        return;
-    };
+) -> Vec<BranchFact<'a>> {
+    let time_is_exact = chart.context["birth_time_precision"].as_str() == Some("exact")
+        && matches!(
+            chart.context["time_precision"].as_str(),
+            Some("minute" | "second")
+        );
+    PILLARS
+        .iter()
+        .filter_map(|pillar| {
+            let key = format!("bazi.{pillar}_pillar");
+            let fact = find_fact(chart, &key);
+            if *pillar == "hour" && !time_is_exact {
+                record_pillar_unknown(chart, participant, pillar, evaluation);
+                return None;
+            }
+            let parsed = fact.and_then(|fact| {
+                let value = fact_value(fact)?;
+                let name = value["branch"].as_str()?;
+                let index = BRANCHES.iter().position(|branch| *branch == name)?;
+                let element = element_name(value["branch_element"].as_str()?)?;
+                Some((index, element, fact))
+            });
+            match parsed {
+                Some((index, element, fact)) if element == BRANCH_ELEMENTS[index] => {
+                    Some(BranchFact {
+                        pillar: *pillar,
+                        name: BRANCHES[index],
+                        index,
+                        element,
+                        fact,
+                    })
+                }
+                _ => {
+                    record_pillar_unknown(chart, participant, pillar, evaluation);
+                    None
+                }
+            }
+        })
+        .collect()
+}
+
+fn element_rule(first: &BranchFact<'_>, second: &BranchFact<'_>, evaluation: &mut Evaluation) {
+    let (finding, polarity, relation) = element_relation(first.element, second.element);
+    let weight = BAZI_DOMAIN_WEIGHT * ELEMENT_RELATION_WEIGHT;
+    let contribution = weight * polarity;
     evaluation.bazi_available += weight;
-    add_rule(
-        evaluation,
-        "bazi.day_master.element".into(),
-        RuleDomain::BaziDayMaster,
+    evaluation.bazi_contribution += contribution;
+    evaluation.rules.push(RuleEvidence {
+        id: format!("bazi.branch_elements.{}.{}", first.pillar, second.pillar),
+        domain: RuleDomain::BaziBranchElements,
         finding,
-        format!("Day-Master element {first_element} to {second_element}"),
-        first_fact,
-        second_fact,
+        aspect: None,
+        detail: format!(
+            "{} branch {} ({}) to {} branch {} ({}): {relation}.",
+            first.pillar, first.name, first.element, second.pillar, second.name, second.element
+        ),
+        evidence: vec![
+            reference("first", first.fact),
+            reference("second", second.fact),
+        ],
         weight,
-        sign * 0.5,
-    );
+        contribution,
+        orb_degrees: None,
+        orb_deviation_degrees: None,
+    });
+}
+
+fn branch_rule(first: &BranchFact<'_>, second: &BranchFact<'_>, evaluation: &mut Evaluation) {
+    let (finding, polarity, relation) =
+        if contains_pair(SIX_COMBINATIONS, first.index, second.index) {
+            (RuleFinding::SixCombination, 1.0, "six-branch combination")
+        } else if contains_pair(SIX_CLASHES, first.index, second.index) {
+            (RuleFinding::SixClash, -1.0, "six-branch clash")
+        } else {
+            (
+                RuleFinding::NoSixCombinationOrClash,
+                0.0,
+                "no six-combination or six-clash pair",
+            )
+        };
+    let weight = BAZI_DOMAIN_WEIGHT * BRANCH_INTERACTION_WEIGHT;
+    let contribution = weight * polarity;
+    evaluation.bazi_available += weight;
+    evaluation.bazi_contribution += contribution;
+    evaluation.rules.push(RuleEvidence {
+        id: format!("bazi.branch.{}.{}", first.pillar, second.pillar),
+        domain: RuleDomain::BaziBranchInteraction,
+        finding,
+        aspect: None,
+        detail: format!(
+            "{} branch {} and {} branch {}: {relation}.",
+            first.pillar, first.name, second.pillar, second.name
+        ),
+        evidence: vec![
+            reference("first", first.fact),
+            reference("second", second.fact),
+        ],
+        weight,
+        contribution,
+        orb_degrees: None,
+        orb_deviation_degrees: None,
+    });
+}
+
+fn element_relation(first: &str, second: &str) -> (RuleFinding, f64, &'static str) {
+    if first == second {
+        return (RuleFinding::SameElement, 0.5, "same element");
+    }
+    let first_index = ELEMENTS.iter().position(|element| *element == first);
+    let second_index = ELEMENTS.iter().position(|element| *element == second);
+    let (Some(first_index), Some(second_index)) = (first_index, second_index) else {
+        return (RuleFinding::Controls, 0.0, "unrecognized element relation");
+    };
+    if (first_index + 1) % ELEMENTS.len() == second_index {
+        (
+            RuleFinding::Generates,
+            0.5,
+            "first element generates second",
+        )
+    } else if (second_index + 1) % ELEMENTS.len() == first_index {
+        (
+            RuleFinding::Generates,
+            0.5,
+            "second element generates first",
+        )
+    } else if controls(first_index, second_index) {
+        (RuleFinding::Controls, -0.5, "first element controls second")
+    } else {
+        (RuleFinding::Controls, -0.5, "second element controls first")
+    }
+}
+
+fn controls(first: usize, second: usize) -> bool {
+    matches!((first, second), (0, 2) | (2, 4) | (4, 1) | (1, 3) | (3, 0))
+}
+
+fn contains_pair(pairs: [(usize, usize); 6], first: usize, second: usize) -> bool {
+    pairs.iter().any(|(left, right)| {
+        (*left == first && *right == second) || (*left == second && *right == first)
+    })
+}
+
+fn element_name(element: &str) -> Option<&'static str> {
+    ELEMENTS.iter().copied().find(|value| *value == element)
 }
 
 fn find_fact<'a>(chart: &'a ChartRevision, key: &str) -> Option<&'a ChartFact> {
     chart.facts.iter().find(|fact| fact.key == key)
 }
 
-fn fact_value(fact: &ChartFact) -> Option<&Value> {
-    if matches!(fact.status, FactStatus::Computed | FactStatus::UserCorrected) {
-        fact.value.as_ref()
-    } else {
-        None
-    }
+fn reference(participant: &str, fact: &ChartFact) -> EvidenceReference {
+    evidence_reference(
+        participant,
+        "bazi.four-pillars",
+        &fact.id,
+        &fact.key,
+        fact.status,
+    )
 }
 
-fn branch_index(value: &Value) -> Option<usize> {
-    value["branch_index"]
-        .as_u64()
-        .and_then(|index| usize::try_from(index).ok())
-        .filter(|index| *index < BRANCHES.len())
-        .or_else(|| {
-            let branch = value["branch"].as_str()?;
-            BRANCHES.iter().position(|candidate| *candidate == branch)
-        })
-}
-
-fn element_relation(first: &str, second: &str) -> (RuleFinding, f64) {
-    let first_index = ELEMENTS.iter().position(|element| *element == first);
-    let second_index = ELEMENTS.iter().position(|element| *element == second);
-    match (first_index, second_index) {
-        (Some(a), Some(b)) if a == b => (RuleFinding::SameElement, 1.0),
-        (Some(a), Some(b))
-            if (a + 1) % ELEMENTS.len() == b || (b + 1) % ELEMENTS.len() == a =>
-        {
-            (RuleFinding::Generates, 1.0)
-        }
-        (Some(a), Some(b)) if controls(a) == b || controls(b) == a => {
-            (RuleFinding::Controls, -1.0)
-        }
-        _ => (RuleFinding::SameElement, 0.0),
-    }
-}
-
-fn controls(index: usize) -> usize {
-    [2, 3, 4, 0, 1][index]
-}
-
-fn branch_interaction(first: usize, second: usize) -> Option<bool> {
-    if COMBINATIONS.contains(&(first, second)) || COMBINATIONS.contains(&(second, first)) {
-        Some(true)
-    } else if CLASHES.contains(&(first, second)) || CLASHES.contains(&(second, first)) {
-        Some(false)
-    } else {
-        None
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn add_rule(
-    evaluation: &mut Evaluation,
-    id: String,
-    domain: RuleDomain,
-    finding: RuleFinding,
-    detail: String,
-    first_fact: &ChartFact,
-    second_fact: &ChartFact,
-    weight: f64,
-    signed_strength: f64,
-) {
-    let contribution = weight * signed_strength;
-    evaluation.contribution += contribution;
-    evaluation.rules.push(RuleEvidence {
-        id,
-        domain,
-        finding,
-        detail,
-        evidence: vec![
-            evidence_reference(
-                "first",
-                "bazi.four-pillars",
-                &first_fact.id,
-                &first_fact.key,
-                first_fact.status,
-            ),
-            evidence_reference(
-                "second",
-                "bazi.four-pillars",
-                &second_fact.id,
-                &second_fact.key,
-                second_fact.status,
-            ),
-        ],
-        weight,
-        contribution,
-        orb_degrees: None,
-    });
-}
-
-fn unknown(
-    evaluation: &mut Evaluation,
-    participant: &str,
+fn record_pillar_unknown(
     chart: &ChartRevision,
-    key: &str,
-    fact: Option<&ChartFact>,
+    participant: &str,
+    pillar: &str,
+    evaluation: &mut Evaluation,
 ) {
+    let key = format!("bazi.{pillar}_pillar");
+    let fact = find_fact(chart, &key);
     let (status, reason) = fact_reason(fact);
-    evaluation.unknowns.push(UnknownEvidence {
-        participant: participant.into(),
-        chart_system: chart.system.clone(),
-        fact_id: fact.map(|value| value.id.clone()).unwrap_or_default(),
-        fact_key: key.into(),
-        status,
-        reason,
-    });
+    add_unknown(
+        evaluation,
+        UnknownEvidence {
+            participant: participant.into(),
+            chart_system: "bazi.four-pillars".into(),
+            fact_id: fact.map_or_else(|| key.clone(), |fact| fact.id.clone()),
+            fact_key: key,
+            status,
+            reason,
+        },
+    );
 }

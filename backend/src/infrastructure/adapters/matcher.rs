@@ -77,6 +77,12 @@ impl Matcher for ProviderMatcher {
             .await
             .map_err(|error| AppError(ErrorKind::Internal, error.to_string()))
     }
+    async fn invalidate_all_search_cache(&self) -> Result<(), AppError> {
+        RedisAdapter::get_shared()
+            .invalidate_all_search_results()
+            .await
+            .map_err(|error| AppError(ErrorKind::Internal, error.to_string()))
+    }
     async fn search_with_criteria(
         &self,
         prompt: &str,

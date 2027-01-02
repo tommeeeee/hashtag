@@ -32,6 +32,8 @@ pub enum MbtiType {
 pub enum Criterion {
     Age,
     Income,
+    Country,
+    Occupation,
     University,
     Interests,
     Goals,
@@ -88,6 +90,8 @@ pub struct UniversityPreference {
     pub weight_bps: u32,
 }
 
+pub type TextPreference = UniversityPreference;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MbtiPreference {
     /// Exact types selected by the preference owner; no type-to-type affinity is
@@ -112,6 +116,8 @@ pub struct ChartPreference {
 pub struct MatchPreferences {
     pub age: Option<AgePreference>,
     pub income: Option<IncomePreference>,
+    pub country: Option<TextPreference>,
+    pub occupation: Option<TextPreference>,
     pub university: Option<UniversityPreference>,
     pub interests: Option<SetPreference>,
     pub goals: Option<SetPreference>,
@@ -125,12 +131,14 @@ pub struct MatchPreferences {
 
 /// A profile's matchable facts, consent, and preferences for the other person.
 ///
-/// Age and monthly income are accepted as structured facts. Birth dates are not
+/// Self-declared matching facts only; birth dates and inferred appearance are not
 /// part of this interface.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MatchProfile {
     pub age_years: Option<u8>,
     pub monthly_income_thb: Option<u32>,
+    pub country: Option<String>,
+    pub occupation: Option<String>,
     pub university: Option<String>,
     pub interests: Option<Vec<String>>,
     pub goals: Option<Vec<String>>,
@@ -250,8 +258,21 @@ fn validate_profile(profile: &MatchProfile) -> Result<(), ScoringError> {
         validate_weight(p.weight_bps, Criterion::Income)?;
         validate_range(p.min_monthly_thb, p.max_monthly_thb, Criterion::Income)?;
     }
+    for (p, criterion) in [
+        (&preferences.country, Criterion::Country),
+        (&preferences.occupation, Criterion::Occupation),
+    ] {
+        if let Some(p) = p {
+            validate_text_pair(p.required.as_deref(), p.preferred.as_deref(), criterion)?;
+            validate_weight(p.weight_bps, criterion)?;
+        }
+    }
     if let Some(p) = &preferences.university {
-        validate_text_pair(p.required.as_deref(), p.preferred.as_deref(), Criterion::University)?;
+        validate_text_pair(
+            p.required.as_deref(),
+            p.preferred.as_deref(),
+            Criterion::University,
+        )?;
         validate_weight(p.weight_bps, Criterion::University)?;
     }
     for (p, criterion) in [
@@ -393,7 +414,8 @@ fn score_direction(
     }
     if let Some(pref) = &p.income {
         let value = candidate.monthly_income_thb;
-        let matched = value.is_some_and(|v| in_range(v, pref.min_monthly_thb, pref.max_monthly_thb));
+        let matched =
+            value.is_some_and(|v| in_range(v, pref.min_monthly_thb, pref.max_monthly_thb));
         add_dimension(
             &mut dimensions,
             Criterion::Income,
@@ -403,8 +425,47 @@ fn score_direction(
             pref.required.then_some(matched),
         );
     }
+    for (pref, observed, criterion) in [
+        (&p.country, candidate.country.as_deref(), Criterion::Country),
+        (
+            &p.occupation,
+            candidate.occupation.as_deref(),
+            Criterion::Occupation,
+        ),
+    ] {
+        if let Some(pref) = pref {
+            let observed = observed.filter(|value| !normalize(value).is_empty());
+            let required_match = pref
+                .required
+                .as_deref()
+                .is_none_or(|required| observed.is_some_and(|value| same_text(value, required)));
+            let score = if let Some(preferred) = pref.preferred.as_deref() {
+                if observed.is_some_and(|value| same_text(value, preferred)) {
+                    BASIS_POINTS
+                } else {
+                    0
+                }
+            } else if required_match {
+                BASIS_POINTS
+            } else {
+                0
+            };
+            add_dimension(
+                &mut dimensions,
+                criterion,
+                pref.weight_bps,
+                score,
+                if observed.is_some() { BASIS_POINTS } else { 0 },
+                pref.required.as_deref().map(|_| required_match),
+            );
+        }
+    }
+
     if let Some(pref) = &p.university {
-        let observed = candidate.university.as_deref().filter(|v| !normalize(v).is_empty());
+        let observed = candidate
+            .university
+            .as_deref()
+            .filter(|v| !normalize(v).is_empty());
         let required_match = pref
             .required
             .as_deref()
@@ -431,14 +492,26 @@ fn score_direction(
     }
 
     for (pref, candidate_values, criterion) in [
-        (p.interests.as_ref(), candidate.interests.as_deref(), Criterion::Interests),
-        (p.goals.as_ref(), candidate.goals.as_deref(), Criterion::Goals),
+        (
+            p.interests.as_ref(),
+            candidate.interests.as_deref(),
+            Criterion::Interests,
+        ),
+        (
+            p.goals.as_ref(),
+            candidate.goals.as_deref(),
+            Criterion::Goals,
+        ),
         (
             p.explicit_styles.as_ref(),
             candidate.explicit_styles.as_deref(),
             Criterion::ExplicitStyles,
         ),
-        (p.other.as_ref(), candidate.other.as_deref(), Criterion::OtherPreferences),
+        (
+            p.other.as_ref(),
+            candidate.other.as_deref(),
+            Criterion::OtherPreferences,
+        ),
     ] {
         if let Some(pref) = pref {
             add_set_dimension(&mut dimensions, pref, candidate_values, criterion);
@@ -446,18 +519,18 @@ fn score_direction(
     }
 
     if let Some(pref) = &p.mbti {
-        let visible_type = candidate
-            .consent
-            .mbti
-            .then_some(candidate.mbti)
-            .flatten();
+        let visible_type = candidate.consent.mbti.then_some(candidate.mbti).flatten();
         let matched = visible_type.is_some_and(|value| pref.preferred_types.contains(&value));
         add_dimension(
             &mut dimensions,
             Criterion::Mbti,
             pref.weight_bps,
             if matched { BASIS_POINTS } else { 0 },
-            if visible_type.is_some() { BASIS_POINTS } else { 0 },
+            if visible_type.is_some() {
+                BASIS_POINTS
+            } else {
+                0
+            },
             pref.required.then_some(matched),
         );
     }
@@ -511,7 +584,11 @@ fn add_set_dimension(
             .is_some_and(|values| values.contains(&normalize(required)))
     });
     let score = if preference.preferred.is_empty() {
-        if required_match { BASIS_POINTS } else { 0 }
+        if required_match {
+            BASIS_POINTS
+        } else {
+            0
+        }
     } else {
         let matched = preference
             .preferred
@@ -529,7 +606,11 @@ fn add_set_dimension(
         criterion,
         preference.weight_bps,
         score,
-        if candidate_values.is_some() { BASIS_POINTS } else { 0 },
+        if candidate_values.is_some() {
+            BASIS_POINTS
+        } else {
+            0
+        },
         (!preference.required.is_empty()).then_some(required_match),
     );
 }
@@ -599,9 +680,7 @@ fn weighted_totals(dimensions: &[DimensionScore]) -> (u16, u16) {
         .sum::<u64>();
     let weighted_coverage = dimensions
         .iter()
-        .map(|dimension| {
-            u64::from(dimension.weight_bps) * u64::from(dimension.coverage_bps)
-        })
+        .map(|dimension| u64::from(dimension.weight_bps) * u64::from(dimension.coverage_bps))
         .sum::<u64>();
     let score = (weighted_score + total_weight * u64::from(BASIS_POINTS) / 2)
         / (total_weight * u64::from(BASIS_POINTS));
@@ -693,7 +772,10 @@ mod tests {
         let b = MatchProfile::default();
         let result = score_pair(&a, &b, &PairEvidence::default()).unwrap();
         assert!(!result.a_to_b.eligible);
-        assert_eq!(result.a_to_b.hard_failures, [Criterion::Age, Criterion::Income]);
+        assert_eq!(
+            result.a_to_b.hard_failures,
+            [Criterion::Age, Criterion::Income]
+        );
         assert!(!result.eligible);
         assert_eq!(result.score_bps, 0);
 
@@ -712,6 +794,122 @@ mod tests {
         let result = score_pair(&a_without_university, &b, &PairEvidence::default()).unwrap();
         assert!(!result.b_to_a.eligible);
         assert_eq!(result.b_to_a.hard_failures, [Criterion::University]);
+    }
+
+    #[test]
+    fn country_and_occupation_preferences_are_reciprocal_and_reject_unknown_hard_facts() {
+        let requester = MatchProfile {
+            country: Some("Thailand".into()),
+            occupation: Some("Designer".into()),
+            preferences: MatchPreferences {
+                country: Some(TextPreference {
+                    required: Some("Japan".into()),
+                    weight_bps: 10_000,
+                    ..Default::default()
+                }),
+                occupation: Some(TextPreference {
+                    required: Some("Architect".into()),
+                    weight_bps: 10_000,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let candidate = MatchProfile {
+            country: Some("Japan".into()),
+            occupation: Some("Architect".into()),
+            preferences: MatchPreferences {
+                country: Some(TextPreference {
+                    required: Some("Thailand".into()),
+                    weight_bps: 10_000,
+                    ..Default::default()
+                }),
+                occupation: Some(TextPreference {
+                    required: Some("Designer".into()),
+                    weight_bps: 10_000,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let reciprocal = score_pair(&requester, &candidate, &PairEvidence::default()).unwrap();
+        assert!(reciprocal.eligible);
+        for direction in [&reciprocal.a_to_b, &reciprocal.b_to_a] {
+            for criterion in [Criterion::Country, Criterion::Occupation] {
+                let dimension = direction
+                    .dimensions
+                    .iter()
+                    .find(|dimension| dimension.criterion == criterion)
+                    .unwrap();
+                assert_eq!(dimension.score_bps, BASIS_POINTS);
+                assert_eq!(dimension.coverage_bps, BASIS_POINTS);
+                assert_eq!(dimension.hard_passed, Some(true));
+            }
+        }
+
+        let unknown = MatchProfile::default();
+        let rejected = score_pair(&requester, &unknown, &PairEvidence::default()).unwrap();
+        assert!(!rejected.eligible);
+        assert_eq!(
+            rejected.a_to_b.hard_failures,
+            [Criterion::Country, Criterion::Occupation]
+        );
+        assert!(rejected
+            .a_to_b
+            .dimensions
+            .iter()
+            .filter(|dimension| {
+                matches!(
+                    dimension.criterion,
+                    Criterion::Country | Criterion::Occupation
+                )
+            })
+            .all(|dimension| dimension.coverage_bps == 0));
+
+        let soft_requester = MatchProfile {
+            preferences: MatchPreferences {
+                country: Some(TextPreference {
+                    preferred: Some("Japan".into()),
+                    weight_bps: 4_000,
+                    ..Default::default()
+                }),
+                occupation: Some(TextPreference {
+                    preferred: Some("Architect".into()),
+                    weight_bps: 6_000,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let soft_candidate = MatchProfile {
+            country: Some("Japan".into()),
+            occupation: Some("Architect".into()),
+            ..Default::default()
+        };
+        let preferred =
+            score_pair(&soft_requester, &soft_candidate, &PairEvidence::default()).unwrap();
+        assert!(preferred.eligible);
+        assert_eq!(preferred.a_to_b.score_bps, BASIS_POINTS);
+        assert_eq!(preferred.a_to_b.coverage_bps, BASIS_POINTS);
+
+        let soft_unknown = score_pair(
+            &soft_requester,
+            &MatchProfile::default(),
+            &PairEvidence::default(),
+        )
+        .unwrap();
+        assert!(soft_unknown.eligible);
+        assert_eq!(soft_unknown.a_to_b.score_bps, 0);
+        assert_eq!(soft_unknown.a_to_b.coverage_bps, 0);
+        assert!(soft_unknown
+            .a_to_b
+            .dimensions
+            .iter()
+            .all(|dimension| dimension.hard_passed.is_none()));
     }
 
     #[test]
@@ -757,12 +955,8 @@ mod tests {
             },
             ..Default::default()
         };
-        let result = score_pair(
-            &hard_requester,
-            &without_consent,
-            &PairEvidence::default(),
-        )
-        .unwrap();
+        let result =
+            score_pair(&hard_requester, &without_consent, &PairEvidence::default()).unwrap();
         assert_eq!(result.a_to_b.hard_failures, [Criterion::Mbti]);
     }
 
@@ -806,7 +1000,10 @@ mod tests {
             }),
         };
         let result = score_pair(&requester, &candidate, &evidence).unwrap();
-        assert_eq!(result.a_to_b.dimensions[0].criterion, Criterion::NatalSynastry);
+        assert_eq!(
+            result.a_to_b.dimensions[0].criterion,
+            Criterion::NatalSynastry
+        );
         assert_eq!(result.a_to_b.dimensions[0].coverage_bps, 5_000);
         assert_eq!(result.a_to_b.dimensions[1].criterion, Criterion::BaZi);
         assert_eq!(result.a_to_b.dimensions[1].coverage_bps, 0);
@@ -822,12 +1019,7 @@ mod tests {
             ..Default::default()
         };
         let no_mutual_bazi_consent = MatchProfile::default();
-        let result = score_pair(
-            &hard_requester,
-            &no_mutual_bazi_consent,
-            &evidence,
-        )
-        .unwrap();
+        let result = score_pair(&hard_requester, &no_mutual_bazi_consent, &evidence).unwrap();
         assert_eq!(result.a_to_b.hard_failures, [Criterion::BaZi]);
     }
 
@@ -860,7 +1052,7 @@ mod tests {
     }
 
     #[test]
-    fn invalid_ranges_and_empty_requests_are_rejected() {
+    fn invalid_ranges_and_empty_preferences_are_rejected() {
         let invalid = MatchProfile {
             preferences: MatchPreferences {
                 age: Some(AgePreference {
@@ -875,6 +1067,18 @@ mod tests {
         assert_eq!(
             score_pair(&invalid, &MatchProfile::default(), &PairEvidence::default()),
             Err(ScoringError::InvalidRange(Criterion::Age))
+        );
+
+        let empty = MatchProfile {
+            preferences: MatchPreferences {
+                interests: Some(SetPreference::default()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            score_pair(&empty, &MatchProfile::default(), &PairEvidence::default()),
+            Err(ScoringError::EmptyPreference(Criterion::Interests))
         );
     }
 }

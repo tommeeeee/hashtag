@@ -43,55 +43,16 @@ pub fn zodiac_sign_and_element(
     Some(sign)
 }
 
-/// Evaluates astrology / zodiac / birth_chart compatibility between seeker and candidate.
-/// Returns (bonus_score, detailed_astrology_summary).
+/// Legacy profiles have no consented chart revisions, so they cannot contribute
+/// astrology evidence to matching.
 pub fn evaluate_astrology_and_birth_chart(
-    candidate: &Profile,
-    user: Option<&Profile>,
+    _candidate: &Profile,
+    _user: Option<&Profile>,
 ) -> (f64, String) {
-    let cand_zodiac = zodiac_sign_and_element(&candidate.birth_date);
-    let user_zodiac = user.and_then(|u| zodiac_sign_and_element(&u.birth_date));
-
-    match (user_zodiac, cand_zodiac) {
-        (Some((u_sign, u_thai, u_elem)), Some((c_sign, c_thai, c_elem))) => {
-            let u_el_short = u_elem.split_whitespace().next().unwrap_or("");
-            let c_el_short = c_elem.split_whitespace().next().unwrap_or("");
-
-            let (synergy_label, bonus) = if u_sign == c_sign {
-                (
-                    "Soul-Twin Same Sign Resonance (ราศีเดียวกัน สมพงศ์กันสูงมาก)",
-                    0.08,
-                )
-            } else if u_el_short == c_el_short {
-                (
-                    "Harmonious Trine Same-Element Synergy (ธาตุเดียวกัน ส่งเสริมกันดีเยี่ยม)",
-                    0.07,
-                )
-            } else if matches!(
-                (u_el_short, c_el_short),
-                ("Fire", "Air") | ("Air", "Fire") | ("Earth", "Water") | ("Water", "Earth")
-            ) {
-                (
-                    "Complementary Sextile Element Harmony (ธาตุเกื้อหนุนกัน ไฟ-ลม / ดิน-น้ำ)",
-                    0.06,
-                )
-            } else {
-                ("Dynamic Magnetic Attraction (ดวงชะตาดึงดูดและเติมเต็มกัน)", 0.03)
-            };
-
-            let chart_alignment = "Private chart omitted";
-            let summary = format!(
-                "{} ({}, {}) <-> {} ({}, {}): {} | {}",
-                u_sign, u_thai, u_elem, c_sign, c_thai, c_elem, synergy_label, chart_alignment
-            );
-            (bonus, summary)
-        }
-        (None, Some((c_sign, c_thai, c_elem))) => {
-            let summary = format!("Candidate Zodiac: {} ({}, {})", c_sign, c_thai, c_elem);
-            (0.04, summary)
-        }
-        _ => (0.0, "No zodiac information".into()),
-    }
+    (
+        0.0,
+        "No confirmed, mutually consented chart evidence".into(),
+    )
 }
 
 /// Computes exact shared hobbies/interests between seeker, prompt, and candidate.

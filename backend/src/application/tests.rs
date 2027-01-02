@@ -11,10 +11,11 @@ use super::usecases::matching::prompt_match;
 use super::usecases::notifications::{
     get_user_notifications, mark_notifications_read, record_notification_and_outbox,
 };
-use super::usecases::profile::profile_put;
+use super::usecases::{profile::profile_put, profile_details};
 use crate::domain::{
     entities::{Candidate, NotificationItem, OutboxEvent, Profile, PromptCriteria},
     error::{AppError, DomainError},
+    profile_details::{ProfileDetails, ProfileDetailsInput},
 };
 use async_trait::async_trait;
 use chrono::Utc;
@@ -317,41 +318,15 @@ async fn test_notification_and_outbox_orchestration() {
 async fn test_prompt_match_strict_filtering() {
     let services = test_services();
     let uid = "test_user_1";
-
-    // Setup profile in repo
-    let p = Profile {
-        id: uid.into(),
-        display_name: "Tester".into(),
-        status: "single".into(),
-        education: "uni".into(),
-        birth_date: "1998-05-10".into(),
-        gender: "man".into(),
-        occupation: "engineer".into(),
-        hobbies: vec!["hiking".into()],
-        preferences: "kind".into(),
-        country: "Thailand".into(),
-        birth_chart: None,
-        visual_archetypes: vec![],
-        visual_summary: None,
-    };
-    services
-        .repository
-        .put("profile", uid, uid, "", serde_json::to_value(&p).unwrap())
-        .await
-        .unwrap();
-
-    let matches = prompt_match(
+    let error = prompt_match(
         &services,
         uid,
         "Looking for #hiking buddy, no smoking",
         None,
     )
     .await
-    .unwrap();
-
-    assert_eq!(matches.len(), 1);
-    assert_eq!(matches[0].profile.display_name, "Non-smoker");
-    assert_eq!(matches[0].reason, "100% hard constraints satisfied");
+    .unwrap_err();
+    assert!(error.to_string().contains("chart-first matching"));
 }
 
 #[test]
@@ -563,10 +538,277 @@ impl QueryCachePort for MockQueryCache {
             .insert(cache_key.to_string(), results.to_vec());
         Ok(())
     }
+    async fn invalidate_all_search_results(&self) -> Result<(), DomainError> {
+        self.search_cache.lock().unwrap().clear();
+        Ok(())
+    }
 }
 
 #[tokio::test]
-async fn test_search_results_caching_via_service() {
+async fn revoking_chart_consent_invalidates_cached_primary_and_alternative_lists() {
+    let repo = Arc::new(MemoryRepository::default());
+    let user_id = "chart-cache-owner";
+    let token = "chart-cache-token";
+    repo.put(
+        "session",
+        &hash(token),
+        user_id,
+        "",
+        json!({"user_id":user_id,"expires_at":Utc::now().timestamp() + 3600}),
+    )
+    .await
+    .unwrap();
+    let prior = ProfileDetails {
+        astrology_consent: true,
+        birth_chart_matching_consent: true,
+        ..Default::default()
+    };
+    repo.put("profile_details", user_id, user_id, "", json!(prior))
+        .await
+        .unwrap();
+    repo.put(
+        "birth_chart_revision",
+        "chart-revision-1",
+        user_id,
+        "",
+        json!({"chart_id":"chart-revision-1","system":"western.natal","revision":1}),
+    )
+    .await
+    .unwrap();
+
+    let cache = Arc::new(MockQueryCache::default());
+    let cached_match = MatchResult {
+        profile: Candidate {
+            id: "candidate-1".into(),
+            display_name: "Candidate".into(),
+            education: "University".into(),
+            gender: "woman".into(),
+            occupation: "Designer".into(),
+            hobbies: vec![],
+            country: "Thailand".into(),
+            visual_archetypes: vec![],
+            visual_summary: None,
+        },
+        score: 0.8,
+        reason: "cached recommendation".into(),
+    };
+    cache
+        .set_search_results(
+            "search_matches:viewer-a:primary",
+            &[cached_match.clone()],
+            900,
+        )
+        .await
+        .unwrap();
+    cache
+        .set_search_results("search_matches:viewer-b:also-like", &[cached_match], 900)
+        .await
+        .unwrap();
+    let services = Services::new(repo.clone(), Arc::new(MockMatcher), Arc::new(MockPasswords))
+        .with_query_cache(cache.clone());
+
+    profile_details::put(
+        &services,
+        Some(token),
+        ProfileDetailsInput {
+            astrology_consent: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    assert!(cache.search_cache.lock().unwrap().is_empty());
+    assert!(repo
+        .list("birth_chart_revision", Some(user_id))
+        .await
+        .unwrap()
+        .is_empty());
+    let saved: ProfileDetails =
+        serde_json::from_value(repo.get("profile_details", user_id).await.unwrap().unwrap())
+            .unwrap();
+    assert!(!saved.astrology_consent);
+    assert!(!saved.birth_chart_matching_consent);
+}
+
+#[tokio::test]
+async fn matching_only_opt_out_preserves_owner_charts_but_invalidates_cached_lists() {
+    let repo = Arc::new(MemoryRepository::default());
+    let user_id = "chart-matching-opt-out-owner";
+    let token = "chart-matching-opt-out-token";
+    repo.put(
+        "session",
+        &hash(token),
+        user_id,
+        "",
+        json!({"user_id":user_id,"expires_at":Utc::now().timestamp() + 3600}),
+    )
+    .await
+    .unwrap();
+    let prior = ProfileDetails {
+        astrology_consent: true,
+        birth_chart_matching_consent: true,
+        ..Default::default()
+    };
+    repo.put("profile_details", user_id, user_id, "", json!(prior))
+        .await
+        .unwrap();
+    repo.put(
+        "birth_chart_revision",
+        "owner-visible-chart",
+        user_id,
+        "",
+        json!({"chart_id":"owner-visible-chart","system":"western.natal","revision":1}),
+    )
+    .await
+    .unwrap();
+    repo.put(
+        "natal_chart",
+        user_id,
+        user_id,
+        "",
+        json!({"summary":"owner chart"}),
+    )
+    .await
+    .unwrap();
+    repo.put(
+        "profile",
+        user_id,
+        user_id,
+        "",
+        json!({"birth_chart":{"summary":"owner chart"}}),
+    )
+    .await
+    .unwrap();
+
+    let cache = Arc::new(MockQueryCache::default());
+    let cached_match = MatchResult {
+        profile: Candidate {
+            id: "candidate-2".into(),
+            display_name: "Candidate".into(),
+            education: "University".into(),
+            gender: "woman".into(),
+            occupation: "Designer".into(),
+            hobbies: vec![],
+            country: "Thailand".into(),
+            visual_archetypes: vec![],
+            visual_summary: None,
+        },
+        score: 0.75,
+        reason: "cached recommendation".into(),
+    };
+    cache
+        .set_search_results(
+            "search_matches:viewer-a:primary",
+            &[cached_match.clone()],
+            900,
+        )
+        .await
+        .unwrap();
+    cache
+        .set_search_results("search_matches:viewer-b:also-like", &[cached_match], 900)
+        .await
+        .unwrap();
+    let services = Services::new(repo.clone(), Arc::new(MockMatcher), Arc::new(MockPasswords))
+        .with_query_cache(cache.clone());
+
+    let result = profile_details::put(
+        &services,
+        Some(token),
+        ProfileDetailsInput {
+            astrology_consent: true,
+            birth_chart_matching_consent: false,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(result["charts_invalidated"], false);
+    assert_eq!(result["chart_matching_consent_changed"], true);
+    assert_eq!(result["search_results_invalidated"], true);
+    assert!(cache.search_cache.lock().unwrap().is_empty());
+    assert!(repo
+        .get("birth_chart_revision", "owner-visible-chart")
+        .await
+        .unwrap()
+        .is_some());
+    assert!(repo.get("natal_chart", user_id).await.unwrap().is_some());
+    assert_eq!(
+        repo.get("profile", user_id).await.unwrap().unwrap()["birth_chart"]["summary"],
+        "owner chart"
+    );
+}
+
+#[tokio::test]
+async fn changing_birth_date_invalidates_chart_revisions_and_cached_recommendations() {
+    let repo = Arc::new(MemoryRepository::default());
+    let user_id = "chart-date-change-owner";
+    let token = "chart-date-change-token";
+    repo.put(
+        "session",
+        &hash(token),
+        user_id,
+        "",
+        json!({"user_id":user_id,"expires_at":Utc::now().timestamp() + 3600}),
+    )
+    .await
+    .unwrap();
+    let prior = ProfileDetails {
+        birth_date: Some("1990-01-01".into()),
+        birth_date_entered: Some("1990-01-01".into()),
+        birth_date_precision: crate::domain::profile_details::DatePrecision::Exact,
+        birth_calendar: crate::domain::profile_details::BirthCalendar::Gregorian,
+        astrology_consent: true,
+        birth_chart_matching_consent: true,
+        ..Default::default()
+    };
+    repo.put("profile_details", user_id, user_id, "", json!(prior))
+        .await
+        .unwrap();
+    repo.put(
+        "birth_chart_revision",
+        "date-bound-chart",
+        user_id,
+        "",
+        json!({"chart_id":"date-bound-chart","system":"western.natal","revision":1}),
+    )
+    .await
+    .unwrap();
+    let cache = Arc::new(MockQueryCache::default());
+    cache
+        .set_search_results("search_matches:viewer:cached", &[], 900)
+        .await
+        .unwrap();
+    let services = Services::new(repo.clone(), Arc::new(MockMatcher), Arc::new(MockPasswords))
+        .with_query_cache(cache.clone());
+
+    let result = profile_details::put(
+        &services,
+        Some(token),
+        ProfileDetailsInput {
+            birth_date: Some("1991-01-01".into()),
+            birth_date_precision: crate::domain::profile_details::DatePrecision::Exact,
+            astrology_consent: true,
+            birth_chart_matching_consent: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(result["charts_invalidated"], true);
+    assert_eq!(result["search_results_invalidated"], true);
+    assert!(cache.search_cache.lock().unwrap().is_empty());
+    assert!(repo
+        .list("birth_chart_revision", Some(user_id))
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+#[tokio::test]
+async fn legacy_profile_matching_does_not_return_or_cache_recommendations() {
     let repo = Arc::new(MemoryRepository::default());
     let uid = "cached_search_user";
 
@@ -596,31 +838,16 @@ async fn test_search_results_caching_via_service() {
 
     let prompt = "Looking for #hiking buddy, no smoking";
 
-    // 1. First search: Cache miss, calls matcher, populates cache
-    let results1 = prompt_match(&services, uid, prompt, None).await.unwrap();
-    assert_eq!(results1.len(), 1);
+    // The legacy generic matcher must not serve even previously cached recommendations.
+    let error = prompt_match(&services, uid, prompt, None)
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("chart-first matching"));
     assert_eq!(
         mock_cache
             .get_search_calls
             .load(std::sync::atomic::Ordering::SeqCst),
-        1
+        0
     );
-
-    // 2. Second search with extra whitespace and capitalization: MUST hit cache
-    let results2 = prompt_match(
-        &services,
-        uid,
-        "   Looking for #hiking buddy, no smoking   ",
-        None,
-    )
-    .await
-    .unwrap();
-    assert_eq!(results2.len(), 1);
-    assert_eq!(results2[0].profile.display_name, "Non-smoker");
-    assert_eq!(
-        mock_cache
-            .get_search_calls
-            .load(std::sync::atomic::Ordering::SeqCst),
-        2
-    );
+    assert!(mock_cache.search_cache.lock().unwrap().is_empty());
 }

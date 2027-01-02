@@ -60,6 +60,45 @@ fn invalid_birthdays_are_excluded() {
 }
 
 #[test]
+fn birth_date_alone_never_adds_astrology_bonus() {
+    let user = test_profile("user", "User", "male", "Thailand", vec![], "");
+    let mut candidate = test_profile("candidate", "Candidate", "female", "Thailand", vec![], "");
+    candidate.birth_date = "1996-04-04".into();
+
+    let (pair_bonus, pair_summary) = evaluate_astrology_and_birth_chart(&candidate, Some(&user));
+    let (candidate_bonus, candidate_summary) = evaluate_astrology_and_birth_chart(&candidate, None);
+
+    assert_eq!(pair_bonus, 0.0);
+    assert_eq!(candidate_bonus, 0.0);
+    assert_eq!(
+        pair_summary,
+        "No confirmed, mutually consented chart evidence"
+    );
+    assert_eq!(candidate_summary, pair_summary);
+}
+
+#[test]
+fn legacy_match_score_is_independent_of_birth_date_zodiac() {
+    let user = test_profile("user", "User", "male", "Thailand", vec![], "");
+    let same_sign = test_profile("same", "Candidate", "female", "Thailand", vec![], "");
+    let mut different_sign = same_sign.clone();
+    different_sign.birth_date = "1996-04-04".into();
+    let criteria = PromptCriteria::default();
+    let query = [1.0, 0.0];
+    let candidate = [0.0, 1.0];
+
+    let same_sign_score = score_candidate(&same_sign, Some(&user), &criteria, &query, &candidate)
+        .unwrap()
+        .vector_similarity;
+    let different_sign_score =
+        score_candidate(&different_sign, Some(&user), &criteria, &query, &candidate)
+            .unwrap()
+            .vector_similarity;
+
+    assert_eq!(same_sign_score, different_sign_score);
+}
+
+#[test]
 fn parse_prompt_criteria_extracts_all_fields() {
     let prompt = "female in Thailand between 20 and 30 who likes hiking and coffee, no smoking, serious relationship";
     let criteria = demo_prompt_criteria(prompt);

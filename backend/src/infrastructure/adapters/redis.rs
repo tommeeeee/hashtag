@@ -447,6 +447,47 @@ impl RedisAdapter {
         }
         Ok(())
     }
+
+    pub async fn invalidate_all_search_results(&self) -> Result<(), DomainError> {
+        let pattern = "cache:search_matches:*";
+        if let Some(conn) = &self.conn {
+            let mut conn = conn.clone();
+            let mut cursor = 0u64;
+            loop {
+                let (next, keys): (u64, Vec<String>) = redis::cmd("SCAN")
+                    .arg(cursor)
+                    .arg("MATCH")
+                    .arg(pattern)
+                    .arg("COUNT")
+                    .arg(100)
+                    .query_async(&mut conn)
+                    .await
+                    .map_err(|error| {
+                        DomainError::internal(format!(
+                            "Could not invalidate cached search results: {error}"
+                        ))
+                    })?;
+                if !keys.is_empty() {
+                    let _: () = redis::cmd("DEL")
+                        .arg(keys)
+                        .query_async(&mut conn)
+                        .await
+                        .map_err(|error| {
+                            DomainError::internal(format!(
+                                "Could not delete cached search results: {error}"
+                            ))
+                        })?;
+                }
+                cursor = next;
+                if cursor == 0 {
+                    break;
+                }
+            }
+        } else {
+            self.in_memory.lock().await.search_results.clear();
+        }
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -476,6 +517,9 @@ impl QueryCachePort for RedisAdapter {
     }
     async fn invalidate_search_results_for_user(&self, user_id: &str) -> Result<(), DomainError> {
         self.invalidate_search_results_for_user(user_id).await
+    }
+    async fn invalidate_all_search_results(&self) -> Result<(), DomainError> {
+        self.invalidate_all_search_results().await
     }
 }
 
