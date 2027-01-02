@@ -66,6 +66,7 @@ export type ChartFactStatus =
 export type GeneratedCharts = {
   western: GeneratedChartRevision | null;
   bazi: GeneratedChartRevision | null;
+  [system: string]: GeneratedChartRevision | null | undefined;
 };
 
 export async function getGeneratedCharts(): Promise<GeneratedCharts> {
