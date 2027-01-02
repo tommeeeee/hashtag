@@ -205,6 +205,8 @@ async fn live_gemini_interpretation_pipeline_uses_app_endpoints_and_store() {
     assert!((1..=MAX_REQUESTS).contains(&profile_count));
     let concurrency = env_usize("CHART_STORIES_LIVE_CONCURRENCY", 2);
     assert!((1..=2).contains(&concurrency));
+    let provider_timeout_secs = env_usize("CHART_STORIES_LIVE_PROVIDER_TIMEOUT_SECS", 25);
+    assert!((25..=90).contains(&provider_timeout_secs));
     let max_output_tokens = env_usize(
         "CHART_STORIES_MAX_OUTPUT_TOKENS",
         MAX_OUTPUT_TOKENS as usize,
@@ -479,7 +481,7 @@ async fn live_gemini_interpretation_pipeline_uses_app_endpoints_and_store() {
     assert_ne!(fallback["cache_key"], first_cache_key);
 
     println!(
-        "App endpoint live run: synthetic_profiles={profile_count}, interpretation_requests={profile_count}, generated={}, fallbacks={fallback_reasons:?}, provider_failures={provider_failures:?}, concurrency={concurrency}, output_token_cap_per_request={max_output_tokens}, output_token_budget={output_token_budget}, input_tokens={total_input_tokens:?}, output_tokens={total_output_tokens:?}, total_tokens={total_reported_tokens:?}, summed_latency_ms={total_latency_ms}, estimated_cost_usd=unavailable (model price not verified), persisted_stories={}, cache_retry={cache_retry}, birth_change_and_consent_revocation=1, stale_revision_rejected=1, systems=[western.natal,bazi.four-pillars], unknown_topics_by_system={unknown_topics_by_system:?}, thai_sample={thai_sample:?}",
+        "App endpoint live run: synthetic_profiles={profile_count}, interpretation_requests={profile_count}, generated={}, fallbacks={fallback_reasons:?}, provider_failures={provider_failures:?}, concurrency={concurrency}, provider_timeout_secs={provider_timeout_secs}, output_token_cap_per_request={max_output_tokens}, output_token_budget={output_token_budget}, input_tokens={total_input_tokens:?}, output_tokens={total_output_tokens:?}, total_tokens={total_reported_tokens:?}, summed_latency_ms={total_latency_ms}, estimated_cost_usd=unavailable (model price not verified), persisted_stories={}, cache_retry={cache_retry}, birth_change_and_consent_revocation=1, stale_revision_rejected=1, systems=[western.natal,bazi.four-pillars], unknown_topics_by_system={unknown_topics_by_system:?}, thai_sample={thai_sample:?}",
         generated_cases.len(),
         generated_cases.len()
     );

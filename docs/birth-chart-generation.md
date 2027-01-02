@@ -86,7 +86,10 @@ Run it only with explicit opt-in; the test loads provider settings from
 Use `CHART_STORIES_LIVE_REQUESTS=1` for a single synthetic diagnostic request;
 use `10` for the full synthetic-profile run. Fallbacks report only a sanitized
 provider failure category and, for HTTP rejection, the status code—never the
-provider's error body.
+provider's error body. The optional
+`CHART_STORIES_LIVE_PROVIDER_TIMEOUT_SECS` override is honored only with the
+explicit live-test flag and is bounded to 25–90 seconds; production remains at
+its 25-second HTTP-client timeout.
 
 ```sh
 CHART_STORIES_LIVE_TEST=1 \

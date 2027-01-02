@@ -731,6 +731,10 @@ pub trait BirthChartInterpreter: Send + Sync {
 pub trait ChartStoryInterpreter: Send + Sync {
     fn model_id(&self) -> String;
 
+    fn request_timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(25)
+    }
+
     async fn interpret(
         &self,
         input: ChartStoryProviderInput,

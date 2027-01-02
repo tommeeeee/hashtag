@@ -28,6 +28,10 @@ pub(super) fn setting(name: &str) -> Option<String> {
 
 impl Provider {
     pub(super) fn from_env() -> Result<Self, String> {
+        Self::from_env_with_request_timeout(Duration::from_secs(25))
+    }
+
+    pub(super) fn from_env_with_request_timeout(request_timeout: Duration) -> Result<Self, String> {
         let local = crate::infrastructure::persona::local::local_mode();
         let demo = env::var("DEMO_MODE").as_deref() == Ok("true");
         let real_embeddings = env::var("REAL_EMBEDDINGS").as_deref() == Ok("true")
@@ -61,7 +65,7 @@ impl Provider {
         }
         Ok(Self {
             client: Client::builder()
-                .timeout(Duration::from_secs(25))
+                .timeout(request_timeout)
                 .connect_timeout(Duration::from_secs(5))
                 .build()
                 .map_err(|_| "Cannot initialize AI client")?,

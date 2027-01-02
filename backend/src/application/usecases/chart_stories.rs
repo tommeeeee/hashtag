@@ -203,7 +203,11 @@ pub async fn generate(
             request,
             &context,
             fallback(&input, &prepared),
-            Duration::from_secs(28),
+            service
+                .chart_stories
+                .as_deref()
+                .map(|provider| provider.request_timeout() + Duration::from_secs(3))
+                .unwrap_or(Duration::from_secs(28)),
         )
         .await
     } else {
