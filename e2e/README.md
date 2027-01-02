@@ -27,6 +27,8 @@ e2e/
     └── real-model.spec.ts           # (--project=real-model)
 ```
 
+Workstream F's synthetic integration/E2E contract, known coverage gaps, and serialized run order are documented in [`docs/WORKSTREAM_F_VALIDATION.md`](../docs/WORKSTREAM_F_VALIDATION.md). Its fixture integrity check is `node --test scripts/tests/workstream-f-fixtures.test.mjs`; it does not substitute for running the integrated backend and browser flows.
+
 ## Quick Commands (Run from Project Root)
 
 ```sh
