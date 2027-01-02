@@ -1,7 +1,6 @@
 //! OpenAI-compatible embedding, match explanation, and natal chart vision provider.
-use super::{
-    demo_embedding, validate_vector, NatalChartInterpretation, DEMO_DIM,
-};
+use super::{demo_embedding, validate_vector, NatalChartInterpretation, DEMO_DIM};
+use crate::domain::chart_stories::{ChartStoryProviderResponse, ChartStoryTokenUsage};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use reqwest::Client;
 use serde_json::{json, Value};
@@ -143,8 +142,23 @@ impl Provider {
     }
 
     pub(super) async fn agent_raw(&self, system: &str, input: Value) -> Result<String, String> {
+        Ok(self
+            .agent_raw_with_token_limit(system, input, 1200)
+            .await?
+            .content)
+    }
+
+    pub(super) async fn agent_raw_with_token_limit(
+        &self,
+        system: &str,
+        input: Value,
+        max_output_tokens: u32,
+    ) -> Result<ChartStoryProviderResponse, String> {
         if self.demo {
             return Err("Remote completion disabled".into());
+        }
+        if !(512..=4096).contains(&max_output_tokens) {
+            return Err("Chart story output token limit must be 512..4096".into());
         }
         let response = self
             .client
@@ -156,7 +170,7 @@ impl Provider {
             .json(&json!({
                 "model": self.agent_model,
                 "temperature": 0,
-                "max_tokens": 1200,
+                "max_tokens": max_output_tokens,
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": system},
@@ -167,16 +181,21 @@ impl Provider {
             .await
             .map_err(|_| "Agent provider unavailable")?;
         if !response.status().is_success() {
-            return Err("Agent provider rejected request".into());
+            return Err(format!(
+                "Agent provider rejected request with HTTP {}",
+                response.status().as_u16()
+            ));
         }
         let value: Value = response
             .json()
             .await
             .map_err(|_| "Invalid agent response")?;
-        value["choices"][0]["message"]["content"]
+        let content = value["choices"][0]["message"]["content"]
             .as_str()
             .map(str::to_owned)
-            .ok_or_else(|| "Missing agent content".into())
+            .ok_or_else(|| "Missing agent content".to_owned())?;
+        let usage = token_usage(&value);
+        Ok(ChartStoryProviderResponse { content, usage })
     }
 
     async fn vision_agent(
@@ -224,6 +243,63 @@ impl Provider {
                 .ok_or("Missing Vision LLM content")?,
         )
         .map_err(|_| "Vision LLM did not return valid JSON".into())
+    }
+}
+
+fn token_usage(value: &Value) -> Option<ChartStoryTokenUsage> {
+    let usage = &value["usage"];
+    let prompt_tokens = usage["prompt_tokens"]
+        .as_u64()
+        .or_else(|| value["usageMetadata"]["promptTokenCount"].as_u64());
+    let output_tokens = usage["completion_tokens"]
+        .as_u64()
+        .or_else(|| value["usageMetadata"]["candidatesTokenCount"].as_u64());
+    let total_tokens = usage["total_tokens"]
+        .as_u64()
+        .or_else(|| value["usageMetadata"]["totalTokenCount"].as_u64());
+    (prompt_tokens.is_some() || output_tokens.is_some() || total_tokens.is_some()).then_some(
+        ChartStoryTokenUsage {
+            input_tokens: prompt_tokens,
+            output_tokens,
+            total_tokens,
+        },
+    )
+}
+
+#[cfg(test)]
+mod token_usage_tests {
+    use super::*;
+
+    #[test]
+    fn reads_openai_compatible_and_gemini_token_metadata() {
+        let openai = token_usage(&json!({
+            "usage": {
+                "prompt_tokens": 120,
+                "completion_tokens": 80,
+                "total_tokens": 200
+            }
+        }))
+        .unwrap();
+        assert_eq!(openai.input_tokens, Some(120));
+        assert_eq!(openai.output_tokens, Some(80));
+        assert_eq!(openai.total_tokens, Some(200));
+
+        let gemini = token_usage(&json!({
+            "usageMetadata": {
+                "promptTokenCount": 110,
+                "candidatesTokenCount": 70,
+                "totalTokenCount": 180
+            }
+        }))
+        .unwrap();
+        assert_eq!(gemini.input_tokens, Some(110));
+        assert_eq!(gemini.output_tokens, Some(70));
+        assert_eq!(gemini.total_tokens, Some(180));
+    }
+
+    #[test]
+    fn missing_provider_usage_remains_unavailable() {
+        assert!(token_usage(&json!({"choices": []})).is_none());
     }
 }
 

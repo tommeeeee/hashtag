@@ -11,13 +11,13 @@ use crate::domain::{
     },
     error::{AppError, ErrorKind},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, LazyLock, Mutex, Weak},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -54,6 +54,13 @@ struct PreparedStory {
     pair_revision_owners: Vec<(String, String)>,
     pair_evidence_generation: Option<String>,
     participant_details_generation: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct StoryGenerationMetrics {
+    latency_ms: u128,
+    provider_usage: Option<crate::domain::chart_stories::ChartStoryTokenUsage>,
+    estimated_cost_usd: Option<f64>,
 }
 
 static STORY_LOCKS: LazyLock<Mutex<HashMap<String, Weak<AsyncMutex<()>>>>> =
@@ -172,12 +179,17 @@ pub async fn generate(
         if let Ok(stories) = serde_json::from_value::<ChartStories>(record["story"].clone()) {
             if crate::domain::chart_stories::validate(&stories, &context).is_ok() {
                 ensure_current(service.repository.as_ref(), &owner, &prepared, &input).await?;
-                return Ok(json!({"status":"cached","story":stories,"cache_key":key}));
+                return Ok(json!({
+                    "status":"cached",
+                    "story":stories,
+                    "cache_key":key,
+                    "generation_metrics":record["generation_metrics"]
+                }));
             }
         }
     }
 
-    let (stories, fallback_reason) = if prepared.external_provider_consent {
+    let (stories, fallback_reason, metrics) = if prepared.external_provider_consent {
         let request = ChartStoryProviderInput {
             mode: input.mode,
             system: prepared.system.clone(),
@@ -190,13 +202,14 @@ pub async fn generate(
             request,
             &context,
             fallback(&input, &prepared),
-            Duration::from_secs(13),
+            Duration::from_secs(28),
         )
         .await
     } else {
         (
             fallback(&input, &prepared),
             Some("external_provider_consent_missing"),
+            None,
         )
     };
     ensure_current(service.repository.as_ref(), &owner, &prepared, &input).await?;
@@ -225,6 +238,7 @@ pub async fn generate(
                     "revision_ids": prepared.revision_ids,
                     "consent_generation": prepared.consent_generation,
                     "topic_tags": topic_tags,
+                    "generation_metrics": metrics,
                     "story": stories
                 });
                 service
@@ -240,6 +254,7 @@ pub async fn generate(
                 "revision_ids": prepared.revision_ids,
                 "consent_generation": prepared.consent_generation,
                 "topic_tags": topic_tags,
+                "generation_metrics": metrics,
                 "story": stories
             });
             service
@@ -247,13 +262,19 @@ pub async fn generate(
                 .put("chart_story", &key, &owner, "", value)
                 .await?;
         }
-        return Ok(json!({"status":"generated","story":stories,"cache_key":key}));
+        return Ok(json!({
+            "status":"generated",
+            "story":stories,
+            "cache_key":key,
+            "generation_metrics":metrics
+        }));
     }
     Ok(json!({
         "status":"calculated_fallback",
         "reason":fallback_reason.unwrap_or("provider_unavailable"),
         "story":stories,
-        "cache_key":key
+        "cache_key":key,
+        "generation_metrics":metrics
     }))
 }
 
@@ -263,25 +284,53 @@ async fn interpret_with_fallback(
     context: &ChartStoriesContext<'_>,
     fallback: ChartStories,
     timeout: Duration,
-) -> (ChartStories, Option<&'static str>) {
+) -> (
+    ChartStories,
+    Option<&'static str>,
+    Option<StoryGenerationMetrics>,
+) {
     let Some(provider) = provider else {
-        return (fallback, Some("provider_unconfigured"));
+        return (fallback, Some("provider_unconfigured"), None);
     };
+    let started = Instant::now();
     match tokio::time::timeout(timeout, provider.interpret(request)).await {
-        Ok(Ok(raw)) => match parse_and_validate(&raw, context) {
-            Ok(stories) => (stories, None),
-            Err(_) => {
-                tracing::warn!(system = %context.system, "Chart story response failed strict validation");
-                (fallback, Some("invalid_stories_v1"))
+        Ok(Ok(response)) => {
+            let metrics = StoryGenerationMetrics {
+                latency_ms: started.elapsed().as_millis(),
+                provider_usage: response.usage.clone(),
+                estimated_cost_usd: None,
+            };
+            match parse_and_validate(&response.content, context) {
+                Ok(stories) => (stories, None, Some(metrics)),
+                Err(_) => {
+                    tracing::warn!(system = %context.system, "Chart story response failed strict validation");
+                    (fallback, Some("invalid_stories_v1"), Some(metrics))
+                }
             }
-        },
+        }
         Ok(Err(_)) => {
             tracing::warn!(system = %context.system, "Chart story provider failed; using calculated fallback");
-            (fallback, Some("provider_error"))
+            (
+                fallback,
+                Some("provider_error"),
+                Some(StoryGenerationMetrics {
+                    latency_ms: started.elapsed().as_millis(),
+                    provider_usage: None,
+                    estimated_cost_usd: None,
+                }),
+            )
         }
         Err(_) => {
             tracing::warn!(system = %context.system, "Chart story provider timed out; using calculated fallback");
-            (fallback, Some("timeout"))
+            (
+                fallback,
+                Some("timeout"),
+                Some(StoryGenerationMetrics {
+                    latency_ms: started.elapsed().as_millis(),
+                    provider_usage: None,
+                    estimated_cost_usd: None,
+                }),
+            )
         }
     }
 }
@@ -675,7 +724,7 @@ async fn prepare_pair_story(
         rule_weight_version: record["rule_weight_version"].as_str().map(str::to_owned),
         external_provider_consent: provider_consent
             && details["chart_story_external_provider_consent"].as_bool() == Some(true),
-        pair_participants: participants,
+        pair_participants: participants.clone(),
         pair_evidence_generation: Some(fingerprint(record)),
         participant_details_generation: Some(fingerprint(&json!(consent_data))),
         pair_revision_owners: participants
@@ -871,11 +920,15 @@ fn contains_sensitive_value(value: &Value, sensitive_values: &[String]) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{application::ports::ChartStoryInterpreter, domain::error::ErrorKind};
+    use crate::{
+        application::ports::ChartStoryInterpreter,
+        domain::{chart_stories::ChartStoryProviderResponse, error::ErrorKind},
+    };
 
     struct MockInterpreter {
         response: String,
         delay: Duration,
+        usage: Option<crate::domain::chart_stories::ChartStoryTokenUsage>,
     }
 
     #[async_trait::async_trait]
@@ -884,9 +937,15 @@ mod tests {
             "mock-v1".into()
         }
 
-        async fn interpret(&self, _input: ChartStoryProviderInput) -> Result<String, AppError> {
+        async fn interpret(
+            &self,
+            _input: ChartStoryProviderInput,
+        ) -> Result<ChartStoryProviderResponse, AppError> {
             tokio::time::sleep(self.delay).await;
-            Ok(self.response.clone())
+            Ok(ChartStoryProviderResponse {
+                content: self.response.clone(),
+                usage: self.usage.clone(),
+            })
         }
     }
 
@@ -910,6 +969,31 @@ mod tests {
             "schema_version": "stories.v1",
             "mode": "personal",
             "system": "western.natal",
+            "personality": ["A reflective theme grounded in the supplied Sun fact."],
+            "strengths": ["No strength claim is made beyond calculated evidence."],
+            "weaknesses": ["No weakness claim is made beyond calculated evidence."],
+            "emotional_patterns": ["No emotional pattern is inferred."],
+            "relationship_patterns": ["No relationship pattern is inferred."],
+            "love_language": ["Not determined by the supplied chart facts."],
+            "ideal_partner": ["No specific partner is predicted."],
+            "compatible_characteristics": ["No compatibility conclusion is available."],
+            "relationship_challenges": ["No relationship challenge is inferred."],
+            "career": ["No career outcome is predicted."],
+            "financial_tendencies": ["No income or wealth outcome is predicted."],
+            "life_lessons": ["No life lesson is inferred."],
+            "karmic_patterns": ["No karmic pattern is inferred."],
+            "compatibility_features": ["Pair compatibility is unavailable for a personal chart."],
+            "supporting_chart_facts": ["western.sun.sign"],
+            "story_cards": [{
+                "topic": "sun_identity",
+                "headline": "Calculated Sun",
+                "text": "The calculated Sun sign is Leo.",
+                "fact_keys": [fact],
+                "rule_ids": [rule],
+                "limitations": ["This is not a prediction."]
+            }],
+            "confidence": "moderate",
+            "limitations": ["Only the supplied calculated Sun fact is interpreted."],
             "chapters": [{
                 "topic": "sun_identity",
                 "headline": "Calculated Sun",
@@ -929,13 +1013,31 @@ mod tests {
     }
 
     fn fallback_story() -> ChartStories {
-        ChartStories {
-            schema_version: "stories.v1".into(),
-            mode: ChartStoryMode::Personal,
-            system: "western.natal".into(),
-            chapters: vec![],
-            unknown_topics: vec!["sun_identity".into()],
-        }
+        let facts = HashSet::from(["western.sun.sign".to_owned()]);
+        let rules = HashSet::from(["western.tropical_longitude_to_sign.v1".to_owned()]);
+        let values = BTreeMap::from([("western.sun.sign".to_owned(), json!("leo"))]);
+        let fact_rules = BTreeMap::from([(
+            "western.sun.sign".to_owned(),
+            "western.tropical_longitude_to_sign.v1".to_owned(),
+        )]);
+        calculated_fallback_from_evidence(
+            ChartStoryMode::Personal,
+            "western.natal",
+            &["sun_identity".into()],
+            &facts,
+            &rules,
+            &values,
+            &fact_rules,
+            "en",
+        )
+    }
+
+    fn assert_fallback_covers_sun(stories: &ChartStories) {
+        assert!(stories
+            .chapters
+            .iter()
+            .any(|chapter| chapter.topic == "sun_identity"));
+        assert!(stories.unknown_topics.is_empty());
     }
 
     fn request() -> ChartStoryProviderInput {
@@ -953,7 +1055,7 @@ mod tests {
         let facts = HashSet::from(["western.sun.sign".into()]);
         let rules = HashSet::from(["western.tropical_longitude_to_sign.v1".into()]);
         let required = vec!["sun_identity".into()];
-        let (stories, reason) = interpret_with_fallback(
+        let (stories, reason, metrics) = interpret_with_fallback(
             None,
             request(),
             &context(&facts, &rules, &required),
@@ -962,7 +1064,8 @@ mod tests {
         )
         .await;
         assert_eq!(reason, Some("provider_unconfigured"));
-        assert_eq!(stories.unknown_topics, vec!["sun_identity"]);
+        assert!(metrics.is_none());
+        assert_fallback_covers_sun(&stories);
     }
 
     #[tokio::test]
@@ -973,8 +1076,9 @@ mod tests {
         let provider = MockInterpreter {
             response: response("western.sun.sign", "western.tropical_longitude_to_sign.v1"),
             delay: Duration::from_millis(20),
+            usage: None,
         };
-        let (stories, reason) = interpret_with_fallback(
+        let (stories, reason, metrics) = interpret_with_fallback(
             Some(&provider),
             request(),
             &context(&facts, &rules, &required),
@@ -983,7 +1087,40 @@ mod tests {
         )
         .await;
         assert_eq!(reason, Some("timeout"));
-        assert_eq!(stories.unknown_topics, vec!["sun_identity"]);
+        assert_eq!(
+            metrics.as_ref().map(|value| value.estimated_cost_usd),
+            Some(None)
+        );
+        assert_fallback_covers_sun(&stories);
+    }
+
+    #[tokio::test]
+    async fn valid_story_preserves_provider_usage_without_guessing_cost() {
+        let facts = HashSet::from(["western.sun.sign".into()]);
+        let rules = HashSet::from(["western.tropical_longitude_to_sign.v1".into()]);
+        let required = vec!["sun_identity".into()];
+        let provider = MockInterpreter {
+            response: response("western.sun.sign", "western.tropical_longitude_to_sign.v1"),
+            delay: Duration::ZERO,
+            usage: Some(crate::domain::chart_stories::ChartStoryTokenUsage {
+                input_tokens: Some(240),
+                output_tokens: Some(180),
+                total_tokens: Some(420),
+            }),
+        };
+        let (stories, reason, metrics) = interpret_with_fallback(
+            Some(&provider),
+            request(),
+            &context(&facts, &rules, &required),
+            fallback_story(),
+            Duration::from_secs(1),
+        )
+        .await;
+        assert_eq!(reason, None);
+        assert_eq!(stories.chapters.len(), 1);
+        let metrics = metrics.unwrap();
+        assert_eq!(metrics.provider_usage.unwrap().total_tokens, Some(420));
+        assert_eq!(metrics.estimated_cost_usd, None);
     }
 
     #[tokio::test]
@@ -1001,8 +1138,9 @@ mod tests {
             let provider = MockInterpreter {
                 response: content,
                 delay: Duration::ZERO,
+                usage: None,
             };
-            let (stories, reason) = interpret_with_fallback(
+            let (stories, reason, _) = interpret_with_fallback(
                 Some(&provider),
                 request(),
                 &context(&facts, &rules, &required),
@@ -1011,7 +1149,7 @@ mod tests {
             )
             .await;
             assert_eq!(reason, Some("invalid_stories_v1"));
-            assert_eq!(stories.unknown_topics, vec!["sun_identity"]);
+            assert_fallback_covers_sun(&stories);
         }
     }
 
@@ -1025,7 +1163,10 @@ mod tests {
                 "mock-error".into()
             }
 
-            async fn interpret(&self, _input: ChartStoryProviderInput) -> Result<String, AppError> {
+            async fn interpret(
+                &self,
+                _input: ChartStoryProviderInput,
+            ) -> Result<ChartStoryProviderResponse, AppError> {
                 Err(AppError(
                     ErrorKind::Unavailable,
                     "mock provider unavailable".into(),
@@ -1036,7 +1177,7 @@ mod tests {
         let facts = HashSet::from(["western.sun.sign".into()]);
         let rules = HashSet::from(["western.tropical_longitude_to_sign.v1".into()]);
         let required = vec!["sun_identity".into()];
-        let (stories, reason) = interpret_with_fallback(
+        let (stories, reason, _) = interpret_with_fallback(
             Some(&FailingInterpreter),
             request(),
             &context(&facts, &rules, &required),
@@ -1045,6 +1186,6 @@ mod tests {
         )
         .await;
         assert_eq!(reason, Some("provider_error"));
-        assert_eq!(stories.unknown_topics, vec!["sun_identity"]);
+        assert_fallback_covers_sun(&stories);
     }
 }
