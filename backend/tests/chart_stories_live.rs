@@ -202,7 +202,7 @@ async fn live_gemini_interpretation_pipeline_uses_app_endpoints_and_store() {
     );
 
     let profile_count = env_usize("CHART_STORIES_LIVE_REQUESTS", SYNTHETIC_PROFILE_COUNT);
-    assert!((SYNTHETIC_PROFILE_COUNT..=MAX_REQUESTS).contains(&profile_count));
+    assert!((1..=MAX_REQUESTS).contains(&profile_count));
     let concurrency = env_usize("CHART_STORIES_LIVE_CONCURRENCY", 2);
     assert!((1..=2).contains(&concurrency));
     let max_output_tokens = env_usize(
@@ -268,6 +268,7 @@ async fn live_gemini_interpretation_pipeline_uses_app_endpoints_and_store() {
     let mut thai_sample = None;
     let mut unknown_topics_by_system = std::collections::HashMap::<String, usize>::new();
     let mut fallback_reasons = std::collections::HashMap::<String, usize>::new();
+    let mut provider_failures = std::collections::HashMap::<String, usize>::new();
     let mut generated_cases = Vec::new();
     for (case, (status, response)) in &results {
         assert_eq!(*status, StatusCode::OK, "chart story endpoint failed");
@@ -276,6 +277,18 @@ async fn live_gemini_interpretation_pipeline_uses_app_endpoints_and_store() {
             assert_eq!(response["status"], "calculated_fallback");
             let reason = response["reason"].as_str().unwrap_or("missing_reason");
             *fallback_reasons.entry(reason.to_owned()).or_default() += 1;
+            if let Some(failure) = response["generation_metrics"]["provider_failure"].as_object() {
+                let kind = failure
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown");
+                let label = failure
+                    .get("status_code")
+                    .and_then(Value::as_u64)
+                    .map(|status| format!("{kind}:{status}"))
+                    .unwrap_or_else(|| kind.to_owned());
+                *provider_failures.entry(label).or_default() += 1;
+            }
         } else {
             generated_cases.push(case.clone());
         }
@@ -466,7 +479,7 @@ async fn live_gemini_interpretation_pipeline_uses_app_endpoints_and_store() {
     assert_ne!(fallback["cache_key"], first_cache_key);
 
     println!(
-        "App endpoint live run: synthetic_profiles={profile_count}, interpretation_requests={profile_count}, generated={}, fallbacks={fallback_reasons:?}, concurrency={concurrency}, output_token_cap_per_request={max_output_tokens}, output_token_budget={output_token_budget}, input_tokens={total_input_tokens:?}, output_tokens={total_output_tokens:?}, total_tokens={total_reported_tokens:?}, summed_latency_ms={total_latency_ms}, estimated_cost_usd=unavailable (model price not verified), persisted_stories={}, cache_retry={cache_retry}, birth_change_and_consent_revocation=1, stale_revision_rejected=1, systems=[western.natal,bazi.four-pillars], unknown_topics_by_system={unknown_topics_by_system:?}, thai_sample={thai_sample:?}",
+        "App endpoint live run: synthetic_profiles={profile_count}, interpretation_requests={profile_count}, generated={}, fallbacks={fallback_reasons:?}, provider_failures={provider_failures:?}, concurrency={concurrency}, output_token_cap_per_request={max_output_tokens}, output_token_budget={output_token_budget}, input_tokens={total_input_tokens:?}, output_tokens={total_output_tokens:?}, total_tokens={total_reported_tokens:?}, summed_latency_ms={total_latency_ms}, estimated_cost_usd=unavailable (model price not verified), persisted_stories={}, cache_retry={cache_retry}, birth_change_and_consent_revocation=1, stale_revision_rejected=1, systems=[western.natal,bazi.four-pillars], unknown_topics_by_system={unknown_topics_by_system:?}, thai_sample={thai_sample:?}",
         generated_cases.len(),
         generated_cases.len()
     );

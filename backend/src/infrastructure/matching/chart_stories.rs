@@ -1,12 +1,9 @@
 use super::provider::Provider;
 use crate::{
     application::ports::ChartStoryInterpreter,
-    domain::{
-        chart_stories::{
-            ChartStoryMode, ChartStoryProviderInput, ChartStoryProviderResponse,
-            STORIES_PROMPT_VERSION,
-        },
-        error::{AppError, ErrorKind},
+    domain::chart_stories::{
+        ChartStoryMode, ChartStoryProviderError, ChartStoryProviderFailureKind,
+        ChartStoryProviderInput, ChartStoryProviderResponse, STORIES_PROMPT_VERSION,
     },
 };
 use serde_json::json;
@@ -30,11 +27,10 @@ impl ChartStoryInterpreter for ProviderChartStories {
     async fn interpret(
         &self,
         input: ChartStoryProviderInput,
-    ) -> Result<ChartStoryProviderResponse, AppError> {
+    ) -> Result<ChartStoryProviderResponse, ChartStoryProviderError> {
         if !matches!(input.locale.as_str(), "en" | "th") {
-            return Err(AppError(
-                ErrorKind::Invalid,
-                "Chart story locale must be en or th".into(),
+            return Err(ChartStoryProviderError::new(
+                ChartStoryProviderFailureKind::Configuration,
             ));
         }
         let system = match (input.mode, input.system.as_str()) {
@@ -44,34 +40,26 @@ impl ChartStoryInterpreter for ProviderChartStories {
             (ChartStoryMode::Synthesis, _) => SYNTHESIS_V1,
             (ChartStoryMode::Pair, "pair") => PAIR_V1,
             _ => {
-                return Err(AppError(
-                    ErrorKind::Invalid,
-                    "Unsupported chart story mode and system combination".into(),
+                return Err(ChartStoryProviderError::new(
+                    ChartStoryProviderFailureKind::Configuration,
                 ))
             }
         };
-        let provider = Provider::from_env().map_err(|message| {
-            AppError(
-                ErrorKind::Unavailable,
-                format!("Chart story provider unavailable: {message}"),
-            )
+        let provider = Provider::from_env().map_err(|_| {
+            ChartStoryProviderError::new(ChartStoryProviderFailureKind::Configuration)
         })?;
         let max_output_tokens = env::var("CHART_STORIES_MAX_OUTPUT_TOKENS")
             .ok()
             .map(|value| {
                 value.parse::<u32>().map_err(|_| {
-                    AppError(
-                        ErrorKind::Invalid,
-                        "CHART_STORIES_MAX_OUTPUT_TOKENS must be an integer".into(),
-                    )
+                    ChartStoryProviderError::new(ChartStoryProviderFailureKind::Configuration)
                 })
             })
             .transpose()?
             .unwrap_or(4096);
         if !(512..=4096).contains(&max_output_tokens) {
-            return Err(AppError(
-                ErrorKind::Invalid,
-                "CHART_STORIES_MAX_OUTPUT_TOKENS must be 512..4096".into(),
+            return Err(ChartStoryProviderError::new(
+                ChartStoryProviderFailureKind::Configuration,
             ));
         }
         let prompt = format!("{STORIES_PROMPT_VERSION}\n{system}\n{OUTPUT_CONTRACT}");
@@ -87,17 +75,6 @@ impl ChartStoryInterpreter for ProviderChartStories {
             provider.agent_raw_with_token_limit(&prompt, payload, max_output_tokens),
         )
         .await
-        .map_err(|_| {
-            AppError(
-                ErrorKind::Unavailable,
-                "Chart story generation timed out".into(),
-            )
-        })?
-        .map_err(|message| {
-            AppError(
-                ErrorKind::Unavailable,
-                format!("Chart story generation failed: {message}"),
-            )
-        })
+        .map_err(|_| ChartStoryProviderError::new(ChartStoryProviderFailureKind::Timeout))?
     }
 }

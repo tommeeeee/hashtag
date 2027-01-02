@@ -1,6 +1,6 @@
 //! Dependency inversion boundary: use cases know these contracts, never adapters.
 use crate::domain::{
-    chart_stories::{ChartStoryProviderInput, ChartStoryProviderResponse},
+    chart_stories::{ChartStoryProviderError, ChartStoryProviderInput, ChartStoryProviderResponse},
     entities::{Candidate, NotificationItem, OutboxEvent, Profile, PromptCriteria, User},
     error::{AppError, DomainError},
     match_history::MatchImpression,
@@ -734,5 +734,5 @@ pub trait ChartStoryInterpreter: Send + Sync {
     async fn interpret(
         &self,
         input: ChartStoryProviderInput,
-    ) -> Result<ChartStoryProviderResponse, AppError>;
+    ) -> Result<ChartStoryProviderResponse, ChartStoryProviderError>;
 }

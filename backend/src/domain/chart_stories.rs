@@ -117,6 +117,102 @@ pub struct ChartStoryProviderResponse {
     pub usage: Option<ChartStoryTokenUsage>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ChartStoryProviderFailureKind {
+    Configuration,
+    Disabled,
+    Transport,
+    Timeout,
+    HttpRejected,
+    InvalidResponse,
+    MissingContent,
+    StoryValidation,
+}
+
+impl ChartStoryProviderFailureKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Configuration => "configuration",
+            Self::Disabled => "disabled",
+            Self::Transport => "transport",
+            Self::Timeout => "timeout",
+            Self::HttpRejected => "http_rejected",
+            Self::InvalidResponse => "invalid_response",
+            Self::MissingContent => "missing_content",
+            Self::StoryValidation => "story_validation",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ChartStoryProviderFailure {
+    pub kind: ChartStoryProviderFailureKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_code: Option<u16>,
+}
+
+impl ChartStoryProviderFailure {
+    pub fn new(kind: ChartStoryProviderFailureKind) -> Self {
+        Self {
+            kind,
+            status_code: None,
+        }
+    }
+
+    pub fn http_rejected(status_code: u16) -> Self {
+        Self {
+            kind: ChartStoryProviderFailureKind::HttpRejected,
+            status_code: Some(status_code),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ChartStoryProviderError {
+    pub failure: ChartStoryProviderFailure,
+}
+
+impl ChartStoryProviderError {
+    pub fn new(kind: ChartStoryProviderFailureKind) -> Self {
+        Self {
+            failure: ChartStoryProviderFailure::new(kind),
+        }
+    }
+
+    pub fn http_rejected(status_code: u16) -> Self {
+        Self {
+            failure: ChartStoryProviderFailure::http_rejected(status_code),
+        }
+    }
+
+    pub fn with_status(kind: ChartStoryProviderFailureKind, status_code: u16) -> Self {
+        Self {
+            failure: ChartStoryProviderFailure {
+                kind,
+                status_code: Some(status_code),
+            },
+        }
+    }
+}
+
+impl std::fmt::Display for ChartStoryProviderError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(status_code) = self.failure.status_code {
+            write!(
+                f,
+                "chart story provider {} (HTTP {status_code})",
+                self.failure.kind.as_str()
+            )
+        } else {
+            write!(f, "chart story provider {}", self.failure.kind.as_str())
+        }
+    }
+}
+
+impl std::error::Error for ChartStoryProviderError {}
+
 pub struct ChartStoriesContext<'a> {
     pub mode: ChartStoryMode,
     pub system: &'a str,

@@ -1,6 +1,9 @@
 //! OpenAI-compatible embedding, match explanation, and natal chart vision provider.
 use super::{demo_embedding, validate_vector, NatalChartInterpretation, DEMO_DIM};
-use crate::domain::chart_stories::{ChartStoryProviderResponse, ChartStoryTokenUsage};
+use crate::domain::chart_stories::{
+    ChartStoryProviderError, ChartStoryProviderFailureKind, ChartStoryProviderResponse,
+    ChartStoryTokenUsage,
+};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use reqwest::Client;
 use serde_json::{json, Value};
@@ -144,7 +147,35 @@ impl Provider {
     pub(super) async fn agent_raw(&self, system: &str, input: Value) -> Result<String, String> {
         Ok(self
             .agent_raw_with_token_limit(system, input, 1200)
-            .await?
+            .await
+            .map_err(|error| {
+                let failure = error.failure;
+                match failure.kind {
+                    ChartStoryProviderFailureKind::Disabled => {
+                        "Remote completion disabled".to_owned()
+                    }
+                    ChartStoryProviderFailureKind::Configuration => {
+                        "Invalid agent provider configuration".to_owned()
+                    }
+                    ChartStoryProviderFailureKind::Transport
+                    | ChartStoryProviderFailureKind::Timeout => {
+                        "Agent provider unavailable".to_owned()
+                    }
+                    ChartStoryProviderFailureKind::HttpRejected => format!(
+                        "Agent provider rejected request with HTTP {}",
+                        failure.status_code.unwrap_or_default()
+                    ),
+                    ChartStoryProviderFailureKind::InvalidResponse => {
+                        "Invalid agent response".to_owned()
+                    }
+                    ChartStoryProviderFailureKind::MissingContent => {
+                        "Missing agent content".to_owned()
+                    }
+                    ChartStoryProviderFailureKind::StoryValidation => {
+                        "Agent response validation failed".to_owned()
+                    }
+                }
+            })?
             .content)
     }
 
@@ -153,12 +184,16 @@ impl Provider {
         system: &str,
         input: Value,
         max_output_tokens: u32,
-    ) -> Result<ChartStoryProviderResponse, String> {
+    ) -> Result<ChartStoryProviderResponse, ChartStoryProviderError> {
         if self.demo {
-            return Err("Remote completion disabled".into());
+            return Err(ChartStoryProviderError::new(
+                ChartStoryProviderFailureKind::Disabled,
+            ));
         }
         if !(512..=4096).contains(&max_output_tokens) {
-            return Err("Chart story output token limit must be 512..4096".into());
+            return Err(ChartStoryProviderError::new(
+                ChartStoryProviderFailureKind::Configuration,
+            ));
         }
         let response = self
             .client
@@ -179,21 +214,61 @@ impl Provider {
             }))
             .send()
             .await
-            .map_err(|_| "Agent provider unavailable")?;
+            .map_err(|error| {
+                let kind = if error.is_timeout() {
+                    ChartStoryProviderFailureKind::Timeout
+                } else if error.is_builder() {
+                    ChartStoryProviderFailureKind::Configuration
+                } else {
+                    ChartStoryProviderFailureKind::Transport
+                };
+                tracing::warn!(
+                    failure_kind = kind.as_str(),
+                    timeout = error.is_timeout(),
+                    connect = error.is_connect(),
+                    "Chart story provider request failed"
+                );
+                ChartStoryProviderError::new(kind)
+            })?;
         if !response.status().is_success() {
-            return Err(format!(
-                "Agent provider rejected request with HTTP {}",
-                response.status().as_u16()
-            ));
+            let status_code = response.status().as_u16();
+            tracing::warn!(
+                failure_kind = "http_rejected",
+                status_code,
+                "Chart story provider rejected request"
+            );
+            return Err(ChartStoryProviderError::http_rejected(status_code));
         }
-        let value: Value = response
-            .json()
-            .await
-            .map_err(|_| "Invalid agent response")?;
+        let status_code = response.status().as_u16();
+        let value: Value = response.json().await.map_err(|error| {
+            let kind = if error.is_timeout() {
+                ChartStoryProviderFailureKind::Timeout
+            } else if error.is_decode() {
+                ChartStoryProviderFailureKind::InvalidResponse
+            } else {
+                ChartStoryProviderFailureKind::Transport
+            };
+            tracing::warn!(
+                failure_kind = kind.as_str(),
+                timeout = error.is_timeout(),
+                decode = error.is_decode(),
+                "Chart story provider response could not be read"
+            );
+            ChartStoryProviderError::with_status(kind, status_code)
+        })?;
         let content = value["choices"][0]["message"]["content"]
             .as_str()
             .map(str::to_owned)
-            .ok_or_else(|| "Missing agent content".to_owned())?;
+            .ok_or_else(|| {
+                tracing::warn!(
+                    failure_kind = "missing_content",
+                    "Chart story provider response omitted content"
+                );
+                ChartStoryProviderError::with_status(
+                    ChartStoryProviderFailureKind::MissingContent,
+                    status_code,
+                )
+            })?;
         let usage = token_usage(&value);
         Ok(ChartStoryProviderResponse { content, usage })
     }
@@ -269,6 +344,7 @@ fn token_usage(value: &Value) -> Option<ChartStoryTokenUsage> {
 #[cfg(test)]
 mod token_usage_tests {
     use super::*;
+    use axum::{http::StatusCode, routing::post, Router};
 
     #[test]
     fn reads_openai_compatible_and_gemini_token_metadata() {
@@ -300,6 +376,80 @@ mod token_usage_tests {
     #[test]
     fn missing_provider_usage_remains_unavailable() {
         assert!(token_usage(&json!({"choices": []})).is_none());
+    }
+
+    #[tokio::test]
+    async fn chart_story_http_rejection_exposes_only_status() {
+        let app = Router::new().route(
+            "/chat/completions",
+            post(|| async { (StatusCode::UNAUTHORIZED, "sensitive provider response") }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let provider = Provider {
+            client: Client::new(),
+            demo: false,
+            is_gemini: true,
+            embedding_base: base.clone(),
+            embedding_key: "test".into(),
+            embedding_model: "test".into(),
+            agent_base: base,
+            agent_key: "test".into(),
+            agent_model: "gemini-test".into(),
+            dimensions: 1,
+        };
+
+        let error = provider
+            .agent_raw_with_token_limit("system", json!({}), 512)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.failure.kind,
+            ChartStoryProviderFailureKind::HttpRejected
+        );
+        assert_eq!(error.failure.status_code, Some(401));
+        assert!(!error.to_string().contains("sensitive provider response"));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn chart_story_invalid_response_preserves_http_status() {
+        let app = Router::new().route(
+            "/chat/completions",
+            post(|| async { (StatusCode::OK, "sensitive malformed response") }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let provider = Provider {
+            client: Client::new(),
+            demo: false,
+            is_gemini: true,
+            embedding_base: base.clone(),
+            embedding_key: "test".into(),
+            embedding_model: "test".into(),
+            agent_base: base,
+            agent_key: "test".into(),
+            agent_model: "gemini-test".into(),
+            dimensions: 1,
+        };
+
+        let error = provider
+            .agent_raw_with_token_limit("system", json!({}), 512)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.failure.kind,
+            ChartStoryProviderFailureKind::InvalidResponse
+        );
+        assert_eq!(error.failure.status_code, Some(200));
+        assert!(!error.to_string().contains("sensitive malformed response"));
+        server.abort();
     }
 }
 

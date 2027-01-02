@@ -82,7 +82,11 @@ This is not matching E2E coverage. It does not test Matrix interpretation or
 synastry because validated Matrix facts and pair rules are not integrated.
 
 Run it only with explicit opt-in; the test loads provider settings from
-`/Users/nammon/dev/hastag/.env` at runtime and does not log keys or payloads:
+`/Users/nammon/dev/hastag/.env` at runtime and does not log keys or payloads.
+Use `CHART_STORIES_LIVE_REQUESTS=1` for a single synthetic diagnostic request;
+use `10` for the full synthetic-profile run. Fallbacks report only a sanitized
+provider failure category and, for HTTP rejection, the status code—never the
+provider's error body.
 
 ```sh
 CHART_STORIES_LIVE_TEST=1 \

@@ -6,8 +6,8 @@ use crate::domain::{
     chart_generation::ChartRevision,
     chart_stories::{
         cache_key, calculated_fallback_from_evidence, parse_and_validate, required_topics,
-        ChartStories, ChartStoriesContext, ChartStoryMode, ChartStoryProviderInput,
-        STORIES_PROMPT_VERSION,
+        ChartStories, ChartStoriesContext, ChartStoryMode, ChartStoryProviderFailure,
+        ChartStoryProviderFailureKind, ChartStoryProviderInput, STORIES_PROMPT_VERSION,
     },
     error::{AppError, ErrorKind},
 };
@@ -61,6 +61,7 @@ struct StoryGenerationMetrics {
     latency_ms: u128,
     provider_usage: Option<crate::domain::chart_stories::ChartStoryTokenUsage>,
     estimated_cost_usd: Option<f64>,
+    provider_failure: Option<ChartStoryProviderFailure>,
 }
 
 static STORY_LOCKS: LazyLock<Mutex<HashMap<String, Weak<AsyncMutex<()>>>>> =
@@ -299,17 +300,33 @@ async fn interpret_with_fallback(
                 latency_ms: started.elapsed().as_millis(),
                 provider_usage: response.usage.clone(),
                 estimated_cost_usd: None,
+                provider_failure: None,
             };
             match parse_and_validate(&response.content, context) {
                 Ok(stories) => (stories, None, Some(metrics)),
                 Err(_) => {
-                    tracing::warn!(system = %context.system, "Chart story response failed strict validation");
+                    tracing::warn!(
+                        system = %context.system,
+                        failure_kind = "story_validation",
+                        "Chart story response failed strict validation"
+                    );
+                    let metrics = StoryGenerationMetrics {
+                        provider_failure: Some(ChartStoryProviderFailure::new(
+                            ChartStoryProviderFailureKind::StoryValidation,
+                        )),
+                        ..metrics
+                    };
                     (fallback, Some("invalid_stories_v1"), Some(metrics))
                 }
             }
         }
-        Ok(Err(_)) => {
-            tracing::warn!(system = %context.system, "Chart story provider failed; using calculated fallback");
+        Ok(Err(error)) => {
+            tracing::warn!(
+                system = %context.system,
+                failure_kind = error.failure.kind.as_str(),
+                status_code = error.failure.status_code,
+                "Chart story provider failed; using calculated fallback"
+            );
             (
                 fallback,
                 Some("provider_error"),
@@ -317,11 +334,16 @@ async fn interpret_with_fallback(
                     latency_ms: started.elapsed().as_millis(),
                     provider_usage: None,
                     estimated_cost_usd: None,
+                    provider_failure: Some(error.failure),
                 }),
             )
         }
         Err(_) => {
-            tracing::warn!(system = %context.system, "Chart story provider timed out; using calculated fallback");
+            tracing::warn!(
+                system = %context.system,
+                failure_kind = "timeout",
+                "Chart story provider timed out; using calculated fallback"
+            );
             (
                 fallback,
                 Some("timeout"),
@@ -329,6 +351,9 @@ async fn interpret_with_fallback(
                     latency_ms: started.elapsed().as_millis(),
                     provider_usage: None,
                     estimated_cost_usd: None,
+                    provider_failure: Some(ChartStoryProviderFailure::new(
+                        ChartStoryProviderFailureKind::Timeout,
+                    )),
                 }),
             )
         }
@@ -922,7 +947,9 @@ mod tests {
     use super::*;
     use crate::{
         application::ports::ChartStoryInterpreter,
-        domain::{chart_stories::ChartStoryProviderResponse, error::ErrorKind},
+        domain::chart_stories::{
+            ChartStoryProviderError, ChartStoryProviderFailureKind, ChartStoryProviderResponse,
+        },
     };
 
     struct MockInterpreter {
@@ -940,7 +967,7 @@ mod tests {
         async fn interpret(
             &self,
             _input: ChartStoryProviderInput,
-        ) -> Result<ChartStoryProviderResponse, AppError> {
+        ) -> Result<ChartStoryProviderResponse, ChartStoryProviderError> {
             tokio::time::sleep(self.delay).await;
             Ok(ChartStoryProviderResponse {
                 content: self.response.clone(),
@@ -1140,7 +1167,7 @@ mod tests {
                 delay: Duration::ZERO,
                 usage: None,
             };
-            let (stories, reason, _) = interpret_with_fallback(
+            let (stories, reason, metrics) = interpret_with_fallback(
                 Some(&provider),
                 request(),
                 &context(&facts, &rules, &required),
@@ -1149,6 +1176,10 @@ mod tests {
             )
             .await;
             assert_eq!(reason, Some("invalid_stories_v1"));
+            assert_eq!(
+                metrics.unwrap().provider_failure.unwrap().kind,
+                ChartStoryProviderFailureKind::StoryValidation
+            );
             assert_fallback_covers_sun(&stories);
         }
     }
@@ -1166,10 +1197,9 @@ mod tests {
             async fn interpret(
                 &self,
                 _input: ChartStoryProviderInput,
-            ) -> Result<ChartStoryProviderResponse, AppError> {
-                Err(AppError(
-                    ErrorKind::Unavailable,
-                    "mock provider unavailable".into(),
+            ) -> Result<ChartStoryProviderResponse, ChartStoryProviderError> {
+                Err(ChartStoryProviderError::new(
+                    ChartStoryProviderFailureKind::Transport,
                 ))
             }
         }
@@ -1177,7 +1207,7 @@ mod tests {
         let facts = HashSet::from(["western.sun.sign".into()]);
         let rules = HashSet::from(["western.tropical_longitude_to_sign.v1".into()]);
         let required = vec!["sun_identity".into()];
-        let (stories, reason, _) = interpret_with_fallback(
+        let (stories, reason, metrics) = interpret_with_fallback(
             Some(&FailingInterpreter),
             request(),
             &context(&facts, &rules, &required),
@@ -1186,6 +1216,9 @@ mod tests {
         )
         .await;
         assert_eq!(reason, Some("provider_error"));
+        let failure = metrics.unwrap().provider_failure.unwrap();
+        assert_eq!(failure.kind, ChartStoryProviderFailureKind::Transport);
+        assert_eq!(failure.status_code, None);
         assert_fallback_covers_sun(&stories);
     }
 }
