@@ -6,12 +6,14 @@ use super::super::services::{
 };
 use super::profile_details::require_astrology_consent;
 use crate::domain::{
-    chart_generation::{self, BirthPlaceInput, BirthRecordInput, ChartRevision},
+    chart_generation::{self, BirthPlaceInput, BirthRecordInput},
     entities::{Candidate, Profile},
     error::AppError,
+    matrix_arcana::{self, MATRIX_SYSTEM},
     profile_details::ProfileDetails,
 };
 use chrono::Utc;
+use serde::Serialize;
 use serde_json::{json, Value};
 
 #[tracing::instrument(skip(service, token), fields(user_id = tracing::field::Empty))]
@@ -37,14 +39,12 @@ pub async fn birth_charts_get(service: &Services, token: Option<&str>) -> AppRes
     };
     Ok(json!({
         "western": latest("western.natal"),
-        "bazi": latest("bazi.four-pillars")
+        "bazi": latest("bazi.four-pillars"),
+        "matrix": latest(MATRIX_SYSTEM)
     }))
 }
 
-pub async fn birth_charts_generate(
-    service: &Services,
-    token: Option<&str>,
-) -> AppResult {
+pub async fn birth_charts_generate(service: &Services, token: Option<&str>) -> AppResult {
     let uid = user(service.repository.as_ref(), token).await?;
     let profile_details = service
         .repository
@@ -56,22 +56,6 @@ pub async fn birth_charts_generate(
                 "Saved profile birth details are required before chart generation".into(),
             )
         })?;
-    let place_id = profile_details
-        .get("birth_place")
-        .and_then(|value| value.get("id"))
-        .and_then(Value::as_str)
-        .ok_or_else(|| invalid("Choose a saved birth city before chart generation"))?;
-    let place = service
-        .repository
-        .get("birth_place", place_id)
-        .await?
-        .ok_or_else(|| {
-            AppError(
-                crate::domain::error::ErrorKind::NotFound,
-                "The saved birth city is no longer available".into(),
-            )
-        })?;
-    let input = birth_input_from_profile_details(&profile_details, place_id, &place)?;
     let revisions = service
         .repository
         .list("birth_chart_revision", Some(&uid))
@@ -86,16 +70,58 @@ pub async fn birth_charts_generate(
             .saturating_add(1)
             .max(1)
     };
-    let charts = chart_generation::generate(
-        &input,
+    let birth_date = profile_details["birth_date"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| invalid("A saved Gregorian birth date is required"))?;
+    if profile_details["birth_date_precision"].as_str() != Some("exact") {
+        return Err(invalid(
+            "An exact Gregorian birth date is required to generate charts",
+        ));
+    }
+    if profile_details["astrology_consent"].as_bool() != Some(true) {
+        return Err(AppError(
+            crate::domain::error::ErrorKind::Forbidden,
+            "Astrology consent is required before generating charts".into(),
+        ));
+    }
+    let matrix = matrix_arcana::generate(
+        birth_date,
         &uid,
-        next_revision("western.natal"),
-        next_revision("bazi.four-pillars"),
+        next_revision(MATRIX_SYSTEM),
+        true,
+        profile_details["birth_chart_matching_consent"].as_bool() == Some(true),
     )
     .map_err(|message| AppError(crate::domain::error::ErrorKind::Invalid, message))?;
-    persist_chart(service, &uid, &charts.western).await?;
-    persist_chart(service, &uid, &charts.bazi).await?;
-    Ok(json!({"western":charts.western,"bazi":charts.bazi}))
+    let (western, bazi) = if let Some(place_id) = profile_details["birth_place"]["id"].as_str() {
+        let place = service
+            .repository
+            .get("birth_place", place_id)
+            .await?
+            .ok_or_else(|| {
+                AppError(
+                    crate::domain::error::ErrorKind::NotFound,
+                    "The saved birth city is no longer available".into(),
+                )
+            })?;
+        let input = birth_input_from_profile_details(&profile_details, place_id, &place)?;
+        let charts = chart_generation::generate(
+            &input,
+            &uid,
+            next_revision("western.natal"),
+            next_revision("bazi.four-pillars"),
+        )
+        .map_err(|message| AppError(crate::domain::error::ErrorKind::Invalid, message))?;
+        (Some(charts.western), Some(charts.bazi))
+    } else {
+        (None, None)
+    };
+    persist_chart(service, &uid, &matrix.chart_id, &matrix).await?;
+    if let (Some(western), Some(bazi)) = (&western, &bazi) {
+        persist_chart(service, &uid, &western.chart_id, western).await?;
+        persist_chart(service, &uid, &bazi.chart_id, bazi).await?;
+    }
+    Ok(json!({"western":western,"bazi":bazi,"matrix":matrix}))
 }
 
 fn birth_input_from_profile_details(
@@ -103,12 +129,8 @@ fn birth_input_from_profile_details(
     place_id: &str,
     place: &Value,
 ) -> Result<BirthRecordInput, AppError> {
-    let error = |message: &str| {
-        AppError(
-            crate::domain::error::ErrorKind::Invalid,
-            message.to_owned(),
-        )
-    };
+    let error =
+        |message: &str| AppError(crate::domain::error::ErrorKind::Invalid, message.to_owned());
     if details["astrology_consent"].as_bool() != Some(true) {
         return Err(AppError(
             crate::domain::error::ErrorKind::Forbidden,
@@ -139,13 +161,14 @@ fn birth_input_from_profile_details(
         .as_str()
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
-    let birth_time = if time_precision == "exact" {
-        Some(birth_time_entered.clone().ok_or_else(|| {
-            error("Exact birth-time precision requires a saved local birth time")
-        })?)
-    } else {
-        None
-    };
+    let birth_time =
+        if time_precision == "exact" {
+            Some(birth_time_entered.clone().ok_or_else(|| {
+                error("Exact birth-time precision requires a saved local birth time")
+            })?)
+        } else {
+            None
+        };
 
     let birth_calendar = details["birth_calendar"]
         .as_str()
@@ -188,9 +211,7 @@ fn birth_input_from_profile_details(
         birth_time,
         timezone: timezone.to_owned(),
         utc_offset_seconds,
-        birth_date_entered: details["birth_date_entered"]
-            .as_str()
-            .map(str::to_owned),
+        birth_date_entered: details["birth_date_entered"].as_str().map(str::to_owned),
         birth_date_precision: date_precision.to_owned(),
         birth_calendar: birth_calendar.to_owned(),
         birth_time_entered,
@@ -226,15 +247,16 @@ pub async fn birth_charts_clear(service: &Services, token: Option<&str>) -> AppR
     Ok(json!({"status":"deleted","charts":[]}))
 }
 
-async fn persist_chart(
+async fn persist_chart<T: Serialize>(
     service: &Services,
     uid: &str,
-    chart: &ChartRevision,
+    chart_id: &str,
+    chart: &T,
 ) -> Result<(), AppError> {
     let value = serde_json::to_value(chart).map_err(|_| invalid("Invalid generated chart"))?;
     service
         .repository
-        .put("birth_chart_revision", &chart.chart_id, uid, "", value)
+        .put("birth_chart_revision", chart_id, uid, "", value)
         .await
 }
 
@@ -450,12 +472,9 @@ mod chart_profile_details_tests {
     fn approximate_time_is_preserved_but_not_used_for_calculation() {
         let mut approximate_time = details();
         approximate_time["birth_time_precision"] = json!("approximate");
-        let input = birth_input_from_profile_details(
-            &approximate_time,
-            "bangkok-th",
-            &catalog_place(),
-        )
-        .unwrap();
+        let input =
+            birth_input_from_profile_details(&approximate_time, "bangkok-th", &catalog_place())
+                .unwrap();
 
         assert!(input.birth_time.is_none());
         assert_eq!(input.birth_time_entered.as_deref(), Some("14:35"));

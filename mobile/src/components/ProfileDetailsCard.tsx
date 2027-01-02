@@ -60,7 +60,7 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
   const [saving, setSaving] = useState(false);
   const [ageEligible, setAgeEligible] = useState(false);
   const [canonicalBirthDate, setCanonicalBirthDate] = useState('');
-  const [charts, setCharts] = useState<GeneratedCharts>({western: null, bazi: null});
+  const [charts, setCharts] = useState<GeneratedCharts>({western: null, bazi: null, matrix: null});
   const [chartsLoading, setChartsLoading] = useState(false);
   const [chartsBusy, setChartsBusy] = useState(false);
   const [useChartsForMatching, setUseChartsForMatching] = useState(false);
@@ -117,6 +117,7 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
         const next = {
           western: result.western ?? null,
           bazi: result.bazi ?? null,
+          matrix: result.matrix ?? null,
         };
         setCharts(next);
       })
@@ -187,7 +188,7 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
       setUseChartsForMatching(result.details.birth_chart_matching_consent);
       setDetailsDirty(false);
       if (result.charts_invalidated) {
-        setCharts({western: null, bazi: null});
+        setCharts({western: null, bazi: null, matrix: null});
         setChartMessage(result.astrology_data_cleared
           ? 'Birth-chart revisions and cached search results were deleted.'
           : 'Birth details changed. Previous chart revisions and cached search results were deleted.');
@@ -209,8 +210,8 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
       setChartError('Save your birth details before creating charts.');
       return;
     }
-    if (!canonicalBirthDate || datePrecision !== 'exact' || !place || !ageEligible) {
-      setChartError('Save an exact date, choose the confirmed birth city, and verify 18+ before creating charts.');
+    if (!canonicalBirthDate || datePrecision !== 'exact' || !ageEligible) {
+      setChartError('Save an exact date and verify 18+ before creating the Matrix chart.');
       return;
     }
     if (!astrologyConsent) {
@@ -222,8 +223,10 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
     setChartMessage('');
     try {
       const result = await generateCharts();
-      setCharts({western: result.western, bazi: result.bazi});
-      setChartMessage('Western natal and BaZi charts were calculated from the confirmed details above.');
+      setCharts({western: result.western, bazi: result.bazi, matrix: result.matrix});
+      setChartMessage(result.western && result.bazi
+        ? 'Matrix, Western natal, and BaZi charts were calculated from the confirmed details above.'
+        : 'Matrix of Destiny was calculated from your saved Gregorian birth date. Add a confirmed birth city for Western natal and BaZi charts.');
     } catch (reason) {
       setChartError(reason instanceof Error ? reason.message : 'Could not create birth charts');
     } finally {
@@ -237,7 +240,7 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
     setChartMessage('');
     try {
       await clearGeneratedCharts();
-      setCharts({western: null, bazi: null});
+      setCharts({western: null, bazi: null, matrix: null});
       setUseChartsForMatching(false);
       setConfirmDeleteCharts(false);
       setChartMessage('All generated chart revisions were deleted.');
@@ -392,7 +395,7 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
         markDetailsDirty();
         setChartsLoading(value);
         if (!value) {
-          setCharts({western: null, bazi: null});
+          setCharts({western: null, bazi: null, matrix: null});
           setUseChartsForMatching(false);
           setChartsLoading(false);
           setBirthTime('');
@@ -466,25 +469,26 @@ export default function ProfileDetailsCard({onAgeEligibilityChange}: Props) {
             },
           )}
           <Text style={s.note}>
-            Both charts use only the saved birth date, exact local time, and the confirmed IANA time zone. Approximate or unknown time is omitted; no ascendant or houses are invented.
+            Matrix uses only the saved Gregorian date and is independent of time, place, timezone, and MBTI. Western natal and BaZi require the confirmed birth city; unavailable time-dependent facts remain omitted or uncertain.
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Create both birth charts"
-            disabled={chartsBusy || chartsLoading || detailsDirty || !astrologyConsent || !ageEligible || datePrecision !== 'exact' || !place}
+            accessibilityLabel="Create Matrix and available birth charts"
+            disabled={chartsBusy || chartsLoading || detailsDirty || !astrologyConsent || !ageEligible || datePrecision !== 'exact'}
             onPress={() => void createCharts()}
-            style={[s.saveButton, (chartsBusy || chartsLoading || detailsDirty || !astrologyConsent || !ageEligible || datePrecision !== 'exact' || !place) && s.disabled]}
+            style={[s.saveButton, (chartsBusy || chartsLoading || detailsDirty || !astrologyConsent || !ageEligible || datePrecision !== 'exact') && s.disabled]}
           >
-            <Text style={s.saveText}>{chartsBusy ? 'Calculating…' : 'Create both charts'}</Text>
+            <Text style={s.saveText}>{chartsBusy ? 'Calculating…' : 'Create Matrix and available charts'}</Text>
           </Pressable>
           {chartsLoading && <Text style={s.note}>Loading saved chart revisions…</Text>}
           {[
             ['western', 'Western natal chart', charts.western],
             ['bazi', 'BaZi four pillars', charts.bazi],
+            ['matrix', 'Matrix of Destiny · Life Path and Arcana', charts.matrix],
           ].map(([key, title, revision]) => (
             <ChartRevisionView key={key as string} title={title as string} revision={revision as GeneratedChartRevision | null} />
           ))}
-          {(charts.western || charts.bazi) && (
+          {(charts.western || charts.bazi || charts.matrix) && (
             <>
               <Text style={s.note}>
                 ยังไม่มีคำแปลหรือตีความดวงภาษาไทยสำหรับผลคำนวณนี้ ขณะนี้แสดงเฉพาะข้อเท็จจริงจากกฎที่ระบุ ไม่ได้ทำนายผลความสัมพันธ์
