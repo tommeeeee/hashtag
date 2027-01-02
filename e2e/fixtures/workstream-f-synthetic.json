@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "synthetic_only": true,
+  "arcana": {
+    "rules_version": "hashtag-matrix-v1",
+    "reference_kind": "owner-provided-golden",
+    "golden": {
+      "id": "synthetic-golden-1999-11-25",
+      "birth_date": "1999-11-25",
+      "life_path": {
+        "digit_sum": 37,
+        "reductions": [37, 10, 1],
+        "number": 1
+      },
+      "matrix": {
+        "A": 7,
+        "B": 11,
+        "C": 10,
+        "D": 10,
+        "E": 11
+      },
+      "karmic_tail": [10, 21, 4],
+      "money_line": [21, 4],
+      "love_line": [21, 4],
+      "matrix_highlights_1_to_10": [10, 7, 4]
+    },
+    "partner": {
+      "id": "synthetic-partner-2000-02-14",
+      "birth_date": "2000-02-14",
+      "matrix": {
+        "A": 14,
+        "B": 2,
+        "C": 2,
+        "D": 18,
+        "E": 9
+      },
+      "karmic_tail": [18, 9, 9],
+      "money_line": [11, 13],
+      "love_line": [9, 9]
+    }
+  },
+  "birth_only_search": {
+    "owner_id": "synthetic-birth-only-owner",
+    "birth_date": "1999-11-25",
+    "birth_date_precision": "exact",
+    "birth_time_local": null,
+    "birth_time_precision": "unknown",
+    "mbti_type": null,
+    "astrology_consent": true,
+    "birth_chart_matching_consent": true,
+    "expected": {
+      "matrix_complete": true,
+      "natal_hour_dependent_facts": "unknown_or_omitted",
+      "search_without_message": true,
+      "agent_chat_requests": 0
+    }
+  },
+  "midnight_dst": [
+    {
+      "id": "synthetic-new-york-spring-midnight",
+      "local_date": "2024-03-10",
+      "local_time": "00:00",
+      "iana_timezone": "America/New_York",
+      "utc_offset_seconds": -18000,
+      "expected_instant_utc": "2024-03-10T05:00:00Z"
+    },
+    {
+      "id": "synthetic-new-york-fall-midnight",
+      "local_date": "2024-11-03",
+      "local_time": "00:00",
+      "iana_timezone": "America/New_York",
+      "utc_offset_seconds": -14400,
+      "expected_instant_utc": "2024-11-03T04:00:00Z"
+    },
+    {
+      "id": "synthetic-new-york-fold-earlier",
+      "local_date": "2004-10-31",
+      "local_time": "01:30",
+      "iana_timezone": "America/New_York",
+      "occurrence": "earlier",
+      "utc_offset_seconds": -14400,
+      "expected_instant_utc": "2004-10-31T05:30:00Z"
+    },
+    {
+      "id": "synthetic-new-york-fold-later",
+      "local_date": "2004-10-31",
+      "local_time": "01:30",
+      "iana_timezone": "America/New_York",
+      "occurrence": "later",
+      "utc_offset_seconds": -18000,
+      "expected_instant_utc": "2004-10-31T06:30:00Z"
+    }
+  ],
+  "hard_filters": {
+    "mandatory_salary": {
+      "field": "monthly_thb",
+      "minimum": 50000,
+      "candidates": [
+        { "id": "mandatory-above", "value": 62000, "eligible": true },
+        { "id": "mandatory-below", "value": 49999, "eligible": false },
+        { "id": "mandatory-unknown", "value": null, "eligible": false }
+      ]
+    },
+    "optional_salary": {
+      "field": "monthly_thb",
+      "minimum": 50000,
+      "candidates": [
+        { "id": "optional-above", "value": 62000, "eligible": true },
+        { "id": "optional-below", "value": 49999, "eligible": true },
+        { "id": "optional-unknown", "value": null, "eligible": true }
+      ],
+      "unknown_value_is_not_a_pass": true,
+      "unknown_value_gets_no_preference_credit": true
+    }
+  },
+  "consent_revocation": {
+    "owner_id": "synthetic-revoking-owner",
+    "consent_before": true,
+    "consent_after": false,
+    "delete_or_invalidate": [
+      "birth_source",
+      "chart_revision",
+      "derived_facts",
+      "interpretation_cache",
+      "match_history",
+      "share_preview",
+      "matching_projection",
+      "search_results"
+    ],
+    "in_flight_generation": "cancel",
+    "other_party_consent_is_not_authority": true
+  },
+  "llm_failures": [
+    {
+      "id": "synthetic-llm-timeout",
+      "failure": "timeout",
+      "expected": "calculated_facts_remain_viewable",
+      "must_not": ["save_partial_interpretation", "invent_calculation"]
+    },
+    {
+      "id": "synthetic-llm-invalid-json",
+      "failure": "invalid_json",
+      "expected": "calculated_facts_remain_viewable",
+      "must_not": ["save_unvalidated_interpretation", "invent_calculation"]
+    }
+  ],
+  "legacy_deep_link": {
+    "entry": "legacy_agent_chat",
+    "destination": "Discover",
+    "restore_old_prompt_or_history": false,
+    "agent_chat_requests": 0
+  },
+  "chat_authorization": [
+    {
+      "state": "request_pending",
+      "requester_can_send": false,
+      "recipient_can_send": false
+    },
+    {
+      "state": "accepted",
+      "requester_can_send": true,
+      "recipient_can_send": true
+    },
+    {
+      "state": "rejected",
+      "requester_can_send": false,
+      "recipient_can_send": false
+    },
+    {
+      "state": "blocked",
+      "requester_can_send": false,
+      "recipient_can_send": false
+    }
+  ],
+  "ranking_10k": {
+    "candidate_count": 10000,
+    "ineligible_every": 100,
+    "score_modulus": 100001,
+    "score_multiplier": 7919,
+    "score_divisor": 1000,
+    "sort": ["score_desc", "candidate_id_asc"],
+    "expected_eligible_count": 9900,
+    "same_input_same_order": true,
+    "report_latency_percentiles": ["p50", "p95", "p99"]
+  }
+}

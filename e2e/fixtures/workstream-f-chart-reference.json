@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "synthetic_only": true,
+  "references": {
+    "western_sun_position": {
+      "source": "NASA/JPL Horizons API, DE441",
+      "source_url": "https://ssd-api.jpl.nasa.gov/doc/horizons.html",
+      "replay_url": "https://ssd.jpl.nasa.gov/api/horizons.api?format=text&COMMAND=%2710%27&OBJ_DATA=%27NO%27&MAKE_EPHEM=%27YES%27&EPHEM_TYPE=%27OBSERVER%27&CENTER=%27500%40399%27&START_TIME=%272000-01-01%2012%3A00%27&STOP_TIME=%272000-01-01%2012%3A01%27&STEP_SIZE=%271d%27&QUANTITIES=%2731%27",
+      "retrieved_utc": "2027-01-02",
+      "conventions": {
+        "target": "Sun (10)",
+        "center": "Earth geocenter (399)",
+        "quantity": "observer-centered apparent ecliptic longitude",
+        "frame": "IAU76/80 ecliptic of date",
+        "epoch_utc": "2000-01-01T12:00:00Z",
+        "calendar": "Gregorian",
+        "units": "degrees"
+      },
+      "expected_longitude_degrees": 280.3689092,
+      "absolute_tolerance_degrees": 0.03
+    },
+    "timezone_rules": {
+      "source": "IANA Time Zone Database",
+      "source_url": "https://www.iana.org/time-zones",
+      "zone": "America/New_York",
+      "convention": "Resolve the local civil time with the zone rules for that historical date; do not derive the civil birth date from UTC.",
+      "midnight_cases": [
+        {
+          "local_date": "2024-03-10",
+          "local_time": "00:00",
+          "expected_offset_seconds": -18000,
+          "expected_instant_utc": "2024-03-10T05:00:00Z"
+        },
+        {
+          "local_date": "2024-11-03",
+          "local_time": "00:00",
+          "expected_offset_seconds": -14400,
+          "expected_instant_utc": "2024-11-03T04:00:00Z"
+        }
+      ]
+    },
+    "bazi_cycle": {
+      "source": "Hong Kong Observatory, Heavenly Stems and Earthly Branches",
+      "source_url": "https://www.hko.gov.hk/en/gts/time/stemsandbranches.htm",
+      "convention": "Use the published 60-pair cycle labels; this application separately declares Li Chun year and Jie month boundaries and local-civil-midnight day rollover.",
+      "tolerance": "Exact stem/branch labels only after an independent dated almanac fixture is pinned.",
+      "independent_dated_fixture_available": false
+    },
+    "matrix_arcana": {
+      "source": "docs/COPILOT_CHART_STORIES_TH.md, section 3",
+      "rules_version": "hashtag-matrix-v1",
+      "convention": "Application-specific rules; preserve 11, 21 and 22 under R(n), which reduces digit sums only while n > 22.",
+      "independent_reference_available": false,
+      "golden_birth_date": "1999-11-25",
+      "golden_expected_values": {
+        "life_path_reductions": [37, 10, 1],
+        "A_B_C_D_E": [7, 11, 10, 10, 11],
+        "karmic_tail": [10, 21, 4],
+        "money_line": [21, 4],
+        "love_line": [21, 4]
+      },
+      "tolerance": "Exact application output; values must be produced by the production Matrix engine, not a duplicate test formula."
+    }
+  },
+  "chart_engine_case": {
+    "id": "jpl-geocentric-sun-2000-01-01T12Z",
+    "profile_input": {
+      "birth_date": "2000-01-01",
+      "birth_time_local": "07:00",
+      "birth_time_precision": "exact",
+      "birth_place": "New York, NY, United States",
+      "iana_timezone": "America/New_York",
+      "utc_offset_seconds": -18000,
+      "birth_instant_utc": "2000-01-01T12:00:00Z"
+    },
+    "fact_key": "western.sun.position",
+    "expected_longitude_degrees": 280.3689092,
+    "absolute_tolerance_degrees": 0.03
+  }
+}
