@@ -8,6 +8,7 @@ pub mod persona;
 
 pub mod birth_chart;
 pub mod chart_generation;
+pub mod chart_stories;
 
 pub mod match_spec;
 pub mod profile_details;

@@ -88,6 +88,9 @@ fn app_with_storage(
     .with_birth_chart(Arc::new(
         crate::infrastructure::matching::ProviderBirthChart,
     ))
+    .with_chart_stories(Arc::new(
+        crate::infrastructure::matching::ProviderChartStories,
+    ))
     .with_storage(storage)
     .with_media(Arc::new(store.clone()))
     .with_media_queue(Arc::new(

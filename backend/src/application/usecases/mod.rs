@@ -6,6 +6,7 @@
 //! call these functions; they never contain domain flow themselves.
 
 pub mod auth;
+pub mod chart_stories;
 pub mod match_history;
 pub mod matching;
 pub mod media;

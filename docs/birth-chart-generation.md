@@ -26,6 +26,38 @@ revisions start with review state `pending`. Generated revisions keep calculatio
 conventions, source birth-record fields, input precision, location, facts, derived
 facts, uncertainties, and review/consent state together.
 
+## Chart stories
+
+`POST /v1/profile/charts/stories` is an authenticated, rate-limited owner-scoped
+interpretation route; it does not change deterministic chart calculation. The
+request accepts `mode` (`personal`, `synthesis`, or `pair`), `system`, locale
+(`th` or `en`), and `chart_revision_ids`. Each revision reference is the
+`chart_id:revision` pair returned by `GET /v1/profile/charts`, so a recalculated
+chart cannot silently reuse prose generated for an older revision. Personal
+stories accept one revision; synthesis accepts at least two revisions from the
+requested system; pair stories accept the two exact revisions referenced by a
+server-prepared `pair_evidence` record.
+
+The versioned `stories.v1` response contains only `schema_version`, `mode`,
+`system`, `chapters`, and `unknown_topics`. Each chapter has `topic`, `headline`,
+`card_text`, `detail`, `strength`, `tension`, `scenario`, `action`, `fact_keys`,
+`rule_ids`, and `limitations`. `detail` is an array of exactly 2-4 nonempty
+paragraph strings, with each paragraph bounded to 2000 characters. Topic IDs are a versioned API convention defined
+in `domain/chart_stories.rs`; every requested topic must be covered by a chapter
+or listed as unknown. Responses with extra fields, missing/duplicate topics,
+unsupported text, private input values, ungrounded facts, or ungrounded/cross-
+system rules are rejected.
+
+External-provider consent (`chart_story_external_provider_consent`) is separate
+from chart-calculation consent and chart-based matching consent. Without it, or
+when the provider times out, fails, or returns an invalid story, the route
+returns calculated facts and reviewed rule-catalog copy as a retryable fallback.
+Only validated interpretations are persisted separately from chart revisions.
+Cache keys include owner, exact chart revision reference(s), system, locale,
+prompt version, model, consent generation, and (for pair stories) rule/weight
+version. A changed consent generation, chart revision, or pair evidence rejects
+an in-flight stale response.
+
 ## Calculation scope
 
 - Western longitudes use the MIT-licensed Astronomy Engine Rust bindings

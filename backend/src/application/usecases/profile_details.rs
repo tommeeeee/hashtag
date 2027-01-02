@@ -1,6 +1,6 @@
 use super::super::services::{
-    AppResult, Services,
     support::{invalid, user},
+    AppResult, Services,
 };
 use crate::{
     application::ports::Repository,
@@ -11,7 +11,7 @@ use crate::{
 };
 use chrono::Utc;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 const DETAILS: &str = "profile_details";
 const BIRTH_PLACE: &str = "birth_place";
@@ -87,7 +87,8 @@ pub async fn put(service: &Services, token: Option<&str>, input: ProfileDetailsI
     } else {
         None
     };
-    let details = ProfileDetails::from_input(input, place).map_err(|message| invalid(&message))?;
+    let mut details =
+        ProfileDetails::from_input(input, place).map_err(|message| invalid(&message))?;
     let today = Utc::now().date_naive();
     if details.birth_date_precision == crate::domain::profile_details::DatePrecision::Exact
         && !details.age_eligible(today)
@@ -133,6 +134,10 @@ pub async fn put(service: &Services, token: Option<&str>, input: ProfileDetailsI
     let chart_matching_consent_changed = prior.as_ref().is_some_and(|previous| {
         previous.birth_chart_matching_consent != details.birth_chart_matching_consent
     });
+    let external_story_consent_changed = prior.as_ref().is_some_and(|previous| {
+        previous.chart_story_external_provider_consent
+            != details.chart_story_external_provider_consent
+    });
     let charts_invalidated = astrology_revoked
         || legacy_chart_data_present
         || birth_inputs_changed
@@ -149,10 +154,21 @@ pub async fn put(service: &Services, token: Option<&str>, input: ProfileDetailsI
                 || previous.mbti_matching_consent != details.mbti_matching_consent
         },
     );
+    let story_generation_changed = charts_invalidated || external_story_consent_changed || mbti_changed;
+    let previous_generation = prior
+        .as_ref()
+        .map_or(0, |previous| previous.chart_story_consent_generation);
+    details.chart_story_consent_generation = if story_generation_changed {
+        previous_generation.checked_add(1).unwrap_or(1)
+    } else {
+        previous_generation
+    };
     let search_results_invalidated = charts_invalidated || mbti_changed;
+    if charts_invalidated || external_story_consent_changed || mbti_changed {
+        repo.delete_owner_records("chart_story", &uid).await?;
+        repo.delete_owner_records("chart_story_pair", &uid).await?;
+    }
     if charts_invalidated {
-        // A structured revision contains its observed facts and derived values;
-        // there are no separate persisted evaluation or interpretation records.
         repo.delete_owner_records("birth_chart_revision", &uid)
             .await?;
         repo.delete(NATAL_CHART, &uid).await?;

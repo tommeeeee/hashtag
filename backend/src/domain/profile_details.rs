@@ -92,6 +92,8 @@ pub struct ProfileDetails {
     pub birth_instant_utc: Option<DateTime<Utc>>,
     pub astrology_consent: bool,
     pub birth_chart_matching_consent: bool,
+    pub chart_story_external_provider_consent: bool,
+    pub chart_story_consent_generation: u64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -109,6 +111,7 @@ pub struct ProfileDetailsInput {
     pub dst_occurrence: Option<DstOccurrence>,
     pub astrology_consent: bool,
     pub birth_chart_matching_consent: bool,
+    pub chart_story_external_provider_consent: bool,
 }
 
 impl ProfileDetails {
@@ -129,6 +132,7 @@ impl ProfileDetails {
             input.birth_place_id = None;
             input.dst_occurrence = None;
             input.birth_chart_matching_consent = false;
+            input.chart_story_external_provider_consent = false;
         }
 
         let (place, offset, instant, dst_occurrence) = resolve_birth_time(
@@ -156,6 +160,8 @@ impl ProfileDetails {
             birth_instant_utc: instant,
             astrology_consent: input.astrology_consent,
             birth_chart_matching_consent: input.birth_chart_matching_consent,
+            chart_story_external_provider_consent: input.chart_story_external_provider_consent,
+            chart_story_consent_generation: 0,
         })
     }
 
