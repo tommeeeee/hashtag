@@ -69,6 +69,36 @@ an in-flight stale response. Generation responses expose provider-reported token
 usage and latency when available; estimated cost remains unavailable unless
 current model pricing has been verified.
 
+### Opt-in live provider test
+
+`backend/tests/chart_stories_live.rs` exercises the authenticated application
+routes and the SQLite test store: profile-details onboarding, deterministic
+chart generation, and `POST /v1/profile/charts/stories`. It uses ten synthetic
+profiles by default, alternates Western natal and BaZi, runs at most two
+interpretations concurrently, and caps output at 2,048 tokens per request and
+20,480 tokens total. It also checks persistence, cache reuse, birth-change
+invalidation, consent revocation, stale-revision rejection, and output privacy.
+This is not matching E2E coverage. It does not test Matrix interpretation or
+synastry because validated Matrix facts and pair rules are not integrated.
+
+Run it only with explicit opt-in; the test loads provider settings from
+`/Users/nammon/dev/hastag/.env` at runtime and does not log keys or payloads:
+
+```sh
+CHART_STORIES_LIVE_TEST=1 \
+CHART_STORIES_LIVE_REQUESTS=10 \
+CHART_STORIES_LIVE_CONCURRENCY=2 \
+CHART_STORIES_MAX_OUTPUT_TOKENS=2048 \
+CHART_STORIES_LIVE_OUTPUT_TOKEN_BUDGET=20480 \
+PERSONA_AI_MODE=provider \
+cargo test --manifest-path backend/Cargo.toml --test chart_stories_live \
+  live_gemini_interpretation_pipeline_uses_app_endpoints_and_store -- --ignored --nocapture
+```
+
+Estimated cost is reported as unavailable unless current Gemini pricing is
+verified. A configured USD budget causes the test to stop before provider calls
+because pricing is not available for enforcement.
+
 ## Calculation scope
 
 - Western longitudes use the MIT-licensed Astronomy Engine Rust bindings
