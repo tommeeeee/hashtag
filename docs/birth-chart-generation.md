@@ -26,6 +26,86 @@ revisions start with review state `pending`. Generated revisions keep calculatio
 conventions, source birth-record fields, input precision, location, facts, derived
 facts, uncertainties, and review/consent state together.
 
+## Chart stories
+
+`POST /v1/profile/charts/stories` is an authenticated, rate-limited owner-scoped
+interpretation route; it does not change deterministic chart calculation. The
+request accepts `mode` (`personal`, `synthesis`, or `pair`), `system`, locale
+(`th` or `en`), and `chart_revision_ids`. Each revision reference is the
+`chart_id:revision` pair returned by `GET /v1/profile/charts`, so a recalculated
+chart cannot silently reuse prose generated for an older revision. Personal
+stories accept one revision; synthesis accepts at least two revisions from the
+requested system; pair stories accept the two exact revisions referenced by a
+server-prepared `pair_evidence` record.
+
+The versioned `stories.v1` response contains the requested narrative sections
+(`personality`, `strengths`, `weaknesses`, `emotional_patterns`,
+`relationship_patterns`, `love_language`, `ideal_partner`,
+`compatible_characteristics`, `relationship_challenges`, `career`,
+`financial_tendencies`, `life_lessons`, `karmic_patterns`, and
+`compatibility_features`), `supporting_chart_facts`, `story_cards`, `confidence`,
+`limitations`, `chapters`, and `unknown_topics`, in addition to `schema_version`,
+`mode`, and `system`. Each chapter has `topic`, `headline`, `card_text`,
+`detail`, `strength`, `tension`, `scenario`, `action`, `fact_keys`, `rule_ids`,
+and `limitations`. `detail` is an array of exactly 2-4 nonempty paragraph
+strings, with each paragraph bounded to 2000 characters. Each story card mirrors
+its chapter's topic, headline, card text, fact and rule references, and
+limitations. `supporting_chart_facts` must exactly equal the union of chapter
+citations. Topic IDs are a versioned API convention defined in
+`domain/chart_stories.rs`; every requested topic must be covered by a chapter
+or listed as unknown. Responses with extra fields, missing/duplicate topics,
+unsupported text, private input values, invented numerical compatibility
+scores, ungrounded facts, or ungrounded/cross-system rules are rejected.
+
+External-provider consent (`chart_story_external_provider_consent`) is separate
+from chart-calculation consent and chart-based matching consent. Without it, or
+when the provider times out, fails, or returns an invalid story, the route
+returns calculated facts and reviewed rule-catalog copy as a retryable fallback.
+Only validated interpretations are persisted separately from chart revisions.
+Cache keys include owner, exact chart revision reference(s), system, locale,
+prompt version (`chart-stories-v2`), model, consent generation, and (for pair stories) rule/weight
+version. A changed consent generation, chart revision, or pair evidence rejects
+an in-flight stale response. Generation responses expose provider-reported token
+usage and latency when available; estimated cost remains unavailable unless
+current model pricing has been verified.
+
+### Opt-in live provider test
+
+`backend/tests/chart_stories_live.rs` exercises the authenticated application
+routes and the SQLite test store: profile-details onboarding, deterministic
+chart generation, and `POST /v1/profile/charts/stories`. It uses ten synthetic
+profiles by default, alternates Western natal and BaZi, runs at most two
+interpretations concurrently, and caps output at 2,048 tokens per request and
+20,480 tokens total. It also checks persistence, cache reuse, birth-change
+invalidation, consent revocation, stale-revision rejection, and output privacy.
+This is not matching E2E coverage. It does not test Matrix interpretation or
+synastry because validated Matrix facts and pair rules are not integrated.
+
+Run it only with explicit opt-in; the test loads provider settings from
+`/Users/nammon/dev/hastag/.env` at runtime and does not log keys or payloads.
+Use `CHART_STORIES_LIVE_REQUESTS=1` for a single synthetic diagnostic request;
+use `10` for the full synthetic-profile run. Fallbacks report only a sanitized
+provider failure category and, for HTTP rejection, the status code—never the
+provider's error body. The optional
+`CHART_STORIES_LIVE_PROVIDER_TIMEOUT_SECS` override is honored only with the
+explicit live-test flag and is bounded to 25–90 seconds; production remains at
+its 25-second HTTP-client timeout.
+
+```sh
+CHART_STORIES_LIVE_TEST=1 \
+CHART_STORIES_LIVE_REQUESTS=10 \
+CHART_STORIES_LIVE_CONCURRENCY=2 \
+CHART_STORIES_MAX_OUTPUT_TOKENS=2048 \
+CHART_STORIES_LIVE_OUTPUT_TOKEN_BUDGET=20480 \
+PERSONA_AI_MODE=provider \
+cargo test --manifest-path backend/Cargo.toml --test chart_stories_live \
+  live_gemini_interpretation_pipeline_uses_app_endpoints_and_store -- --ignored --nocapture
+```
+
+Estimated cost is reported as unavailable unless current Gemini pricing is
+verified. A configured USD budget causes the test to stop before provider calls
+because pricing is not available for enforcement.
+
 ## Calculation scope
 
 - Western longitudes use the MIT-licensed Astronomy Engine Rust bindings

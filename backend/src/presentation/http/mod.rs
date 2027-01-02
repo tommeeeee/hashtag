@@ -93,6 +93,10 @@ pub fn router(services: impl Into<Arc<Services>>) -> Router {
                     .delete(profile::birth_charts_clear),
             )
             .route(
+                "/v1/profile/charts/stories",
+                post(profile::chart_stories_generate).layer(DefaultBodyLimit::max(128 * 1024)),
+            )
+            .route(
                 "/v1/profile/details",
                 get(profile::profile_details_get).put(profile::profile_details_put),
             )

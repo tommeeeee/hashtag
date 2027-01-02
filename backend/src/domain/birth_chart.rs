@@ -104,24 +104,20 @@ impl NatalChartInterpretation {
             ids[i] = usize::from(sign(value).ok_or("กรอกราศีทั้ง 5 ตำแหน่งเป็นชื่อไทยหรืออังกฤษ")?);
         }
         let [sun, moon, rising, venus, mars] = ids.map(|i| SIGNS[i].1);
-        let elements = ["ไฟ", "ดิน", "ลม", "น้ำ"];
-        let counts = [0, 1, 2, 3].map(|e| ids.iter().filter(|i| *i % 4 == e).count());
-        let dominant_element = elements
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| counts[*i] == *counts.iter().max().unwrap())
-            .map(|(_, s)| *s)
-            .collect::<Vec<_>>()
-            .join("/");
-        let love = [
-            "การแสดงความรู้สึกตรงไปตรงมา",
-            "ความสม่ำเสมอและการดูแลกัน",
-            "การแลกเปลี่ยนความคิด",
-            "ความเข้าอกเข้าใจ",
-        ][ids[3] % 4];
-        Ok(Self{sun_sign:sun.into(),moon_sign:moon.into(),rising_sign:rising.into(),venus_sign:venus.into(),mars_sign:mars.into(),
-            summary_text:format!("อาทิตย์ {sun} · จันทร์ {moon} · ลัคนา {rising} · ศุกร์ {venus} · อังคาร {mars} · ธาตุเด่น {dominant_element} ตามตำแหน่งดาวศุกร์ ลองชวนคู่ของคุณคุยเรื่อง{love} (เพื่อความบันเทิง)"),
-            dominant_element,compatible_signs:vec![],compatible_elements:vec![]})
+        let summary_text = format!(
+            "ตำแหน่งที่กรอก: อาทิตย์ {sun} · จันทร์ {moon} · ลัคนา {rising} · ศุกร์ {venus} · อังคาร {mars}. ยังไม่มีการแปลความหมายหรือคำนวณความเข้ากันได้"
+        );
+        Ok(Self {
+            sun_sign: sun.into(),
+            moon_sign: moon.into(),
+            rising_sign: rising.into(),
+            venus_sign: venus.into(),
+            mars_sign: mars.into(),
+            dominant_element: "unknown".into(),
+            compatible_signs: vec![],
+            compatible_elements: vec![],
+            summary_text,
+        })
     }
 
     /// Accept only unambiguous labelled rows, never guess positions from a wheel.
@@ -158,4 +154,16 @@ fn table_requires_all_labels() {
     assert_eq!(chart.placements(), Some([4, 1, 0, 11, 6]));
     assert!(NatalChartInterpretation::from_table(&format!("{text}\nSun Gemini")).is_err());
     assert!(NatalChartInterpretation::from_table("Sun Leo").is_err());
+}
+
+#[test]
+fn entered_signs_do_not_create_dominant_element_or_compatibility_claims() {
+    let reading = NatalChartInterpretation::from_signs(
+        ["Aries", "Leo", "Taurus", "Gemini", "Pisces"].map(str::to_owned),
+    )
+    .unwrap();
+    assert_eq!(reading.dominant_element, "unknown");
+    assert!(reading.compatible_signs.is_empty());
+    assert!(reading.compatible_elements.is_empty());
+    assert!(!reading.summary_text.contains("สมพงศ์"));
 }

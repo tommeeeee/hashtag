@@ -1,5 +1,6 @@
 //! Dependency inversion boundary: use cases know these contracts, never adapters.
 use crate::domain::{
+    chart_stories::{ChartStoryProviderError, ChartStoryProviderInput, ChartStoryProviderResponse},
     entities::{Candidate, NotificationItem, OutboxEvent, Profile, PromptCriteria, User},
     error::{AppError, DomainError},
     match_history::MatchImpression,
@@ -723,4 +724,19 @@ pub trait BirthChartInterpreter: Send + Sync {
         birth_date: Option<&str>,
         file_name: Option<&str>,
     ) -> Result<crate::domain::birth_chart::NatalChartInterpretation, AppError>;
+}
+
+/// Generates chart-story prose from server-prepared, minimally scoped evidence.
+#[async_trait]
+pub trait ChartStoryInterpreter: Send + Sync {
+    fn model_id(&self) -> String;
+
+    fn request_timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(25)
+    }
+
+    async fn interpret(
+        &self,
+        input: ChartStoryProviderInput,
+    ) -> Result<ChartStoryProviderResponse, ChartStoryProviderError>;
 }

@@ -81,6 +81,27 @@ pub(crate) async fn birth_charts_generate(
     Ok(Json(generate_birth_charts(&service, tok).await?))
 }
 
+pub(crate) async fn chart_stories_generate(
+    State(service): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<crate::application::usecases::chart_stories::GenerateChartStoriesInput>,
+) -> ApiResult {
+    let tok = token(&headers);
+    let uid = authenticate_token(service.repository.as_ref(), tok).await?;
+    enforce_user_rate_limit(
+        service.repository.as_ref(),
+        service.rate_limiter.as_ref(),
+        &uid,
+        "chart_stories_generate",
+        60,
+        10,
+    )
+    .await?;
+    Ok(Json(
+        crate::application::usecases::chart_stories::generate(&service, tok, input).await?,
+    ))
+}
+
 pub(crate) async fn birth_charts_clear(
     State(service): State<AppState>,
     headers: HeaderMap,

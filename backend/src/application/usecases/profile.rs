@@ -490,6 +490,23 @@ pub async fn interpret_birth_chart(
             .as_ref()
             .and_then(|p| p["birth_date"].as_str().map(str::to_owned))
     });
+    let local_mode = service
+        .persona
+        .as_ref()
+        .is_some_and(|persona| persona.ai.mode() == "local");
+    if !local_mode
+        && service
+            .repository
+            .get("profile_details", &uid)
+            .await?
+            .and_then(|details| details["chart_story_external_provider_consent"].as_bool())
+            != Some(true)
+    {
+        return Err(AppError(
+            crate::domain::error::ErrorKind::Forbidden,
+            "External chart interpretation consent is required".into(),
+        ));
+    }
     let interpreter = service.birth_chart.as_ref().ok_or_else(|| {
         AppError(
             crate::domain::error::ErrorKind::Unavailable,

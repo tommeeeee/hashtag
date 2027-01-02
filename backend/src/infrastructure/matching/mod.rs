@@ -88,12 +88,14 @@ pub struct CandidateEvaluation {
     pub reason: String,
 }
 
+mod chart_stories;
 mod criteria;
 mod indexing;
 mod provider;
 mod search;
 
 pub use crate::domain::birth_chart::NatalChartInterpretation;
+pub use chart_stories::*;
 pub use criteria::*;
 pub use indexing::*;
 pub use provider::*;
