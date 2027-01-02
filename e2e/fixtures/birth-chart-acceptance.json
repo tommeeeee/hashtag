@@ -139,6 +139,47 @@
     "interpretation_language": "th",
     "must_not_require_external_web_upload": true
   },
+  "matrix_arcana": {
+    "system": "matrix.arcana",
+    "ruleset_id": "hashtag-matrix-v1",
+    "golden_1999_11_25": {
+      "birth_date": "1999-11-25",
+      "synthetic": true,
+      "expected": {
+        "life_path_steps": [37, 10, 1],
+        "matrix_points": [7, 11, 10, 10, 11],
+        "k": [10, 21, 4],
+        "money": [21, 4],
+        "love": [21, 4],
+        "featured_arcana_1_to_10": [10, 7, 4]
+      }
+    },
+    "synthetic_edges": [
+      {
+        "label": "C and D are different",
+        "birth_date": "2024-02-14",
+        "synthetic": true,
+        "expected": {
+          "matrix_points": [14, 2, 8, 6, 3],
+          "c_differs_from_d": true
+        }
+      },
+      {
+        "label": "Arcana 22 remains unreduced",
+        "birth_date": "2000-01-22",
+        "synthetic": true,
+        "expected": {
+          "matrix_points": [22, 1, 2, 7, 5],
+          "c_differs_from_d": true
+        }
+      }
+    ],
+    "invariance_cases": {
+      "birth_date": "1999-11-25",
+      "synthetic": true,
+      "ignored_inputs": ["birth_time", "birth_place", "timezone", "mbti_type"]
+    }
+  },
   "consent_and_cache": {
     "delete_or_revoke": [
       "source",

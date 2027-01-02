@@ -230,7 +230,8 @@ async fn birth_record_generates_private_natal_and_bazi_revisions_and_delete_remo
     assert_eq!(status, StatusCode::OK, "{charts}");
     assert_eq!(charts["western"]["system"], "western.natal");
     assert_eq!(charts["bazi"]["system"], "bazi.four-pillars");
-    for chart in [&charts["western"], &charts["bazi"]] {
+    assert_eq!(charts["matrix"]["system"], "matrix.arcana");
+    for chart in [&charts["western"], &charts["bazi"], &charts["matrix"]] {
         assert_eq!(chart["subject_ref"], owner_id);
         assert_eq!(chart["review"]["status"], "pending");
         assert_eq!(chart["consent"]["use_for_matching"], false);
@@ -242,6 +243,8 @@ async fn birth_record_generates_private_natal_and_bazi_revisions_and_delete_remo
             .is_some_and(|facts| !facts.is_empty()));
         assert_eq!(chart["source"]["kind"], "profile_details");
     }
+    assert_eq!(charts["matrix"]["consent"]["astrology_consent"], true);
+    assert_eq!(charts["matrix"]["consent"]["use_for_matching"], false);
     assert!(charts["western"]["facts"]
         .as_array()
         .unwrap()
@@ -299,6 +302,7 @@ async fn birth_record_generates_private_natal_and_bazi_revisions_and_delete_remo
     assert_eq!(status, StatusCode::OK, "{other_charts}");
     assert!(other_charts["western"].is_null());
     assert!(other_charts["bazi"].is_null());
+    assert!(other_charts["matrix"].is_null());
 
     let (status, cleared) = request_json(&app, "DELETE", "/v1/profile/charts", &owner, None).await;
     assert_eq!(status, StatusCode::OK, "{cleared}");
@@ -307,11 +311,163 @@ async fn birth_record_generates_private_natal_and_bazi_revisions_and_delete_remo
     assert_eq!(status, StatusCode::OK, "{after_delete}");
     assert!(after_delete["western"].is_null());
     assert!(after_delete["bazi"].is_null());
+    assert!(after_delete["matrix"].is_null());
     assert!(store
         .list("birth_chart_revision", Some(&owner_id))
         .await
         .unwrap()
         .is_empty());
+}
+
+#[tokio::test]
+async fn matrix_arcana_uses_birth_date_without_place_and_ignores_time_timezone_and_mbti() {
+    let (app, store) = setup_app_and_store().await;
+    let (owner, owner_id) = create_session(&store).await;
+    let (status, saved_date_only) = put_details(
+        &app,
+        &owner,
+        json!({
+            "birth_date":"1999-11-25",
+            "birth_date_precision":"exact",
+            "birth_calendar":"gregorian",
+            "birth_time_precision":"unknown",
+            "astrology_consent":true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_date_only}");
+
+    let (status, date_only) = request_json(&app, "POST", "/v1/profile/charts", &owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{date_only}");
+    assert_eq!(date_only["western"], Value::Null);
+    assert_eq!(date_only["bazi"], Value::Null);
+    assert_eq!(date_only["matrix"]["system"], "matrix.arcana");
+    assert_eq!(date_only["matrix"]["subject_ref"], owner_id);
+    assert_eq!(date_only["matrix"]["consent"]["astrology_consent"], true);
+    assert_eq!(date_only["matrix"]["consent"]["use_for_matching"], false);
+    assert_eq!(
+        date_only["matrix"]["matrix"]["life_path"]["reduction"]["steps"],
+        json!([37, 10, 1])
+    );
+    assert_eq!(
+        date_only["matrix"]["matrix"]["points"],
+        json!({
+            "a":{"value":7,"reduction":{"input":25,"steps":[25,7]}},
+            "b":{"value":11,"reduction":{"input":11,"steps":[11]}},
+            "c":{"value":10,"reduction":{"input":28,"steps":[28,10]}},
+            "d":{"value":10,"reduction":{"input":28,"steps":[28,10]}},
+            "e":{"value":11,"reduction":{"input":38,"steps":[38,11]}}
+        })
+    );
+    assert_eq!(date_only["matrix"]["matrix"]["lines"]["k1"]["value"], 10);
+    assert_eq!(
+        date_only["matrix"]["matrix"]["featured_arcana_1_to_10"],
+        json!([10, 7, 4])
+    );
+
+    let (status, saved_with_time) = put_details(
+        &app,
+        &owner,
+        json!({
+            "birth_date":"1999-11-25",
+            "birth_date_precision":"exact",
+            "birth_calendar":"gregorian",
+            "birth_time_local":"00:00",
+            "birth_time_precision":"exact",
+            "birth_place_id":"bangkok-th",
+            "astrology_consent":true,
+            "mbti_type":"INTJ"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_with_time}");
+    let (status, with_time) = request_json(&app, "POST", "/v1/profile/charts", &owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{with_time}");
+    assert_eq!(with_time["matrix"]["matrix"], date_only["matrix"]["matrix"]);
+
+    let (status, saved_different_time) = put_details(
+        &app,
+        &owner,
+        json!({
+            "birth_date":"1999-11-25",
+            "birth_date_precision":"exact",
+            "birth_calendar":"gregorian",
+            "birth_time_local":"12:00",
+            "birth_time_precision":"exact",
+            "birth_place_id":"bangkok-th",
+            "astrology_consent":true,
+            "mbti_type":"INTJ"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_different_time}");
+    let (status, different_time) =
+        request_json(&app, "POST", "/v1/profile/charts", &owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{different_time}");
+    assert_eq!(
+        different_time["matrix"]["matrix"],
+        date_only["matrix"]["matrix"]
+    );
+
+    let (status, saved_other_context) = put_details(
+        &app,
+        &owner,
+        json!({
+            "birth_date":"1999-11-25",
+            "birth_date_precision":"exact",
+            "birth_calendar":"gregorian",
+            "birth_time_local":"12:00",
+            "birth_time_precision":"exact",
+            "birth_place_id":"london-gb",
+            "astrology_consent":true,
+            "mbti_type":"INTJ"
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_other_context}");
+    let (status, other_context) =
+        request_json(&app, "POST", "/v1/profile/charts", &owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{other_context}");
+    assert_eq!(
+        other_context["matrix"]["matrix"],
+        date_only["matrix"]["matrix"]
+    );
+
+    let (status, saved_other_mbti) = put_details(
+        &app,
+        &owner,
+        json!({
+            "birth_date":"1999-11-25",
+            "birth_date_precision":"exact",
+            "birth_calendar":"gregorian",
+            "birth_time_local":"12:00",
+            "birth_time_precision":"exact",
+            "birth_place_id":"london-gb",
+            "astrology_consent":true,
+            "mbti_type":"ENFP",
+            "birth_chart_matching_consent":true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_other_mbti}");
+    let (status, other_mbti) = request_json(&app, "POST", "/v1/profile/charts", &owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{other_mbti}");
+    assert_eq!(
+        other_mbti["matrix"]["matrix"],
+        date_only["matrix"]["matrix"]
+    );
+    assert_eq!(
+        other_mbti["matrix"]["rule_metadata"]["id"],
+        "hashtag-matrix-v1"
+    );
+    assert_eq!(other_mbti["matrix"]["consent"]["use_for_matching"], true);
+    assert_eq!(
+        other_mbti["matrix"]["arcana_catalog"]
+            .as_array()
+            .unwrap()
+            .len(),
+        22
+    );
 }
 
 #[tokio::test]
@@ -342,7 +498,7 @@ async fn revoking_astrology_consent_purges_structured_chart_revisions() {
             .await
             .unwrap()
             .len(),
-        2
+        3
     );
 
     let (status, revoked) = put_details(
@@ -369,6 +525,7 @@ async fn revoking_astrology_consent_purges_structured_chart_revisions() {
     assert_eq!(status, StatusCode::OK, "{after_revoke}");
     assert!(after_revoke["western"].is_null());
     assert!(after_revoke["bazi"].is_null());
+    assert!(after_revoke["matrix"].is_null());
 }
 
 #[tokio::test]

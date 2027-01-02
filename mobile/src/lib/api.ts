@@ -25,7 +25,7 @@ export type GeneratedChartRevision = {
   schema_version: string;
   chart_id: string;
   revision: number;
-  system: 'western.natal' | 'bazi.four-pillars';
+  system: 'western.natal' | 'bazi.four-pillars' | 'matrix.arcana';
   school: string;
   calculation_version: string;
   source: Record<string, unknown>;
@@ -66,6 +66,51 @@ export type ChartFactStatus =
 export type GeneratedCharts = {
   western: GeneratedChartRevision | null;
   bazi: GeneratedChartRevision | null;
+  matrix: MatrixArcanaChart | null;
+};
+
+export type ArcanaNumber = {
+  value: number;
+  reduction: {input: number; steps: number[]};
+};
+
+export type ArcanaCatalogEntry = {
+  number: number;
+  name_en: string;
+  name_th: string;
+  themes: string[];
+  supportive_expression: string;
+  watch_out: string;
+  reflection_question: string;
+};
+
+export type MatrixArcanaChart = GeneratedChartRevision & {
+  system: 'matrix.arcana';
+  calculated_at: string;
+  matrix: {
+    life_path: ArcanaNumber;
+    points: {a: ArcanaNumber; b: ArcanaNumber; c: ArcanaNumber; d: ArcanaNumber; e: ArcanaNumber};
+    lines: {
+      k1: ArcanaNumber;
+      k2: ArcanaNumber;
+      k3: ArcanaNumber;
+      m1: ArcanaNumber;
+      m2: ArcanaNumber;
+      l1: ArcanaNumber;
+      l2: ArcanaNumber;
+    };
+    matrix_arcana_present: number[];
+    featured_arcana_1_to_10: number[];
+  };
+  arcana_catalog: ArcanaCatalogEntry[];
+  rule_metadata: {
+    id: string;
+    version: string;
+    source_kind: string;
+    source_document: string;
+    tarot_naming_convention: string;
+    external_sources: string[];
+  };
 };
 
 export async function getGeneratedCharts(): Promise<GeneratedCharts> {
@@ -73,8 +118,9 @@ export async function getGeneratedCharts(): Promise<GeneratedCharts> {
 }
 
 export async function generateCharts(): Promise<{
-  western: GeneratedChartRevision;
-  bazi: GeneratedChartRevision;
+  western: GeneratedChartRevision | null;
+  bazi: GeneratedChartRevision | null;
+  matrix: MatrixArcanaChart;
 }> {
   return api('/v1/profile/charts', 'POST');
 }
