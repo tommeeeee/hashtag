@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import ProfilePhotos from '../components/ProfilePhotos';
+import StoriesScreen from './StoriesScreen';
 import PersonaScreen from './PersonaScreen';
 import DashboardScreen from './DashboardScreen';
 import MatchHistoryScreen from './MatchHistoryScreen';
@@ -80,6 +81,9 @@ export default function ProfileScreen({
   const [profileData, setProfileData] = useState<UserProfileData | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [reload, setReload] = useState(0);
+  const [showStories, setShowStories] = useState(false);
+  const [matchFactsOffset, setMatchFactsOffset] = useState(0);
+  const profileScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   // Birth chart upload / interpretation state
   const [salary, setSalary] = useState('');
@@ -286,7 +290,8 @@ export default function ProfileScreen({
   const birthChart = savedPersona?.birth_chart_summary || undefined;
 
   return (
-    <ScrollView contentContainerStyle={s.container}>
+    <>
+    <ScrollView ref={profileScrollRef} contentContainerStyle={s.container}>
       {!!error && <Text style={[ui.error, {marginBottom: 16}]}>{error}</Text>}
 
       {/* Instagram-style Profile Card */}
@@ -362,6 +367,17 @@ export default function ProfileScreen({
           </Pressable>
         </View>
       </View>
+      <Pressable
+        testID="open-stories"
+        accessibilityRole="button"
+        accessibilityLabel="เปิดเรื่องราวจาก chart revisions ของฉัน"
+        style={s.storiesEntry}
+        onPress={() => setShowStories(true)}
+      >
+        <Text style={s.storiesEntryEyebrow}>YOUR CHART STORIES</Text>
+        <Text style={s.storiesEntryTitle}>เปิดเรื่องราวของฉัน →</Text>
+        <Text style={s.storiesEntryNote}>อ่านผลจาก revision ที่คำนวณไว้ พร้อมที่มาและขอบเขตของข้อมูล</Text>
+      </Pressable>
 
       <View style={s.tabBar}>
         {PROFILE_TABS.map(item => {
@@ -394,7 +410,11 @@ export default function ProfileScreen({
         <MatchHistoryScreen userId={userId} onDiscover={onOpenDiscover} />
       ) : (
         <>
-      <View style={s.birthChartCard} testID="match-facts">
+      <View
+        style={s.birthChartCard}
+        testID="match-facts"
+        onLayout={event => setMatchFactsOffset(event.nativeEvent.layout.y)}
+      >
         <Text style={s.birthChartTitle}>ข้อมูลสำหรับจับคู่ · เลือกกรอกได้</Text>
         <Text style={s.birthChartNotice}>
           คนอื่นค้นหาตามข้อมูลนี้ได้ ระบบไม่แสดงยอดเงินเดือนบนการ์ด แต่ผู้ค้นหาอาจประมาณรายได้จากผลลัพธ์ได้ ลบข้อมูลหรือแตะซ้ำเพื่อยกเลิก แล้วกดบันทึก
@@ -554,6 +574,27 @@ export default function ProfileScreen({
         </SafeAreaView>
       </Modal>
     </ScrollView>
+    {showStories ? (
+      <StoriesScreen
+        key={userId}
+        userId={userId}
+        onClose={() => setShowStories(false)}
+        onOpenDiscover={() => {
+          setShowStories(false);
+          onOpenDiscover();
+        }}
+        onAddSpecs={() => {
+          setShowStories(false);
+          setTab('profile');
+          setTimeout(() => profileScrollRef.current?.scrollTo({y: matchFactsOffset, animated: true}), 120);
+        }}
+        onOpenBirthSettings={() => {
+          setShowStories(false);
+          setIsEditModalOpen(true);
+        }}
+      />
+    ) : null}
+    </>
   );
 }
 
@@ -627,6 +668,32 @@ const s = StyleSheet.create({
     color: colors.inkSecondary,
     textAlign: 'center',
     maxWidth: 420,
+  },
+  storiesEntry: {
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 18,
+    backgroundColor: colors.surfaceWarm,
+    marginBottom: 16,
+    gap: 5,
+  },
+  storiesEntryEyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.4,
+    color: colors.coralText,
+  },
+  storiesEntryTitle: {
+    fontFamily: fontFamilies.serif,
+    fontSize: 21,
+    lineHeight: 29,
+    color: colors.ink,
+  },
+  storiesEntryNote: {
+    fontSize: 13,
+    lineHeight: 20,
+    color: colors.inkSecondary,
   },
   igCard: {
     backgroundColor: colors.surface,
